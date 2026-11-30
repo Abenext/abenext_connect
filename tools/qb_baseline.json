@@ -1,0 +1,67 @@
+{
+  "master_commit": "b4ae956e2ff946ca5a145ce2be4edde2efa1bcb8",
+  "source_archive_sha256": "8e163d8a2031045fda2362a1f6d71be7a94b6adf00e5960d2a00457875a52fbd",
+  "patch_archive_sha256": "cee0605d191433e03d2ae009e7c35cec79483af6cf72813650124567dc22f8e7",
+  "files": [
+    {
+      "path": "master2way/core.py",
+      "before": "3e27688a207715a3a5e58c86df6ed6829ab3667908ca292eb4ea4fb41f3a3ed9",
+      "after": "947f4d080c4c5525eb70741d0409444016402e242c1ff1ca34d0cf3c378a36bb"
+    },
+    {
+      "path": "master2way/records.py",
+      "before": "cf24dd1b4a43443d1b053dc9f4279ba7db42ae17424348661267ccbe70f48f08",
+      "after": "22c9607bcfff08341e4a7c61bf0f52aad34fb50598754c98c3e754b342fee323"
+    },
+    {
+      "path": "master2way/transport.py",
+      "before": "b0073b9e05f8e51aa31c49cd4966b43a46f1eaace2ad60a55cb84c29ebf73c63",
+      "after": "dd263ab5b09853affa07e1ff8fe2ac90139132878835eb4384c90b6aa35d1b07"
+    },
+    {
+      "path": "master2way/schema.py",
+      "before": "8977c91883370cdc9936ae17f311155693327f5f76af38b34e1db8b714bf952a",
+      "after": "2e40cc6f37925eff751c47380bd4ae4d872e01114f62c5bd37e1b3a8f127d2a2"
+    },
+    {
+      "path": "master2way/api.py",
+      "before": "af37f21050235c5baf7cf0458eb60f6688b00a3103a2c76aa750342a82acbf6a",
+      "after": "262d360876a39cd80cc2fbf78f5364a37e4c40280bf2177512f80d5ea9c1e289"
+    },
+    {
+      "path": "master2way/ui.js",
+      "before": "afb59ec000c665a859ee8f543690e2963a7325f663470583fcd6beda9a74533b",
+      "after": "a5e1f9e76a009e4165e715b761dc23ba4a3a3448cd884c375f4772e08ec139c4"
+    },
+    {
+      "path": "master2way/item_all_types.py",
+      "before": null,
+      "after": "b82d44fb1d38641310df5bbb26503a1f3396545431bccbba4ff6d5a17097e062"
+    },
+    {
+      "path": "master2way/legacy_bridge.py",
+      "before": null,
+      "after": "5800af69e9363b8bb0d9190664419875e4d7a4c7922bffa41a6821b83d01c209"
+    },
+    {
+      "path": "master2way/diagnostics.py",
+      "before": null,
+      "after": "f8ba6510d27487c3463963907093cd367f352519ef0af364984129421ecef5f3"
+    },
+    {
+      "path": "api/qbwc.py",
+      "before": "0b374f896eb256e94f141efcc5b779c45db6201e2eb1566d223f8fa229dee942",
+      "after": "e0f1b7a081ce8081d0903aa8fabf911781914300c3029a5468421585a978dfa7"
+    },
+    {
+      "path": "services/abenext_qb_item_master.py",
+      "before": "60a2a30a95a485f03a59a6f7dc6f36a452b6520c3d875c9cf4b05b8ee37bb0aa",
+      "after": "9bb556b743794fe0f6a3f86ec6b6a2f0050f850fb73e3eba2e26c88bdf56ea62"
+    },
+    {
+      "path": "page/vfg_qb_master_sync/vfg_qb_master_sync.js",
+      "before": "afb59ec000c665a859ee8f543690e2963a7325f663470583fcd6beda9a74533b",
+      "after": "a5e1f9e76a009e4165e715b761dc23ba4a3a3448cd884c375f4772e08ec139c4"
+    }
+  ]
+}

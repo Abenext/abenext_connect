@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abenext Connect</title>
+  <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
+</head>
+<body>
+  <header><strong>Abenext <span>Connect</span></strong><small>C1 Foundation · Private development</small></header>
+  {% if allowed %}
+  <main class="layout">
+    <nav aria-label="Connect navigation">
+      <a href="#overview">Overview</a>
+      {% for item in modules %}<a href="#{{ item.code }}">{{ item.title }}</a>{% endfor %}
+    </nav>
+    <section id="overview">
+      <h1>Welcome to Abenext Connect</h1>
+      <p>Standalone integration foundation. Commercial features are disabled until licensing and acceptance checks are complete.</p>
+      <div class="cards">
+        {% for item in modules %}
+        <article id="{{ item.code }}"><small>{{ item.status }}</small><h2>{{ item.title }}</h2><p>Not enabled</p></article>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+  {% elif is_guest %}
+  <main class="message"><h1>Sign in to Connect</h1><p>Foundation access is restricted to the site Administrator.</p><a class="cta" href="/login?redirect-to=%2Fconnect">Sign in</a></main>
+  {% else %}
+  <main class="message"><h1>Access restricted</h1><p>This development milestone is available only to the site Administrator.</p></main>
+  {% endif %}
+</body>
+</html>

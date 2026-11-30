@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+*.zip
+*.backup*
+node_modules/
+dist/
+build/
+*.egg-info/

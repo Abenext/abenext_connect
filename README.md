@@ -1,5 +1,15 @@
 # Abenext Connect
 
-Private repository for Abenext Connect. The current application keeps its technical name `abenext_client_portal`.
+Private, standalone Frappe application `abenext_connect`, governed by the approved Connect v1.1 handoff. The legacy `abenext_client_portal` remains unchanged. No ERPNext or sibling app dependency.
 
-No code has been added yet. A source baseline will be imported only after the owners approve it and decide on ownership and licensing. See [abenext-platform](https://github.com/Abenext/abenext-platform): `docs/audit/CONNECT_SOURCE_CODE_AUDIT.md` and roadmap blockers B1, B2 and B5.
+C1 foundation — in development, not a commercial release. See [tracker](docs/C1.md) and the [pinned master architecture](https://github.com/Abenext/abenext-platform/tree/b4ae956e2ff946ca5a145ce2be4edde2efa1bcb8).
+
+Offline: `python -m unittest discover -s tests -v`.
+
+Read-only baseline verification from a checkout:
+```sh
+python tools/check_qb_baseline.py --source /path/to/abenext_client_portal/abenext_client_portal/quickbooks_integration
+```
+The source argument is the QuickBooks integration directory, not a database. The checker prints only relative paths, digests and state. It does not apply the patch. No legacy code is included.
+
+Do not deploy to customers. Installation ZIP releases must be generated from a verified committed revision, with manifest, out-of-band checksum, backup, locking, journal, explicit recovery and exact ZIP cleanup after verified success. See master quality standard. The earlier uncommitted prototype ZIP is not a GitHub release.
