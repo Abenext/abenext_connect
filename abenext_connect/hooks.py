@@ -6,3 +6,11 @@ app_email = ""
 app_license = "Private development; distribution terms pending owner approval"
 
 # No ERPNext/sibling dependencies, global assets, Desk overrides or jobs.
+
+# Scope the development configuration DocType even through generic Desk/REST APIs.
+permission_query_conditions = {
+    "Abenext Connect QB Configuration": "abenext_connect.finance.setup_permissions.query_conditions"
+}
+has_permission = {
+    "Abenext Connect QB Configuration": "abenext_connect.finance.setup_permissions.has_permission"
+}
