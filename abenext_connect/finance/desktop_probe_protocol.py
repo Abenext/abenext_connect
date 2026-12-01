@@ -1,0 +1,127 @@
+"""Read-only, company-only QBWC diagnostic protocol. No provider writes."""
+import re
+from urllib.parse import urlsplit
+from uuid import UUID
+from xml.etree import ElementTree as ET
+
+NS = "http://developer.intuit.com/"
+SOAP = "http://schemas.xmlsoap.org/soap/envelope/"
+SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
+MAX_XML = 1024 * 1024
+OPERATIONS = {
+    "serverVersion": (), "clientVersion": ("strVersion",),
+    "authenticate": ("strUserName", "strPassword"),
+    "sendRequestXML": ("ticket", "strHCPResponse", "strCompanyFileName",
+                       "qbXMLCountry", "qbXMLMajorVers", "qbXMLMinorVers"),
+    "receiveResponseXML": ("ticket", "response", "hresult", "message"),
+    "getLastError": ("ticket",), "closeConnection": ("ticket",),
+    "connectionError": ("ticket", "hresult", "message"),
+}
+
+
+def tag(ns, name):
+    return f"{{{ns}}}{name}"
+
+
+def safe_xml(raw):
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
+    if not isinstance(raw, bytes) or not raw or len(raw) > MAX_XML:
+        raise ValueError("Invalid XML size")
+    # Only UTF-8 accepted: no UTF-16 encoding tricks around DTD rejection.
+    text = raw.decode("utf-8")
+    if "\x00" in text or re.search(r"<!\s*(?:DOCTYPE|ENTITY)", text, re.I):
+        raise ValueError("Unsafe XML")
+    try:
+        return ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise ValueError("Invalid XML") from exc
+
+
+def parse_soap(raw):
+    root = safe_xml(raw)
+    ns = next((n for n in (SOAP, SOAP12) if root.tag == tag(n, "Envelope")), None)
+    if not ns:
+        raise ValueError("Invalid SOAP envelope")
+    bodies = root.findall(tag(ns, "Body"))
+    if len(bodies) != 1 or len(bodies[0]) != 1:
+        raise ValueError("Invalid SOAP body")
+    op = bodies[0][0]
+    name = next((n for n in OPERATIONS if op.tag == tag(NS, n)), None)
+    if not name:
+        raise ValueError("Unsupported operation")
+    params = {}
+    for child in op:
+        key = next((p for p in OPERATIONS[name] if child.tag == tag(NS, p)), None)
+        if not key or key in params or len(child):
+            raise ValueError("Invalid SOAP parameter")
+        params[key] = child.text or ""
+    if name == "serverVersion" and not params:
+        return ns, name, params
+    if set(params) != set(OPERATIONS[name]):
+        raise ValueError("Missing SOAP parameter")
+    return ns, name, params
+
+
+def soap_response(ns, operation, value):
+    root = ET.Element(tag(ns, "Envelope"))
+    body = ET.SubElement(root, tag(ns, "Body"))
+    node = ET.SubElement(body, tag(NS, operation + "Response"))
+    result = ET.SubElement(node, tag(NS, operation + "Result"))
+    if isinstance(value, (tuple, list)):
+        for entry in value:
+            ET.SubElement(result, tag(NS, "string")).text = str(entry)
+    else:
+        result.text = str(value)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def qwc(base_url, username, owner_id, file_id, app_name):
+    url = urlsplit(base_url)
+    if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+        raise ValueError("HTTPS site origin required")
+    origin = base_url.rstrip("/")
+    root = ET.Element("QBWCXML")
+    fields = {
+        "AppName": app_name, "AppID": "",
+        "AppURL": origin + "/api/method/abenext_connect.finance.desktop_probe.soap",
+        "AppDescription": "Abenext Connect read-only company diagnostic",
+        "AppSupport": origin + "/connect-quickbooks",
+        "UserName": username,
+        "OwnerID": "{" + str(UUID(str(owner_id))).upper() + "}",
+        "FileID": "{" + str(UUID(str(file_id))).upper() + "}",
+        "QBType": "QBFS", "IsReadOnly": "true",
+    }
+    for key, val in fields.items():
+        ET.SubElement(root, key).text = val
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
+def company_query(ref, major, minor):
+    if not re.fullmatch(r"[a-f0-9]{32}", ref):
+        raise ValueError("Invalid diagnostic reference")
+    if not re.fullmatch(r"[0-9]{1,2}", major) or not re.fullmatch(r"[0-9]{1,2}", minor):
+        raise ValueError("Invalid QBXML version")
+    if int(major) < 6:
+        raise ValueError("Unsupported QBXML version")
+    # A fixed widely supported version, no caller-defined query body.
+    return ('<?xml version="1.0"?>\n<?qbxml version="6.0"?>\n'
+            '<QBXML><QBXMLMsgsRq onError="stopOnError">'
+            f'<CompanyQueryRq requestID="{ref}"/>'
+            '</QBXMLMsgsRq></QBXML>')
+
+
+def company_matches(xml, ref, expected):
+    root = safe_xml(xml)
+    if root.tag != "QBXML" or len(root) != 1 or root[0].tag != "QBXMLMsgsRs":
+        raise ValueError("Invalid company response envelope")
+    block = root[0]
+    if len(block) != 1 or block[0].tag != "CompanyQueryRs":
+        raise ValueError("Invalid company response operation")
+    rs = block[0]
+    if rs.get("requestID") != ref or rs.get("statusCode") != "0" or len(rs) != 1 or rs[0].tag != "CompanyRet":
+        raise ValueError("Company query did not succeed")
+    actual = (rs[0].findtext("CompanyName") or "").strip()
+    if not actual:
+        raise ValueError("Missing QuickBooks company name")
+    return actual.casefold() == expected.strip().casefold()
