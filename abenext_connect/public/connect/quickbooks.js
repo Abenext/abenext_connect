@@ -6,7 +6,8 @@
   const fields = ["business_name", "provider", "company_hint", "frequency",
     "sync_customers", "sync_vendors", "sync_accounts", "sync_items"];
   const endpoint = "/api/method/abenext_connect.finance.setup_api.";
-  let current = null, busy = false, dirty = false;
+  const probeEndpoint = "/api/method/abenext_connect.finance.desktop_probe.";
+  let current = null, busy = false, dirty = false, probe = null;
   function message(value, blockers = []) {
     el("qb-message").textContent = value;
     el("qb-blockers").replaceChildren(...blockers.map(text => {
@@ -18,11 +19,14 @@
     el("save").disabled = busy;
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
+    el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop";
+    el("download-qwc").disabled = busy || dirty || !probe;
+    el("probe-status").disabled = busy || dirty || !probe;
   }
-  async function request(method, data = {}, post = false) {
+  async function request(method, data = {}, post = false, base = endpoint) {
     const headers = {Accept: "application/json"};
     const options = {method: post ? "POST" : "GET", credentials: "same-origin", headers};
-    let url = endpoint + method;
+    let url = base + method;
     if (post) {
       headers["Content-Type"] = "application/json";
       headers["X-Frappe-CSRF-Token"] = app.dataset.csrf;
@@ -41,7 +45,11 @@
       ? "Enter a recognizable company name. Web Connector identity verification is pending."
       : "Enter a recognizable company name. Intuit OAuth company verification is pending.";
   }
+  function clearProbe() {
+    probe = null; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = "";
+  }
   function populate(doc) {
+    clearProbe();
     el("qb-form").reset();
     current = doc;
     if (doc) for (const field of fields) {
@@ -78,7 +86,7 @@
       catch (error) { el("saved").value = current ? current.name : ""; throw error; }
     });
   });
-  el("qb-form").addEventListener("input", () => { dirty = true; providerHelp(); controls(); message("Unsaved changes."); });
+  el("qb-form").addEventListener("input", () => { dirty = true; clearProbe(); providerHelp(); controls(); message("Unsaved changes."); });
   el("qb-form").addEventListener("submit", event => {
     event.preventDefault();
     perform(async () => {
@@ -97,6 +105,29 @@
     if (!current || dirty) return;
     const result = await request("check_configuration", {name: current.name});
     message(result.configuration_valid ? "Configuration valid. Live connection unavailable." : "Configuration invalid.", result.blockers || []);
+  }));
+  el("prepare-probe").addEventListener("click", () => perform(async () => {
+    clearProbe();
+    if (!current || dirty || current.provider !== "Desktop") return;
+    const result = await request("prepare", {name: current.name}, true, probeEndpoint);
+    probe = {username: result.username, qwc: result.qwc};
+    el("probe-password").value = result.password;
+    el("probe-credentials").hidden = false;
+    el("probe-message").textContent = "Temporary diagnostic ready. Download the QWC and run Web Connector within 15 minutes.";
+  }));
+  el("download-qwc").addEventListener("click", () => {
+    if (!probe || dirty) return;
+    const url = URL.createObjectURL(new Blob([probe.qwc], {type: "application/xml"}));
+    const link = document.createElement("a"); link.href = url; link.download = "Abenext-Connect-Diagnostic.qwc";
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  el("probe-status").addEventListener("click", () => perform(async () => {
+    if (!probe || !current || dirty) return;
+    const result = await request("status", {name: current.name, username: probe.username}, false, probeEndpoint);
+    el("probe-message").textContent = result.status + (result.error ? " — " + result.error : "");
+    if (result.connection_verified || result.status === "Failed" || result.status === "Expired or unavailable") {
+      el("probe-password").value = ""; el("probe-credentials").hidden = true;
+    }
   }));
   providerHelp(); perform(() => refresh());
 })();

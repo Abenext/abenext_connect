@@ -160,7 +160,7 @@ def _callback(operation, params):
             return xml
         if operation == "receiveResponseXML" and state["status"] == "Checking company":
             try:
-                matched = not params["hresult"] and protocol.company_matches(
+                matched = params["hresult"].strip().lower() in ("", "0", "0x00000000") and protocol.company_matches(
                     params["response"], state["ref"], state["expected"])
             except (ValueError, UnicodeError):
                 matched = False
