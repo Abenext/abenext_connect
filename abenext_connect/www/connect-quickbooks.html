@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickBooks setup | Abenext Connect</title>
+<link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
+<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css">
+</head>
+<body>
+<header><strong>Abenext <span>Connect</span></strong><small>Private development · Configuration only</small></header>
+{% if allowed %}
+<main class="layout" id="qb-app" data-csrf="{{ csrf_token | e }}">
+<nav aria-label="Connect navigation"><a href="/connect">Overview</a><a href="/connect-quickbooks" aria-current="page">QuickBooks setup</a></nav>
+<section>
+<h1>QuickBooks configuration</h1>
+<p>Save business-specific setup preferences. A saved draft is not a verified provider connection.</p>
+<div class="qb-grid">
+<article>
+<h2>1. Select or create configuration</h2>
+<label for="saved">Saved configurations</label>
+<select id="saved"><option value="">New configuration</option></select>
+<form id="qb-form">
+<h2>2. Business and provider</h2>
+<label for="business_name">Business name</label><input id="business_name" maxlength="140" required>
+<label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select>
+<label for="company_hint">Company reference (not yet verified)</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help">
+<p id="provider-help"></p>
+<h2>3. Master sync preferences</h2>
+<fieldset><legend>Master types</legend>
+<label class="qb-check"><input type="checkbox" id="sync_customers" checked>Customers</label>
+<label class="qb-check"><input type="checkbox" id="sync_vendors" checked>Vendors</label>
+<label class="qb-check"><input type="checkbox" id="sync_accounts" checked>Chart of accounts</label>
+<label class="qb-check"><input type="checkbox" id="sync_items" checked>Items</label>
+</fieldset>
+<label for="frequency">Preferred frequency (not active)</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
+<div class="qb-actions"><button class="cta" type="submit" id="save">Save configuration</button><button type="button" id="check" disabled>Check readiness</button></div>
+</form>
+</article>
+<article><h2>Connection status</h2><p class="qb-status">Not connected</p>
+<p>No provider calls or financial posting are enabled in this checkpoint.</p>
+<div id="qb-message" role="status" aria-live="polite"></div>
+<ul id="qb-blockers"></ul>
+<p>Desktop: Web Connector setup pending. Online: Intuit authorization pending.</p>
+</article>
+</div>
+</section></main>
+<script src="/assets/abenext_connect/connect/quickbooks.js" defer></script>
+{% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/login?redirect-to=%2Fconnect-quickbooks">Sign in</a></main>{% endif %}
+</body></html>

@@ -1,0 +1,92 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect QB Configuration",
+  "module": "Abenext Connect",
+  "autoname": "hash",
+  "engine": "InnoDB",
+  "field_order": [
+    "business_name",
+    "provider",
+    "company_hint",
+    "frequency",
+    "sync_customers",
+    "sync_vendors",
+    "sync_accounts",
+    "sync_items",
+    "configuration_key"
+  ],
+  "fields": [
+    {
+      "fieldname": "business_name",
+      "label": "Business Name",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "provider",
+      "label": "QuickBooks Type",
+      "fieldtype": "Select",
+      "options": "Desktop\nOnline",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "company_hint",
+      "label": "Company Reference",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "frequency",
+      "label": "Preferred Sync Frequency",
+      "fieldtype": "Select",
+      "options": "Manual\n15 minutes\n30 minutes\nHourly\nDaily",
+      "default": "Manual",
+      "reqd": 1
+    },
+    {
+      "fieldname": "sync_customers",
+      "label": "Customers",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "sync_vendors",
+      "label": "Vendors",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "sync_accounts",
+      "label": "Accounts",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "sync_items",
+      "label": "Items",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "configuration_key",
+      "label": "Configuration Key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1
+    }
+  ],
+  "track_changes": 1,
+  "allow_rename": 0
+}
