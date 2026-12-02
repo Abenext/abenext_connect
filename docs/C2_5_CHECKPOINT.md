@@ -1,0 +1,7 @@
+# C2.5 checkpoint — master export and recovery policy
+
+Legacy archive rechecked: SHA-256 8e163d8a2031045fda2362a1f6d71be7a94b6adf00e5960d2a00457875a52fbd. The archived master2way/core.py explicitly limits write support to Customer, Vendor, Account and Service Item. All item types are not supported by that source. No newer all-item patch has been verified here.
+
+Implemented internal Add/Mod QBXML construction for these four master types, independent approval and exact correlated preflight checks, current EditSequence and live income account checks, acknowledgement validation, shared operation recovery state transitions and unit tests. No transaction messages, deletes, provider dispatch or new public API. The pure policy requires a durable transactional store, trusted company/session/actor binding, request journal proving the exact lookup and permission checks; it cannot itself provide them. Do not expose these helpers directly to clients. No automatic write retry on uncertain outcome. Supported contact fields are limited; hierarchical masters and unsupported service pricing require review.
+
+C2.5 remains incomplete: persistent authentication, actual master import/export, all item types, approval UI and persistence, automatic scheduling, durable operation queue, and real QBWC tests remain pending. No production site or legacy app changes. Licensing deferred; no bypass introduced. Tests added, not run yet.

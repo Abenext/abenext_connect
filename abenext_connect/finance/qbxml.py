@@ -1,4 +1,4 @@
-"""Internal, read-only QBXML master protocol, adapted from legacy master2way/core.py.
+"""Internal QBXML master protocol, adapted from legacy master2way/core.py.
 
 No database, network, credentials or posting. Company authentication and
 entitlements must be checked by the future transport before use.
@@ -104,8 +104,10 @@ def _service(obj, row):
                 "SalesAndPurchase" if both is not None else "")
 
 
-def parse_query(xml, kind, ref):
-    """Accept a single matching QB query response; do not apply records."""
+def parse_response(xml, kind, ref, *, operation="Query"):
+    """Accept a single matching QB response; never apply records."""
+    if operation not in ("Query", "Add", "Mod"):
+        raise ValueError("Unsupported response operation")
     _validate(kind, ref)
     if not isinstance(xml, str) or not xml or len(xml) > MAX_XML:
         raise ValueError("Missing or oversized QB response")
@@ -119,7 +121,7 @@ def parse_query(xml, kind, ref):
     if root.tag != "QBXML" or len(root) != 1 or root[0].tag != "QBXMLMsgsRs":
         raise ValueError("Unexpected QB response envelope")
     block = root[0]
-    if len(block) != 1 or block[0].tag != kind + "QueryRs" or block[0].get("requestID") != ref:
+    if len(block) != 1 or block[0].tag != kind + operation + "Rs" or block[0].get("requestID") != ref:
         raise ValueError("Mismatched QB operation or reference")
     rs = block[0]
     code = _match(rs.get("statusCode"), r"[0-9]{1,8}", "status code")
@@ -130,7 +132,13 @@ def parse_query(xml, kind, ref):
     if iterator_id:
         _match(iterator_id, r"[0-9A-Za-z{}-]{4,160}", "iterator ID")
     records, seen, skipped = [], set(), 0
-    if code in ("0", "1"):
+    ok = code in ("0", "1") if operation == "Query" else code == "0"
+    # QBWC can return 500 for an exact lookup that finds no match.
+    # Only an explicitly correlated empty result may be treated as not found.
+    if operation == "Query" and code == "500" and len(rs) == 0 and remaining == 0:
+        return {"ok": False, "not_found": True, "code": code, "records": [],
+                "remaining": 0, "iterator_id": "", "skipped_percent": 0}
+    if ok:
         for obj in rs:
             if obj.tag != kind + "Ret":
                 raise ValueError("Unexpected master record type")
@@ -147,7 +155,13 @@ def parse_query(xml, kind, ref):
                 row.update(email=_text(obj, "Email"), phone=_text(obj, "Phone"),
                            account_type=_text(obj, "AccountType"))
             records.append(row)
-    return {"ok": code in ("0", "1"), "code": code,
+    if operation != "Query" and ok and (len(records) != 1 or skipped or remaining or not records[0]["edit_sequence"]):
+        raise ValueError("Ambiguous master write acknowledgement")
+    return {"ok": ok, "not_found": False, "code": code,
             "severity": rs.get("statusSeverity", ""), "records": records,
             "remaining": remaining, "iterator_id": iterator_id,
             "skipped_percent": skipped}
+
+
+def parse_query(xml, kind, ref):
+    return parse_response(xml, kind, ref)

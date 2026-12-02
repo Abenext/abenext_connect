@@ -159,12 +159,16 @@ def reject(change, *, actor, scope):
     return replace(change, status="Rejected", approved_by="", approved_digest="")
 
 
-def preflight_query(change, *, scope, ref):
-    """Create only a READ request; never dispatch or build an Add/Mod message."""
+def require_approval(change, scope):
     if (change.scope != scope or change.status != "Approved"
             or not change.approved_by or change.approved_by == change.requested_by
             or change.approved_digest != change.digest):
         raise ValueError("Current independent approval required")
+
+
+def preflight_query(change, *, scope, ref):
+    """Create a READ request before any proposed write."""
+    require_approval(change, scope)
     if change.operation == "Mod" and change.source is not None:
         return query(change.kind, ref, list_id=change.source.list_id)
     if change.operation == "Add" and change.source is None:
