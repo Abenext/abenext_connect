@@ -4,6 +4,7 @@
  const el=id=>document.getElementById(id),v=id=>el(id).value,base="/api/method/abenext_connect.communications.api.",customerBase="/api/method/abenext_connect.customer_api.";
  const webhookBase="/api/method/abenext_connect.communications.webhook_api.";
  const replyBase="/api/method/abenext_connect.communications.reply_api.",emailBase="/api/method/abenext_connect.communications.email_api.";
+ const attachmentBase="/api/method/abenext_connect.communications.attachment_api.",deliveryBase="/api/method/abenext_connect.communications.delivery_api.";
  let busy=false,channels=[];
  async function rpc(method,data={},post=false,endpoint=base){
    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -21,6 +22,8 @@
    el("comm-refresh").disabled=busy||!v("comm-company");
    const whatsapp=channels.some(r=>r.name===v("comm-channel")&&r.provider!=="Frappe Email");
    for(const id of ["comm-webhook-load","comm-webhook-save","comm-webhook-disable","comm-webhook-account","comm-webhook-secret","comm-webhook-token","comm-webhook-requested"])el(id).disabled=busy||!whatsapp;
+   el("comm-attachment-submit").disabled=busy||!v("comm-company")||!v("comm-attachment-source");
+   el("comm-delivery-prepare").disabled=busy||!v("comm-company");
    el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
    el("comm-email-label").hidden=v("comm-provider")!=="Frappe Email";
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
@@ -28,6 +31,7 @@
  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();el("comm-status").textContent="Local workspace updated. No provider communication.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
  async function loadInbox(){
    const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
+   el("comm-attachment-history").replaceChildren();el("comm-delivery-history").replaceChildren();options("comm-attachment-source",[],r=>r.subject);
    if(!v("comm-company"))return;
    for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,webhookBase)){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
@@ -44,9 +48,17 @@
    for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
      const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body;outbox.append(p);
    }
-   for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,emailBase)){
+   const imported=await rpc("inbox",{company_scope:v("comm-company")},false,emailBase);
+   options("comm-attachment-source",imported,r=>r.subject+" · "+r.sender);
+   for(const row of imported){
      const article=document.createElement("article"),heading=document.createElement("h3"),p=document.createElement("p");
      heading.textContent=row.subject+" · "+row.sender;p.textContent=row.text;article.append(heading,p);emails.append(article);
+   }
+   for(const row of await rpc("history",{company_scope:v("comm-company")},false,attachmentBase)){
+     const p=document.createElement("p");p.textContent=row.filename+" · "+row.status+(row.draft?" · Draft "+row.draft:"");el("comm-attachment-history").append(p);
+   }
+   for(const row of await rpc("history",{company_scope:v("comm-company")},false,deliveryBase)){
+     const p=document.createElement("p");p.textContent=row.recipient_user+" · "+row.status+" · "+row.draft;el("comm-delivery-history").append(p);
    }
    for(const row of await rpc("inbox",{company_scope:v("comm-company")})){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
@@ -86,6 +98,18 @@
  el("comm-email-import").addEventListener("click",()=>perform(async()=>{
    if(!window.confirm("Confirm this dedicated mailbox and exact message belong to the selected company. Plain text only."))return;
    await rpc("import_received",{company_scope:v("comm-company"),channel:v("comm-channel"),communication:v("comm-email-source"),confirmation:"CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP"},true,emailBase);await loadInbox();
+ }));
+ el("comm-attachment-source").addEventListener("change",controls);
+ el("comm-attachment-submit").addEventListener("click",()=>perform(async()=>{
+   const file=el("comm-attachment-file").files[0];if(!file||file.size<1||file.size>5*1024*1024)throw Error("Select a PDF, PNG or JPEG up to 5 MiB.");
+   if(!window.confirm("Confirm this exact file belongs to the selected imported email and is authorized for private processing."))return;
+   const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=()=>reject(Error("Unable to read file"));reader.readAsDataURL(file);});
+   await rpc("submit",{company_scope:v("comm-company"),email_import:v("comm-attachment-source"),filename:file.name,content_base64:encoded,confirmation:"CONFIRM_EXACT_AUTHORIZED_EMAIL_ATTACHMENT"},true,attachmentBase);
+   el("comm-attachment-file").value="";await loadInbox();
+ }));
+ el("comm-delivery-prepare").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm this existing grant is for the intended authenticated portal recipient. No send."))return;
+   await rpc("prepare",{company_scope:v("comm-company"),grant:v("comm-delivery-grant"),confirmation:"CONFIRM_AUTHENTICATED_PORTAL_RECIPIENT"},true,deliveryBase);await loadInbox();
  }));
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});

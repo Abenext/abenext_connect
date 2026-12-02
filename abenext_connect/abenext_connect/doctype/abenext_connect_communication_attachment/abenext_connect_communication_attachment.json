@@ -1,0 +1,148 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Communication Attachment",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "email_import",
+    "channel",
+    "channel_revision",
+    "filename",
+    "media_type",
+    "content_digest",
+    "byte_count",
+    "status",
+    "token",
+    "draft",
+    "submitted_by",
+    "submitted_at",
+    "finished_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "email_import",
+      "label": "Email import",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Email Import",
+      "reqd": 1
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Channel",
+      "reqd": 1
+    },
+    {
+      "fieldname": "channel_revision",
+      "label": "Channel revision",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "filename",
+      "label": "Original filename",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "media_type",
+      "label": "Media type",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "Checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "byte_count",
+      "label": "Bytes",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Queued\nScreening\nImported\nRejected\nInterrupted - review"
+    },
+    {
+      "fieldname": "token",
+      "label": "Worker token",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "draft",
+      "label": "Private draft",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Document Draft"
+    },
+    {
+      "fieldname": "submitted_by",
+      "label": "Submitted by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "submitted_at",
+      "label": "Submitted at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "finished_at",
+      "label": "Finished at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

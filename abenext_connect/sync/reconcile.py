@@ -47,7 +47,7 @@ class Scope:
     def __post_init__(self):
         for value in (self.business, self.integration, self.mapping, self.kind, self.logical_id):
             _label(value)
-        if self.integration not in ("quickbooks_desktop", "quickbooks_online", "sharefile"):
+        if self.integration not in ("quickbooks_desktop", "quickbooks_online", "sharefile", "whatsapp_reply"):
             raise ValueError("Unsupported integration")
 
 

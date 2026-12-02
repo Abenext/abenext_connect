@@ -26,7 +26,7 @@
       "fieldname": "integration",
       "label": "Integration",
       "fieldtype": "Select",
-      "options": "quickbooks_desktop\nquickbooks_online\nsharefile",
+      "options": "quickbooks_desktop\nquickbooks_online\nsharefile\nwhatsapp_reply",
       "reqd": 1,
       "read_only": 1
     },
