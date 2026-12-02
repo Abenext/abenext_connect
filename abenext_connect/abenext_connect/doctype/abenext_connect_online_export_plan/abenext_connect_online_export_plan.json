@@ -1,0 +1,102 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Online Export Plan",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "fields": [
+    {
+      "fieldname": "review",
+      "label": "Review",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Accounting Review",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Review checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "operation_key",
+      "label": "Stable operation identity",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "candidate_json",
+      "label": "Blocked candidate",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "duplicate_json",
+      "label": "Lookup evidence",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "prepared_at",
+      "label": "Prepared at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "prepared_by",
+      "label": "Prepared by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "field_order": [
+    "review",
+    "configuration",
+    "customer",
+    "company_scope",
+    "review_digest",
+    "operation_key",
+    "candidate_json",
+    "duplicate_json",
+    "prepared_at",
+    "prepared_by",
+    "state"
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

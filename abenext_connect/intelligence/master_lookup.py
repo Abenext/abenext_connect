@@ -18,6 +18,17 @@ KINDS = ("Customer", "Vendor", "Account", "Item")
 @frappe.whitelist(methods=["GET"])
 def list_available(name):
     doc = drafts._doc(name)
+    from abenext_connect.finance import online_api
+    cfg=frappe.get_doc("Abenext Connect QB Configuration",doc.configuration)
+    if cfg.provider=="Online":
+        cfg,company,owner=online_api._context(doc.configuration)
+        row=online_api._doc(cfg,company,owner)
+        if not row.authorized or str(cfg.modified)!=doc.configuration_revision:
+            return []
+        return frappe.get_all(online_api.SNAPSHOT,filters={"configuration":cfg.name,
+            "customer":owner.name,"company_scope":company.name,"configuration_revision":doc.configuration_revision,
+            "environment":row.environment,"realm_id":row.realm_id},
+            fields=["name","captured_at","row_count"],order_by="creation desc",limit_page_length=20)
     return frappe.get_all(snapshots.DOCTYPE,
                           filters={"configuration": doc.configuration,
                                    "configuration_modified": doc.configuration_revision},
@@ -34,6 +45,15 @@ def search(name, snapshot, kind, query):
     doc = drafts._doc(name)
     if kind not in KINDS or not isinstance(query, str) or not 2 <= len(query.strip()) <= 140:
         frappe.throw("Choose master type and enter 2–140 characters.", frappe.ValidationError)
+    cfg=frappe.get_doc("Abenext Connect QB Configuration",doc.configuration)
+    if cfg.provider=="Online":
+        from abenext_connect.finance import online_snapshot_access
+        snap,records=drafts._validate(online_snapshot_access.load,doc,snapshot)
+        needle=_normalize(query)
+        matches=[{"name":r["name"],"list_id":r["id"],"subtype":r["type"],"account_type":r["type"] if kind=="Account" else "",
+                  "exact":_normalize(r["name"])==needle} for r in records if r["kind"]==kind and r["active"] is True and needle in _normalize(r["name"])]
+        matches.sort(key=lambda r:(not r["exact"],r["name"].casefold(),r["list_id"]))
+        return {"matches":matches[:25],"more":len(matches)>25,"captured_at":str(snap.captured_at),"verified_live":False,"provider":"Online"}
     snap = frappe.get_doc(snapshots.DOCTYPE, snapshot)
     if (snap.configuration != doc.configuration
             or snap.configuration_modified != doc.configuration_revision):

@@ -110,7 +110,23 @@ def _snapshot(doc, name):
 
 
 def _validation(doc,snapshot):
-    return rules.validate(json.loads(doc.review_payload),doc.configuration,doc.content_digest,_user(),_snapshot(doc,snapshot))
+    payload=json.loads(doc.review_payload)
+    cfg=frappe.get_doc(probe.DOCTYPE,doc.configuration)
+    if cfg.provider=="Online":
+        if payload["kind"] in ("Sales Invoice","Vendor Bill"):
+            from abenext_connect.finance import online_snapshot_access, online_review
+            row,records=online_snapshot_access.load(doc,snapshot)
+            candidate=online_review.prepare(payload,doc.configuration,doc.content_digest,_user(),records)
+            return {"mode":"Online service-item arithmetic and snapshot identity","provider":"Online",
+                    "online_snapshot":row.name,"snapshot_digest":row.content_digest,
+                    "realm_id":row.realm_id,"environment":row.environment,
+                    "posting_enabled":False,"transaction_digest":candidate["transaction_digest"],
+                    "duplicate_key":rules.fingerprint(doc.configuration,payload["kind"],candidate["party"],candidate["reference"].casefold()),
+                    "warnings":["Online snapshot is not live verified. Tax, currency, account defaults and duplicate lookup remain."]}
+        if snapshot:
+            raise ValueError("For Online non-invoice documents, leave snapshot selection empty.")
+        return rules.validate(payload,doc.configuration,doc.content_digest,_user(),None)
+    return rules.validate(payload,doc.configuration,doc.content_digest,_user(),_snapshot(doc,snapshot))
 
 
 @frappe.whitelist(methods=["GET"])
@@ -144,12 +160,13 @@ def submit(name, expected_revision, snapshot=""):
         if frappe.db.exists(REVIEW,key):
             frappe.throw("This revision already has a review.",frappe.ValidationError)
         payload = json.loads(doc.review_payload)
-        digest = rules.freeze(payload,doc.configuration,expected_revision,doc.content_digest,snapshot,validation)
+        desktop_snapshot = "" if validation.get("provider")=="Online" else snapshot
+        digest = rules.freeze(payload,doc.configuration,expected_revision,doc.content_digest,desktop_snapshot,validation)
         row = frappe.get_doc({"doctype":REVIEW,"name":key,"draft":doc.name,
               "configuration":doc.configuration,"configuration_revision":doc.configuration_revision,
               "draft_revision":expected_revision,"source_digest":doc.content_digest,
               "review_digest":digest,"review_payload":json.dumps(payload,ensure_ascii=False),
-              "snapshot":snapshot or None,"validation_payload":json.dumps(validation),
+              "snapshot":desktop_snapshot or None,"validation_payload":json.dumps(validation),
               "duplicate_key":duplicate,"submitted_by":_user(),"submitted_at":now_datetime(),
               "reviewer":grant.reviewer,"status":"Pending Approval"})
         row.insert(ignore_permissions=True,set_name=key)

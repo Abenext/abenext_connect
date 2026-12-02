@@ -2,6 +2,7 @@
   "use strict";
   const app=document.getElementById("online-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.online_api.";
+  const exportBase="/api/method/abenext_connect.finance.online_export_api.";
   let busy=false,current=null,capture=null;
   const cfg=()=>el("online-company").value;
   async function rpc(method,data={},post=false,endpoint=base){
@@ -17,13 +18,15 @@
     el("online-save").disabled=busy||!cfg();el("online-connect").disabled=busy||!current?.configured;
     el("online-disconnect").disabled=busy||!current?.configured;
     for(const id of ["online-start","online-history"])el(id).disabled=busy||!current?.connected;
+    for(const id of ["online-review-load","online-plan-history","online-review"])el(id).disabled=busy||!current?.connected;
+    el("online-plan").disabled=busy||!current?.connected||!el("online-review").value;
     el("online-next").disabled=busy||!current?.connected||!capture||capture.done;
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("online-status").textContent=e.message;}finally{busy=false;controls();}}
   function show(data){
     current=data;capture=null;el("online-env").value=data.environment||"Sandbox";el("online-realm").value=data.realm_id||"";
     el("online-client").value=data.client_id||"";el("online-secret").value="";el("online-redirect").value=data.redirect_uri||"";
-    el("online-status").textContent=data.status||"Select company";el("online-progress").textContent="";el("online-results").replaceChildren();
+    el("online-status").textContent=data.status||"Select company";el("online-progress").textContent="";el("online-results").replaceChildren();el("online-review").replaceChildren(new Option("Select review",""));el("online-plan-results").replaceChildren();
   }
   function progress(data){capture=data;el("online-progress").textContent=data.records+" identities collected · "+(data.done?"Capture saved":data.current_kind);}
   el("online-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));}));
@@ -47,5 +50,16 @@
     const rows=await rpc("snapshots",{configuration:cfg()}),box=el("online-results");box.replaceChildren();
     for(const row of rows){const p=document.createElement("p");p.textContent=row.captured_at+" · "+row.total+" identities · "+Object.entries(row.counts).map(([k,v])=>k+": "+v).join(" · ");box.append(p);}
   }));
+  function showPlans(rows){const box=el("online-plan-results");box.replaceChildren();for(const row of rows){const p=document.createElement("p");p.textContent=row.entity+" · "+row.reference+" · "+row.currency+" "+row.total+" · "+row.state;box.append(p);}}
+  el("online-review").addEventListener("change",controls);
+  el("online-review-load").addEventListener("click",()=>perform(async()=>{
+    const rows=await rpc("available",{configuration:cfg()},false,exportBase);
+    el("online-review").replaceChildren(new Option("Select review",""),...rows.map(r=>new Option(r.draft.slice(0,16)+" · "+r.name.slice(0,12),r.name)));
+  }));
+  el("online-plan").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Prepare blocked posting candidate only? No financial writes."))return;
+    showPlans([await rpc("prepare",{review:el("online-review").value,confirmation:"PREPARE_ONLINE_BLOCKED_ONLY"},true,exportBase)]);
+  }));
+  el("online-plan-history").addEventListener("click",()=>perform(async()=>showPlans(await rpc("history",{configuration:cfg()},false,exportBase))));
   perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("online-company").replaceChildren(new Option("Select company",""),...rows.filter(r=>r.provider==="Online").map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
 })();
