@@ -27,13 +27,21 @@
         ] %}<a class="connect-shortcut" href="{{ url }}"><span class="connect-shortcut-mark" aria-hidden="true">{{ tag }}</span><div><h3>{{ title }}</h3><p>{{ description }}</p></div><span aria-hidden="true" class="connect-shortcut-arrow">›</span></a>{% endfor %}
       </div>
       <article class="connect-release-status"><h2>Workspace status</h2><div class="connect-release-grid"><div><small>Financial posting</small><strong>Locked</strong></div><div><small>Customer access</small><strong>License required</strong></div><div><small>Provider setup</small><strong>Verification required</strong></div></div><p>Read-only diagnostics and review preparation are available. Production actions remain gated.</p></article>
-      <p class="section-label">Product capabilities</p>
-      <p>Commercial features remain disabled until licensing and acceptance checks are complete.</p>
-      <div class="cards">
+      <h2 class="connect-section-heading connect-capabilities-heading">Product capabilities</h2>
+      <p>Workspace availability is not a live provider test or commercial activation. All production entitlements remain disabled.</p>
+      <div class="cards connect-capabilities">
         {% for item in modules %}
-        <article id="{{ item.code }}"><small>{{ item.status }}</small><h2>{{ item.title }}</h2><p>Not enabled</p></article>
+        <article id="{{ item.code }}"><small class="connect-module-status">{{ item.status }}</small><h2>{{ item.title }}</h2><p>{{ item.description }}</p>{% if item.route %}<a class="connect-module-link" href="{{ item.route }}">Open workspace <span aria-hidden="true">›</span></a>{% else %}<span class="connect-module-pending">No workspace in this release</span>{% endif %}</article>
         {% endfor %}
       </div>
+      <article class="connect-testing-guide"><h2>Start integration testing</h2><ol>
+        <li><a href="/connect-quickbooks">Save a test QuickBooks configuration</a> using an authorized test company.</li>
+        <li><a href="/connect-customers">Register a customer and bind its configuration</a>. Verify ownership before binding existing records.</li>
+        <li>Verify <a href="/connect-desktop">Desktop</a> or <a href="/connect-online">Online</a> read-only capture.</li>
+        <li>Review <a href="/connect-masters">master proposals</a> and <a href="/connect-document-review">test documents</a>.</li>
+        <li>Verify <a href="/connect-sharefile">ShareFile</a> authorization and a test folder.</li>
+        <li>Review <a href="/connect-customers">company readiness</a>. Do not enable operator flags without real verification.</li>
+      </ol><p>Use fictional or explicitly authorized test data. No live posting or customer portal activation is authorized by this guide.</p></article>
     </section>
   </main>
   {% elif is_guest %}

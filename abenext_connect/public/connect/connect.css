@@ -112,3 +112,16 @@ header small{font-size:12px}
 }
 @media(max-width:480px){.layout>section{padding:12px}.layout article{padding:16px}.connect-dashboard-hero{padding:18px}.connect-login{margin:24px 14px}.accounting-fields{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}.doc-actions button,.qb-actions button{flex:1 1 auto}.doc-preview iframe{height:340px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+.connect-capabilities-heading{margin:26px 0 8px}
+.connect-capabilities article{display:flex;flex-direction:column;gap:6px;padding:20px}
+.connect-capabilities .connect-module-status{align-self:flex-start;white-space:normal;background:#eef2f7;color:#405169;border-radius:7px}
+.connect-capabilities h2{margin:0}
+.connect-capabilities p{font-size:13px;margin:0 0 12px}
+.connect-module-link,.connect-module-pending{margin-top:auto;font-size:13px;font-weight:650}
+.connect-module-link{color:var(--cta);text-decoration:none}
+.connect-module-link:hover{text-decoration:underline}
+.connect-module-pending{color:var(--muted)}
+.connect-testing-guide{margin-top:24px}
+.connect-testing-guide li{margin:8px 0}
+.connect-testing-guide a{color:var(--cta)}

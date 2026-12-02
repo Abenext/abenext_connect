@@ -15,10 +15,27 @@ MODULES = (
 )
 
 
+# These labels describe implemented workspace code, not runtime health,
+# customer entitlement or a successful provider connection.
+WORKSPACES = {
+    "C01": ("Diagnostic workspace", "/connect-quickbooks", "QuickBooks setup, read-only capture and master review. Actual posting and two-way writes pending."),
+    "C02": ("Review workspace", "/connect-document-review", "Private test originals and accounting review. Storage infrastructure must be verified."),
+    "C03": ("Setup required", "/connect-document-review", "Bounded OCR and mapping suggestions. Isolated scanner and worker verification required; central AI pending."),
+    "C04": ("Diagnostic workspace", "/connect-sharefile", "Authorized folder read and import; upload preparation. Automatic transfers require further verification and licensing."),
+    "C05": ("Development pending", "", "WhatsApp integration is not implemented in this Connect release."),
+    "C06": ("Development pending", "", "Email integration is not implemented in this Connect release."),
+    "C07": ("Development pending", "", "Unified inbox is not implemented in this Connect release."),
+    "C08": ("Development pending", "", "Connect calling integration is not implemented. Engage is a separate application."),
+    "C09": ("License required", "/connect-client", "Customer sign-in and membership code exist. Commercial access and secure intake remain gated."),
+    "C10": ("Setup and license required", "/connect-customers", "Read scheduler settings and run history. Automatic execution is gated."),
+    "C11": ("Setup workspace", "/connect-customers", "Customer onboarding and company-specific readiness evidence. Production activation pending."),
+}
+
+
 def feature_catalog():
     return [
         {"code": code, "feature_id": "connect." + key, "title": title,
-         "status": "In development" if code == "C11" else "Coming soon",
-         "enabled": False}
+         "status": WORKSPACES[code][0], "route": WORKSPACES[code][1],
+         "description": WORKSPACES[code][2], "enabled": False}
         for code, key, title in MODULES
     ]
