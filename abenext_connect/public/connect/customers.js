@@ -60,6 +60,7 @@
     const data=await rpc("readiness",{company_scope},false,"/api/method/abenext_connect.production_api.");
     const e=data.evidence;
     el("readiness-evidence").textContent=data.customer+" · "+data.company+" · "+data.provider+" · Not production ready. "+e.master_snapshots+" saved master snapshots, "+e.document_drafts+" drafts, "+e.approved_reviews+" approved reviews, "+e.enabled_memberships+" enabled memberships, "+e.enabled_document_grants+" enabled grants. ShareFile mapping "+(e.sharefile_mapping_saved?"saved (not live verified)":"not saved")+".";
+    el("readiness-evidence").textContent+=" "+e.master_requests+" master proposals · "+e.master_mappings+" name mappings · "+e.sharefile_upload_plans+" blocked upload plans · "+e.sync_runs+" scheduled runs. Central grants: "+Object.values(data.features).filter(Boolean).length+"/"+Object.keys(data.features).length+". Infrastructure flags set: "+Object.entries(data.infrastructure_flags).filter(([k,v])=>v).map(([k])=>k).join(", ")+". Flags are not runtime verification.";
     el("readiness-rows").replaceChildren(...data.milestones.map(row=>{const tr=document.createElement("tr");for(const text of [row.phase,row.label,row.status,row.detail]){const td=document.createElement("td");td.textContent=text;tr.append(td);}return tr;}));
   }
   async function loadStorage(){

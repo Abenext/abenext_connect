@@ -83,7 +83,13 @@ def persist_original(cfg, name, mime, raw, digest):
     if str(frappe.db.get_value(probe.DOCTYPE, cfg.name, "modified")) != revision:
         frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
     if frappe.db.exists(DOCTYPE, key):
-        return frappe.get_doc(DOCTYPE, key)
+        existing=frappe.get_doc(DOCTYPE,key)
+        if existing.configuration!=cfg.name or existing.configuration_revision!=revision:
+            frappe.throw("Stored original scope differs.",frappe.PermissionError)
+        _,stored_mime,stored_raw,stored_digest=_validate(storage.read_original,existing)
+        if stored_mime!=mime or stored_digest!=digest or stored_raw!=raw:
+            frappe.throw("Stored original differs; retain evidence and investigate.",frappe.ValidationError)
+        return existing
     original = storage.prepare_original(cfg, key, raw, digest)
     if original is None:
         if frappe.db.count(DOCTYPE, {"storage_customer": ["is", "not set"]}) >= MAX_DOCUMENTS:

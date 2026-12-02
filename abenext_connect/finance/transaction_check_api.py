@@ -18,7 +18,8 @@ def check_review(name,cfg,company_file):
     row=frappe.get_doc(approvals.REVIEW,name)
     if (row.configuration!=cfg.name or row.configuration_revision!=str(cfg.modified)
             or row.status!="Approved for review" or row.decided_by!=row.reviewer
-            or not rules.independent(row.decided_by,row.submitted_by,row.reviewer)):
+            or not rules.independent(row.decided_by,row.submitted_by,row.reviewer)
+            or not approvals._assigned(cfg.name,str(cfg.modified),row.reviewer)):
         raise ValueError("Current independently approved review required")
     payload=json.loads(row.review_payload)
     validation=json.loads(row.validation_payload)

@@ -16,7 +16,7 @@ from . import draft_policy as policy
 from abenext_connect.files import storage_api as storage
 from .local_extract import extract_preview
 from .ocr_sandbox import sandbox_runner, ScreeningRejected
-from .full_extract import extract_full
+from .full_extract import extract_full, scan_original
 
 JOB_TTL = 900
 
@@ -44,7 +44,7 @@ def start(name, expected_revision, language="eng", confirmation=None, mode="prev
         frappe.throw("Confirm authorized local OCR test and supported language.", frappe.ValidationError)
     if mode not in ("preview","full"):
         frappe.throw("Invalid OCR mode.",frappe.ValidationError)
-    if mode=="full" and frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
+    if frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
         frappe.throw("Full-document scanner and worker are not verified.",frappe.ValidationError)
     # Infrastructure opt-in is not a customer setting or commercial license.
     # Operator must first smoke-test the sandbox on the actual worker.
@@ -98,6 +98,9 @@ def run_job(draft_name, token, revision, language, mode="preview"):
                 raise ValueError("Full processing disabled")
             result=extract_full(raw,language=language,runner=sandbox_runner)
         elif mode=="preview":
+            if frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
+                raise ValueError("Scanner not verified")
+            scan_original(raw,runner=sandbox_runner)
             result=extract_preview(raw,language=language,runner=sandbox_runner)
         else:raise ValueError("Invalid OCR mode")
         review = result["review"]
@@ -106,7 +109,7 @@ def run_job(draft_name, token, revision, language, mode="preview"):
             review.pop("review_catalog", None)
         payload = {"mode": result["mode"], "preview_only": result["preview_only"],
                    "pdf_page_limit": result["pdf_page_limit"], "revision": revision,
-                   "source_digest": digest, "review": review}
+                   "source_digest": digest, "review": review,"screening":"No threat reported by local scanner"}
         if mode=="full":
             payload.update({k:result[k] for k in ("page_count","processed_pages","pages","screening","all_pages_readable")})
         encoded = json.dumps(payload, ensure_ascii=False)

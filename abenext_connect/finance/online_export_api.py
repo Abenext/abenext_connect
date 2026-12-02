@@ -48,6 +48,7 @@ def prepare(review,confirmation):
         doc=drafts._doc(row.draft)
         if (row.status!="Approved for review" or doc.review_status!=row.status
                 or row.decided_by!=row.reviewer or not rules.independent(row.decided_by,row.submitted_by,row.reviewer)
+                or not approvals._assigned(cfg.name,str(cfg.modified),row.reviewer)
                 or row.configuration_revision!=str(cfg.modified) or doc.configuration!=cfg.name
                 or doc.configuration_revision!=row.configuration_revision or doc.content_digest!=row.source_digest
                 or int(doc.review_revision)!=row.draft_revision):
@@ -60,7 +61,8 @@ def prepare(review,confirmation):
             frappe.throw("Frozen Online review differs.",frappe.ValidationError)
         try:
             snapshot,records=snapshots.load(doc,validation["online_snapshot"])
-            if snapshot.content_digest!=validation["snapshot_digest"]:
+            if (snapshot.content_digest!=validation["snapshot_digest"] or snapshot.realm_id!=validation.get("realm_id")
+                or snapshot.environment!=validation.get("environment")):
                 raise ValueError("Snapshot changed")
             candidate=engine.prepare(payload,cfg.name,row.source_digest,row.submitted_by,records)
             if candidate["transaction_digest"]!=validation["transaction_digest"]:

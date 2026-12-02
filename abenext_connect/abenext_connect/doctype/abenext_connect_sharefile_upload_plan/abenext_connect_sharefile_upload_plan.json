@@ -18,7 +18,8 @@
     "byte_count",
     "state",
     "prepared_at",
-    "prepared_by"
+    "prepared_by",
+    "operation_key"
   ],
   "fields": [
     {
@@ -111,6 +112,13 @@
       "fieldtype": "Link",
       "read_only": 1,
       "options": "User"
+    },
+    {
+      "fieldname": "operation_key",
+      "label": "Operation journal",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Sync Operation",
+      "read_only": 1
     }
   ],
   "permissions": [],

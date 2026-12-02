@@ -67,8 +67,12 @@ def import_file(configuration,remote_id,confirmation):
         key=fingerprint(scope,identity)
         if frappe.db.exists(DOCTYPE,key):
             previous=frappe.get_doc(DOCTYPE,key)
-            if previous.content_digest!=digest:
+            if previous.content_digest!=digest or previous.configuration!=cfg.name or previous.scope_key!=scope:
                 frappe.throw("Version identity conflict; prior local copy retained.",frappe.ValidationError)
+            stored=drafts.persist_original(cfg,filename,mime,raw,digest)
+            if previous.draft!=stored.name:
+                frappe.throw("Version history does not match original.",frappe.ValidationError)
+            frappe.db.commit()
             return _view(previous)
         previous=frappe.get_all(DOCTYPE,filters={"scope_key":scope,"stream_id":metadata["stream"]},
             fields=["remote_id","content_digest"],order_by="creation desc",limit_page_length=1)

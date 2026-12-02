@@ -2,7 +2,8 @@
 import frappe
 from . import customer_api as customers
 from .finance import desktop_probe as probe
-from .entitlements import UnconfiguredEntitlements
+from .entitlements import scoped_available
+from .files import storage_api as storage
 
 
 @frappe.whitelist(methods=["GET"])
@@ -26,20 +27,29 @@ def readiness(company_scope):
     mapped=bool(sf and sf.authorized and sf.configuration_revision==revision and sf.folder_id)
     members=frappe.db.count(customers.MEMBER,{"company_scope":company.name,"enabled":1})
     grants=frappe.db.count(customers.GRANT,{"company_scope":company.name,"enabled":1})
-    entitled=UnconfiguredEntitlements().allows("connect.finance")
+    entitled=scoped_available("connect.finance",owner.name,company.name)
+    scoped={**current,"customer":owner.name,"company_scope":company.name}
+    master_requests=frappe.db.count("Abenext Connect Master Request",scoped)
+    mappings=frappe.db.count("Abenext Connect Master Mapping",scoped)
+    uploads=frappe.db.count("Abenext Connect ShareFile Upload Plan",scoped)
+    jobs=frappe.db.count("Abenext Connect Sync Run",scoped)
+    storage_status=storage._status(owner.name)
+    features={k:scoped_available(k,owner.name,company.name) for k in ("connect.finance","connect.documents","connect.intelligence","connect.files","connect.portal","connect.automation")}
+    infrastructure={"private_storage_verified":storage_status["operator_verified"],"ocr_worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True,"scanner_verified_flag":frappe.conf.get("abenext_connect_full_ocr_verified") is True,"read_scheduler_verified":frappe.conf.get("abenext_connect_read_scheduler_verified") is True,"desktop_registration_verified":frappe.conf.get("abenext_connect_desktop_registration_verified") is True}
     return {"customer":owner.customer_name,"company":company.company_name,
         "provider":cfg.provider,"production_ready":False,
         "evidence":{"master_snapshots":snapshots,"document_drafts":drafts,
                     "approved_reviews":approved,"sharefile_mapping_saved":mapped,
                     "enabled_memberships":members,"enabled_document_grants":grants,
-                    "central_finance_entitlement":entitled},
+                    "central_finance_entitlement":entitled,"master_requests":master_requests,"master_mappings":mappings,"sharefile_upload_plans":uploads,"sync_runs":jobs},
+        "features":features,"infrastructure_flags":infrastructure,"storage":storage_status,
         "milestones":[
           {"phase":"C2.5","label":"QuickBooks two-way sync","status":"Blocked","detail":"Desktop diagnostics and Online OAuth/master capture code exist; provider verification and two-way dispatch remain."},
-          {"phase":"C2.6","label":"Production control center","status":"Started","detail":"Customer/company setup and readiness evidence; provider setup still restricted to Administrator."},
+          {"phase":"C2.6","label":"Production control center","status":"Started","detail":"Customer/company setup, scoped evidence, operation and infrastructure readiness; live monitoring remains."},
           {"phase":"C3","label":"Accounting","status":"Partial","detail":"Frozen review, duplicate checks and blocked export previews; actual posting and live register matching remain."},
-          {"phase":"C4","label":"Documents / OCR","status":"Partial","detail":"Private diagnostic copies and limited OCR preview; permanent storage, complete extraction and worker verification remain."},
+          {"phase":"C4","label":"Documents / OCR","status":"Partial","detail":"Private storage, bounded full OCR and scanner code; actual sandbox verification, secure customer intake and AI contract remain."},
           {"phase":"C5","label":"ShareFile","status":"Partial","detail":"OAuth, direct-file import, upload preparation and read-job scheduler code; actual file transfer scheduling and provider verification remain."},
-          {"phase":"C6","label":"Client portal","status":"Started","detail":"Explicit company membership and per-document grant; central entitlement blocks customer access."},
+          {"phase":"C6","label":"Client portal","status":"Started","detail":"Customer sign-in, company membership and document grants exist; scoped entitlement and secure uploads blocked."},
           {"phase":"C7","label":"Multi-customer onboarding","status":"Started","detail":"Explicit ownership records; signup, tenant-wide endpoint isolation and onboarding tests remain."},
           {"phase":"C8","label":"Central licensing","status":"Blocked","detail":"Published v1 contract is AI-specific; approved tenant-scoped Connect contract required."}
         ]}

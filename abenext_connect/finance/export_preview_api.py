@@ -35,7 +35,8 @@ def prepare(review, confirmation):
         row=approvals._read(review)
         if (row.status!="Approved for review" or row.decided_by!=row.reviewer
                 or not rules.independent(row.decided_by,row.submitted_by,row.reviewer)
-                or not approvals._current(row.configuration,row.configuration_revision)):
+                or not approvals._current(row.configuration,row.configuration_revision)
+                or not approvals._assigned(row.configuration,row.configuration_revision,row.reviewer)):
             frappe.throw("Current independent approval required.",frappe.ValidationError)
         draft=frappe.get_doc("Abenext Connect Document Draft",row.draft)
         if (draft.review_status!=row.status or int(draft.review_revision)!=row.draft_revision

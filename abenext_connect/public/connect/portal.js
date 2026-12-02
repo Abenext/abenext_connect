@@ -60,5 +60,5 @@
     const result=await rpc("upload",{membership:membership(),folder:folder.name,filename:file.name,content_base64:encoded,confirmation:"AUTHORIZED_CUSTOMER_DOCUMENT"},true);
     el("client-file").value="";el("client-consent").checked=false;el("client-status").textContent=result.status;await loadSubmissions();
   }));
-  perform(()=>loadCompanies());
+  perform(async()=>{const access=await rpc("access_status");if(!access.available){el("client-status").textContent=access.message;return;}await loadCompanies();});
 })();

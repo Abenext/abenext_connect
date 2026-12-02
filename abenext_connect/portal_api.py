@@ -20,7 +20,6 @@ def _actor():
     actor=frappe.session.user
     if not c._user_enabled(actor):
         frappe.throw("Customer portal access denied.",frappe.PermissionError)
-    entitlements.require_feature("connect.portal")
     return actor
 
 
@@ -30,6 +29,7 @@ def _context(membership,actor):
     customer=c._get(c.CUSTOMER,company.customer)
     if not policy.member_allowed(actor,customer.as_dict(),company.as_dict(),member.as_dict(),c._user_enabled(actor)):
         frappe.throw("Customer portal access denied.",frappe.PermissionError)
+    entitlements.require_scoped("connect.portal",customer.name,company.name)
     return customer,company,member
 
 
@@ -48,9 +48,18 @@ def _upload_ready(customer):
 
 
 @frappe.whitelist(methods=["GET"])
+def access_status():
+    actor=_actor()
+    # Only the signed-in user receives a generic readiness explanation.
+    return {"available":False,"message":"Customer portal login succeeded. Central Connect entitlement is not yet available. Contact your administrator.","upload_available":False}
+
+
+@frappe.whitelist(methods=["GET"])
 def companies(start=0):
     actor=_actor()
     start=drafts._validate(policy.offset,start)
+    # Until the central contract exists, do not enumerate membership data.
+    entitlements.require_feature("connect.portal")
     rows=frappe.get_all(c.MEMBER,filters={"member":actor,"enabled":1},fields=["name"],
         order_by="name asc",limit_start=start,limit_page_length=PAGE+1)
     result=[]
@@ -115,7 +124,7 @@ def upload(membership,folder,filename,content_base64,confirmation):
     with probe._lock():
         customer,company,member=_context(membership,actor)
         record=_folder(folder,customer,company,member,upload=True)
-        entitlements.require_feature("connect.documents")
+        entitlements.require_scoped("connect.documents",customer.name,company.name)
         if not _upload_ready(customer):
             frappe.throw("Customer uploads are not activated; isolated malware screening is required.",frappe.PermissionError)
         # Future gated path; currently unreachable. Do not enable until

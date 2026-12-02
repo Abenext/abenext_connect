@@ -40,7 +40,7 @@ def _operator():
 def _entitled(row):
     # The approved contract must eventually bind to row.customer,
     # row.company_scope and exact mapping. A local request never grants it.
-    return entitlements.UnconfiguredEntitlements().allows("connect.finance")
+    return entitlements.scoped_available("connect.finance",row.customer,row.company_scope)
 
 
 def _current(row):

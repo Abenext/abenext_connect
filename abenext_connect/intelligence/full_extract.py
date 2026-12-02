@@ -39,6 +39,16 @@ def pages_from_info(text):
     return count
 
 
+def scan_original(data,*,runner):
+    """Scan the exact bounded bytes, no parsing or unsandboxed fallback."""
+    if not isinstance(data,bytes) or not 0<len(data)<=MAX_INPUT:
+        raise ValueError("Invalid screening input")
+    with tempfile.TemporaryDirectory(prefix="connect-ocr-") as directory:
+        source=Path(directory)/"source.bin";source.write_bytes(data)
+        runner("clamscan",["--database=/defs","--no-summary","--max-filesize=5M",
+            "--max-scansize=50M","--alert-exceeds-max=yes",str(source)],directory)
+
+
 def extract_full(data,*,language,runner):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_INPUT or language not in ("eng","eng+urd"):
         raise ValueError("Unsupported full-document input")

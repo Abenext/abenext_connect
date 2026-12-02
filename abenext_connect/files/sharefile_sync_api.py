@@ -17,6 +17,8 @@ from . import sharefile_protocol as sf
 from . import sharefile_upload as upload
 from . import sharefile_schedule_policy as schedule
 from . import storage_api as storage
+from abenext_connect.sync import store
+from abenext_connect.sync.reconcile import Scope
 
 PLAN="Abenext Connect ShareFile Upload Plan"
 POLICY="Abenext Connect ShareFile Sync Policy"
@@ -35,7 +37,8 @@ def _context(configuration):
 
 
 def _view(row):
-    return {"name":row.name,"draft":row.draft,"filename":row.filename,"size":row.byte_count,
+    return {"operation_key":row.get("operation_key") or "", "journal_state":frappe.db.get_value(store.DOCTYPE,row.operation_key,"state") if row.get("operation_key") else "Legacy preview",
+            "name":row.name,"draft":row.draft,"filename":row.filename,"size":row.byte_count,
             "state":row.state,"digest":row.content_digest,"prepared_at":str(row.prepared_at),
             "dispatch_enabled":False}
 
@@ -73,6 +76,7 @@ def prepare_upload(configuration,draft,confirmation):
         if (review.review_digest!=digest or review.source_digest!=original.content_digest
                 or review.configuration!=cfg.name or review.configuration_revision!=str(cfg.modified)
                 or review.decided_by!=review.reviewer
+                or not approvals._assigned(cfg.name,str(cfg.modified),review.reviewer)
                 or not rules.independent(review.decided_by,review.submitted_by,review.reviewer)):
             frappe.throw("Frozen approval evidence differs.",frappe.ValidationError)
         scope=imports._scope(doc)
@@ -87,13 +91,24 @@ def prepare_upload(configuration,draft,confirmation):
         except (ValueError,OSError) as exc:
             frappe.throw(str(exc),frappe.ValidationError)
         key=rules.fingerprint("sharefile-upload-preview",company.customer,company.name,scope,original.name,digest,checksum)
+        target=rules.fingerprint(filename.casefold())
+        journal_scope=Scope(company.customer,"sharefile",scope,"File",target)
+        operation=rules.fingerprint("sharefile-upload-v1",store.scope_key(journal_scope))
+        old=frappe.db.get_value(PLAN,{"operation_key":operation},"name")
+        if old and old!=key:
+            frappe.throw("Another approved file targets this remote filename; review conflict.",frappe.ValidationError)
+        journal=store.ensure(operation,journal_scope)
+        if journal.state!="Pending":
+            frappe.throw("Prior operation requires reconciliation.",frappe.ValidationError)
         if frappe.db.exists(PLAN,key):
+            frappe.db.set_value(PLAN,key,"operation_key",operation)
+            frappe.db.commit()
             return _view(frappe.get_doc(PLAN,key))
         row=frappe.get_doc({"doctype":PLAN,"name":key,"customer":company.customer,
             "company_scope":company.name,"configuration":cfg.name,"scope_key":scope,
             "draft":original.name,"review":review.name,"review_digest":digest,
             "content_digest":checksum,"filename":filename,"byte_count":len(raw),
-            "state":"Prepared - blocked","prepared_at":now_datetime(),"prepared_by":frappe.session.user})
+            "operation_key":operation,"state":"Prepared - blocked","prepared_at":now_datetime(),"prepared_by":frappe.session.user})
         row.insert(ignore_permissions=True,set_name=key)
         frappe.db.commit()
         return _view(row)
@@ -104,7 +119,7 @@ def upload_history(configuration):
     cfg,company,doc=_context(configuration)
     rows=frappe.get_all(PLAN,filters={"customer":company.customer,"company_scope":company.name,
         "configuration":cfg.name,"scope_key":imports._scope(doc)},
-        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at"],
+        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at","operation_key"],
         order_by="creation desc",limit_page_length=100)
     return [_view(row) for row in rows]
 

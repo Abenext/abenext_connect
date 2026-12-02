@@ -64,7 +64,8 @@ def assign(configuration, reviewer):
         frappe.throw("Select an existing enabled user other than Administrator or Guest.",frappe.ValidationError)
     with probe._lock():
         key = rules.fingerprint(cfg.name)
-        if frappe.db.exists(REVIEW,{"configuration":cfg.name,"status":"Pending Approval"}):
+        if (frappe.db.exists(REVIEW,{"configuration":cfg.name,"status":"Pending Approval"})
+            or frappe.db.exists("Abenext Connect Master Request",{"configuration":cfg.name,"status":"Pending Approval"})):
             frappe.throw("Resolve pending reviews before changing assignment.",frappe.ValidationError)
         values = {"configuration":cfg.name,"configuration_revision":str(cfg.modified),
                   "reviewer":reviewer,"enabled":1,"assigned_by":_user(),"assigned_at":now_datetime()}
