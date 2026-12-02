@@ -26,6 +26,7 @@ def _context(company_scope,draft):
     webhook=web._setting(ch);credential=media_api._setting(ch)
     if not web._effective(webhook,ch,owner,company,cfg) or not credential:raise ValueError("Current provider setup required")
     api._bound(credential,company_scope)
+    if credential.channel!=ch.name or int(credential.channel_revision)!=int(ch.revision):raise ValueError("Provider credential changed")
     generation=consent_api.require(ch,company,row.recipient,row.consent_note)
     scope=Scope(owner.name,"whatsapp_reply",ch.name,"Message",source.name)
     if row.operation_key!=c.rules.key("whatsapp-reply-operation",row.name):raise ValueError("Operation identity differs")

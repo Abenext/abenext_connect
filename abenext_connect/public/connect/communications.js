@@ -39,12 +39,12 @@
    el("comm-ai-load").disabled=busy||!botSelected;
    for(const id of ["comm-ai-save","comm-ai-test","comm-ai-knowledge"])el(id).disabled=busy||!botSelected||knowledgeRevision===null;
    for(const id of ["comm-bot-save","comm-bot-add","comm-bot-test","comm-bot-reset","comm-bot-name","comm-bot-language","comm-bot-welcome","comm-bot-fallback","comm-bot-handover","comm-bot-input"])el(id).disabled=busy||!botSelected||botRevision===null;
-   el("comm-provider-status").textContent=["Meta WhatsApp","Twilio WhatsApp"].includes(v("comm-provider"))?"Signed receive adapter prepared; live verification pending.":v("comm-provider")==="Frappe Email"?"Frappe Email Account mapping.":"Registration only; provider transport and webhook pending.";
+   el("comm-provider-status").textContent=["Meta WhatsApp","Twilio WhatsApp"].includes(v("comm-provider"))?"Signed receive and explicit reply adapter prepared; live verification pending.":v("comm-provider")==="Frappe Email"?"Frappe Email Account mapping.":"Registration and request builder prepared; live transport and webhook pending.";
    el("comm-identity-caption").textContent=v("comm-provider")==="Meta WhatsApp"?"Meta phone number ID":"WhatsApp number (E.164)";
    el("comm-email-label").hidden=v("comm-provider")!=="Frappe Email";
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
  }
- async function perform(fn){if(busy)return;busy=true;controls();try{await fn();el("comm-status").textContent="Local workspace updated. No provider communication.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
+ async function perform(fn){if(busy)return;busy=true;controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent)el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
  async function loadInbox(){
    const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
    el("comm-attachment-history").replaceChildren();el("comm-delivery-history").replaceChildren();options("comm-attachment-source",[],r=>r.subject);
