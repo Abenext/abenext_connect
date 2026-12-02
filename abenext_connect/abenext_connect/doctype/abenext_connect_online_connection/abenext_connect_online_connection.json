@@ -1,0 +1,133 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Online Connection",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "customer",
+    "company_scope",
+    "configuration_revision",
+    "environment",
+    "realm_id",
+    "client_id",
+    "client_secret",
+    "access_token",
+    "refresh_token",
+    "expires_epoch",
+    "authorized",
+    "verified_name",
+    "connection_generation",
+    "connection_status"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Company configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company scope",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "environment",
+      "label": "Environment",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Sandbox\nProduction"
+    },
+    {
+      "fieldname": "realm_id",
+      "label": "Company ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "client_id",
+      "label": "Client ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "client_secret",
+      "label": "Client secret",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "access_token",
+      "label": "Access token",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "refresh_token",
+      "label": "Refresh token",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "expires_epoch",
+      "label": "Expiry",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "authorized",
+      "label": "Authorized",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "verified_name",
+      "label": "Verified company name",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "connection_generation",
+      "label": "Connection generation",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "connection_status",
+      "label": "Connection status",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

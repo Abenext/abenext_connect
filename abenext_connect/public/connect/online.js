@@ -1,0 +1,51 @@
+(() => {
+  "use strict";
+  const app=document.getElementById("online-app");if(!app)return;
+  const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.online_api.";
+  let busy=false,current=null,capture=null;
+  const cfg=()=>el("online-company").value;
+  async function rpc(method,data={},post=false,endpoint=base){
+    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
+    let url=endpoint+method;
+    if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
+    else url+="?"+new URLSearchParams(data);
+    const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Check customer ownership, realm, configuration and Intuit access.");
+    return (await r.json()).message;
+  }
+  function controls(){
+    for(const node of app.querySelectorAll("input,button,select"))node.disabled=busy;
+    el("online-save").disabled=busy||!cfg();el("online-connect").disabled=busy||!current?.configured;
+    el("online-disconnect").disabled=busy||!current?.configured;
+    for(const id of ["online-start","online-history"])el(id).disabled=busy||!current?.connected;
+    el("online-next").disabled=busy||!current?.connected||!capture||capture.done;
+  }
+  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("online-status").textContent=e.message;}finally{busy=false;controls();}}
+  function show(data){
+    current=data;capture=null;el("online-env").value=data.environment||"Sandbox";el("online-realm").value=data.realm_id||"";
+    el("online-client").value=data.client_id||"";el("online-secret").value="";el("online-redirect").value=data.redirect_uri||"";
+    el("online-status").textContent=data.status||"Select company";el("online-progress").textContent="";el("online-results").replaceChildren();
+  }
+  function progress(data){capture=data;el("online-progress").textContent=data.records+" identities collected · "+(data.done?"Capture saved":data.current_kind);}
+  el("online-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));}));
+  el("online-save").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Authorize read-only application use of this exact QuickBooks company? Replace existing local credentials."))return;
+    const secret=el("online-secret").value;el("online-secret").value="";
+    show(await rpc("configure",{configuration:cfg(),environment:el("online-env").value,realm_id:el("online-realm").value,client_id:el("online-client").value,client_secret:secret,confirmation:"AUTHORIZED_ONLINE_READ"},true));
+  }));
+  el("online-connect").addEventListener("click",()=>perform(async()=>{
+    const data=await rpc("connect",{configuration:cfg()},true),url=new URL(data.authorize_url);
+    if(url.origin!=="https://appcenter.intuit.com"||url.pathname!=="/connect/oauth2")throw Error("Unexpected authorization URL.");
+    window.location.assign(url.href);
+  }));
+  el("online-disconnect").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Disconnect locally? Existing snapshots remain."))return;
+    await rpc("disconnect",{configuration:cfg()},true);show(await rpc("status",{configuration:cfg()}));
+  }));
+  el("online-start").addEventListener("click",()=>perform(async()=>progress(await rpc("begin_capture",{configuration:cfg()},true))));
+  el("online-next").addEventListener("click",()=>perform(async()=>progress(await rpc("capture_page",{configuration:cfg(),capture:capture.capture},true))));
+  el("online-history").addEventListener("click",()=>perform(async()=>{
+    const rows=await rpc("snapshots",{configuration:cfg()}),box=el("online-results");box.replaceChildren();
+    for(const row of rows){const p=document.createElement("p");p.textContent=row.captured_at+" · "+row.total+" identities · "+Object.entries(row.counts).map(([k,v])=>k+": "+v).join(" · ");box.append(p);}
+  }));
+  perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("online-company").replaceChildren(new Option("Select company",""),...rows.filter(r=>r.provider==="Online").map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
+})();
