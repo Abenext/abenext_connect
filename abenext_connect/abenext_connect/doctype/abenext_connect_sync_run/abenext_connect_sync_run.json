@@ -1,0 +1,117 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Sync Run",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "schedule",
+    "customer",
+    "company_scope",
+    "configuration",
+    "integration",
+    "generation",
+    "slot",
+    "state",
+    "lease",
+    "started_epoch",
+    "ended_epoch",
+    "result_json",
+    "reason"
+  ],
+  "fields": [
+    {
+      "fieldname": "schedule",
+      "label": "Schedule",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Sync Schedule",
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "integration",
+      "label": "Integration",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "generation",
+      "label": "Generation",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "slot",
+      "label": "UTC slot",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Queued\nRunning\nCompleted\nBlocked\nFailed\nInterrupted - review"
+    },
+    {
+      "fieldname": "lease",
+      "label": "Lease",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "started_epoch",
+      "label": "Started UTC",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "ended_epoch",
+      "label": "Ended UTC",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "result_json",
+      "label": "Result",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

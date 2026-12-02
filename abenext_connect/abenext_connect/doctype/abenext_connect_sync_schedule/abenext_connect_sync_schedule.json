@@ -1,0 +1,121 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Sync Schedule",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "integration",
+    "configuration_revision",
+    "mapping_digest",
+    "frequency",
+    "requested",
+    "generation",
+    "next_due",
+    "last_run",
+    "state",
+    "changed_by",
+    "changed_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "integration",
+      "label": "Integration",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "mapping_digest",
+      "label": "Mapping fingerprint",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "frequency",
+      "label": "Frequency",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Manual\n15 minutes\n30 minutes\nHourly\nDaily"
+    },
+    {
+      "fieldname": "requested",
+      "label": "Requested",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "generation",
+      "label": "Generation",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "next_due",
+      "label": "Next due UTC epoch",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_run",
+      "label": "Last run",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "Status",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "changed_by",
+      "label": "Changed by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "changed_at",
+      "label": "Changed at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

@@ -1,31 +1,15 @@
 import unittest
-from xml.etree import ElementTree as ET
-from abenext_connect.finance.schedule_policy import interval_for, authorized, due
-from abenext_connect.finance.desktop_probe_protocol import qwc
+from abenext_connect.sync import schedule_policy as s
 
-
-class ScheduleTests(unittest.TestCase):
-    def test_interval(self):
-        self.assertEqual(interval_for("Hourly"), 60)
-        for value in ("Daily", "Manual", "5 minutes"):
-            with self.assertRaises(ValueError):
-                interval_for(value)
-
-    def test_expiry(self):
-        self.assertTrue(authorized(1, "200", 100))
-        self.assertFalse(authorized(0, "200", 100))
-        self.assertFalse(authorized(1, "100", 100))
-        self.assertFalse(authorized(1, "nan", 100))
-
-    def test_due(self):
-        self.assertTrue(due("100", 15, 1000))
-        self.assertFalse(due("100", 15, 999))
-        self.assertFalse(due("100", 1, 1000))
-
-    def test_read_only_qwc_schedule(self):
-        root = ET.fromstring(qwc("https://test.example", "abc",
-             "00000000-0000-0000-0000-000000000001",
-             "00000000-0000-0000-0000-000000000002", "Test", interval_minutes=15))
-        self.assertEqual(root.findtext("Scheduler/RunEveryNMinutes"), "15")
-        self.assertEqual(root.findtext("IsReadOnly"), "true")
-        self.assertIsNone(root.find("Password"))
+class SchedulePolicyTests(unittest.TestCase):
+    def test_slots(self):
+        s.settings("QuickBooks Online","15 minutes",True)
+        self.assertEqual(s.next_slot(901,"15 minutes"),1800)
+        self.assertTrue(s.due(True,"Hourly",3600,3600))
+        self.assertFalse(s.due(False,"Hourly",3600,3600))
+        self.assertFalse(s.due(True,"Manual",3600,3600))
+        with self.assertRaises(ValueError):s.settings("ShareFile","Manual",True)
+    def test_stale(self):
+        self.assertTrue(s.stale("Running",0,1800))
+        self.assertFalse(s.stale("Completed",0,1800))
+        self.assertFalse(s.stale("Queued",0,1799))

@@ -4,6 +4,7 @@
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.customer_api.";
   const storageBase="/api/method/abenext_connect.files.storage_api.";
   const portalBase="/api/method/abenext_connect.portal_admin.";
+  const jobBase="/api/method/abenext_connect.sync.scheduler.";
   let busy=false;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -22,6 +23,7 @@
     for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;
     el("storage-save").disabled=busy||!value("customer-select");
     el("company-bind").disabled=busy||!value("customer-select")||!value("company-config");
+    for(const id of ["job-save","job-refresh","job-integration","job-frequency","job-requested"])el(id).disabled=busy||!value("company-select");
     el("member-add").disabled=busy||!value("company-select");
     el("member-revoke").disabled=busy||!value("member-select");
     el("grant-create").disabled=busy||!value("member-select")||!value("grant-draft");
@@ -34,7 +36,7 @@
   async function refreshCompanies(selected=""){
     const customer=value("customer-select");
     options("company-select",customer?await rpc("companies",{customer}):[],r=>r.company_name,selected);
-    await refreshMembers();await readiness();
+    await refreshMembers();await readiness();await loadJobs();
   }
   async function refreshMembers(selected=""){
     const company_scope=value("company-select");
@@ -74,7 +76,7 @@
     await loadStorage();
   }));
   el("customer-select").addEventListener("change",()=>perform(async()=>{await refreshCompanies();await loadStorage();}));
-  el("company-select").addEventListener("change",()=>perform(async()=>{await refreshMembers();await readiness();}));
+  el("company-select").addEventListener("change",()=>perform(async()=>{await refreshMembers();await readiness();await loadJobs();}));
   el("member-select").addEventListener("change",()=>perform(refreshGrants));
   el("grant-draft").addEventListener("change",controls);el("grant-select").addEventListener("change",controls);el("company-config").addEventListener("change",controls);
   el("customer-create").addEventListener("click",()=>perform(async()=>{
@@ -116,6 +118,21 @@
     if(!window.confirm("Move this existing document grant into the selected member folder?"))return;
     await rpc("place_grant",{grant:value("grant-select"),folder:value("portal-folder-select")},true,portalBase);
     el("portal-folder-status").textContent="Grant placement saved.";
+  }));
+  async function loadJobs(){
+    const company_scope=value("company-select");
+    el("job-state").textContent="";el("job-history").replaceChildren();el("job-frequency").value="Manual";el("job-requested").checked=false;
+    if(!company_scope)return;
+    const rows=await rpc("schedules",{company_scope},false,jobBase),row=rows.find(r=>r.integration===value("job-integration"));
+    if(row){el("job-frequency").value=row.frequency;el("job-requested").checked=row.requested;el("job-state").textContent=row.state+" · "+(row.effective_enabled?"Effective schedule":"Not active");}
+    else el("job-state").textContent="Not configured";
+    for(const item of await rpc("history",{company_scope},false,jobBase)){const node=document.createElement("p");node.textContent=item.integration+" · "+item.state+" · "+item.reason;el("job-history").append(node);}
+  }
+  el("job-integration").addEventListener("change",()=>perform(loadJobs));
+  el("job-refresh").addEventListener("click",()=>perform(loadJobs));
+  el("job-save").addEventListener("click",()=>perform(async()=>{
+    await rpc("configure",{company_scope:value("company-select"),integration:value("job-integration"),frequency:value("job-frequency"),requested:el("job-requested").checked},true,jobBase);
+    await loadJobs();
   }));
   perform(async()=>{options("company-config",await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api."),r=>r.business_name+" · "+r.company_hint);await refreshCustomers();});
 })();

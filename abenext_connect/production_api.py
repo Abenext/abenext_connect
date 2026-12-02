@@ -15,6 +15,8 @@ def readiness(company_scope):
     current={"configuration":cfg.name}
     snapshots=frappe.db.count("Abenext Connect QB Snapshot",{
         **current,"configuration_modified":revision})
+    if cfg.provider=="Online":
+        snapshots=frappe.db.count("Abenext Connect Online Snapshot",{**current,"configuration_revision":revision,"customer":owner.name,"company_scope":company.name})
     drafts=frappe.db.count("Abenext Connect Document Draft",{
         **current,"configuration_revision":revision})
     approved=frappe.db.count("Abenext Connect Accounting Review",{
@@ -32,11 +34,11 @@ def readiness(company_scope):
                     "enabled_memberships":members,"enabled_document_grants":grants,
                     "central_finance_entitlement":entitled},
         "milestones":[
-          {"phase":"C2.5","label":"QuickBooks two-way sync","status":"Blocked","detail":"Read-only Desktop diagnostics exist; durable production credentials, Online OAuth and approved dispatch remain."},
+          {"phase":"C2.5","label":"QuickBooks two-way sync","status":"Blocked","detail":"Desktop diagnostics and Online OAuth/master capture code exist; provider verification and two-way dispatch remain."},
           {"phase":"C2.6","label":"Production control center","status":"Started","detail":"Customer/company setup and readiness evidence; provider setup still restricted to Administrator."},
           {"phase":"C3","label":"Accounting","status":"Partial","detail":"Frozen review, duplicate checks and blocked export previews; actual posting and live register matching remain."},
           {"phase":"C4","label":"Documents / OCR","status":"Partial","detail":"Private diagnostic copies and limited OCR preview; permanent storage, complete extraction and worker verification remain."},
-          {"phase":"C5","label":"ShareFile","status":"Partial","detail":"OAuth, mapped folder and direct-file import code; real connection, upload and scheduled two-way sync remain."},
+          {"phase":"C5","label":"ShareFile","status":"Partial","detail":"OAuth, direct-file import, upload preparation and read-job scheduler code; actual file transfer scheduling and provider verification remain."},
           {"phase":"C6","label":"Client portal","status":"Started","detail":"Explicit company membership and per-document grant; central entitlement blocks customer access."},
           {"phase":"C7","label":"Multi-customer onboarding","status":"Started","detail":"Explicit ownership records; signup, tenant-wide endpoint isolation and onboarding tests remain."},
           {"phase":"C8","label":"Central licensing","status":"Blocked","detail":"Published v1 contract is AI-specific; approved tenant-scoped Connect contract required."}
