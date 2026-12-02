@@ -60,9 +60,9 @@ def _effective(row):
 def available():
     # No anonymous DB enumeration or new endpoint availability before the
     # current deny-only adapter is replaced by the approved central contract.
-    if not _operator() or not entitlements.UnconfiguredEntitlements().allows("connect.finance"):
-        return False
-    return bool(frappe.db.exists(DOCTYPE,{"requested":1}))
+    # Until the approved central contract exists, do not advertise or
+    # open persistent registrations to anonymous callers.
+    return False
 
 
 def _view(row):
@@ -161,6 +161,7 @@ def _row(user):
 
 def authenticate(user,password):
     """Invoked under site lock by existing SOAP handler."""
+    if not _operator():return None
     row=_row(user)
     if not row:return None
     if not _effective(row) or not hmac.compare_digest(row.credential_hash or "",probe._digest(password)):

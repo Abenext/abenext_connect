@@ -121,7 +121,7 @@ def suggest_rows(text, kind):
     header = None
     found = False
     rows, skipped = [], 0
-    for line in text.split("\n"):
+    for line in text.replace("\f","\n\f\n").split("\n"):
         # Page/form-feed boundaries must not carry a prior page header into
         # an unrelated table. Require a repeated header after page breaks.
         if "\f" in line:
