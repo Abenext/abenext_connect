@@ -5,7 +5,7 @@
   const form=document.getElementById("connect-login-form"),sw=document.getElementById("connect-switch");
   const routes=new Set(["/connect","/connect-quickbooks","/connect-desktop","/connect-online",
     "/connect-masters","/connect-master-sync","/connect-document-review","/connect-accounting-approvals",
-    "/connect-sharefile","/connect-customers","/connect-client"]);
+    "/connect-sharefile","/connect-customers","/connect-client","/connect-communications"]);
   const route=app.dataset.next;
   if(!routes.has(route)||!app.dataset.csrf||/[{}]/.test(app.dataset.csrf)){
     status.textContent="Page session context was not loaded. Reload or use standard site login.";

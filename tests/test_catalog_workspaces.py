@@ -14,4 +14,4 @@ class CatalogWorkspaceTests(unittest.TestCase):
                 self.assertTrue((www/(row["route"].lstrip("/")+".html")).is_file())
             else:
                 self.assertEqual(row["status"],"Development pending")
-        self.assertEqual({r["code"] for r in rows if not r["route"]},{"C05","C06","C07","C08"})
+        self.assertEqual({r["code"] for r in rows if not r["route"]},{"C08"})

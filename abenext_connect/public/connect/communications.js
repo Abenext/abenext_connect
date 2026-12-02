@@ -1,0 +1,54 @@
+(() => {
+ "use strict";
+ const app=document.getElementById("communications-app");if(!app)return;
+ const el=id=>document.getElementById(id),v=id=>el(id).value,base="/api/method/abenext_connect.communications.api.",customerBase="/api/method/abenext_connect.customer_api.";
+ let busy=false;
+ async function rpc(method,data={},post=false,endpoint=base){
+   const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
+   let url=endpoint+method;
+   if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
+   else url+="?"+new URLSearchParams(data);
+   const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Check selected company, channel ownership and sample fields.");
+   return (await r.json()).message;
+ }
+ function options(id,rows,label){el(id).replaceChildren(new Option("Select…",""),...rows.map(r=>new Option(label(r),r.name)));}
+ function controls(){
+   for(const node of app.querySelectorAll("button,input,select,textarea"))node.disabled=busy;
+   el("comm-save").disabled=busy||!v("comm-company");
+   el("comm-add").disabled=busy||!v("comm-company")||!v("comm-channel");
+   el("comm-refresh").disabled=busy||!v("comm-company");
+   el("comm-email-label").hidden=v("comm-provider")!=="Frappe Email";
+   el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
+ }
+ async function perform(fn){if(busy)return;busy=true;controls();try{await fn();el("comm-status").textContent="Local workspace updated. No provider communication.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
+ async function loadInbox(){
+   const target=el("comm-inbox");target.replaceChildren();
+   if(!v("comm-company"))return;
+   for(const row of await rpc("inbox",{company_scope:v("comm-company")})){
+     const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
+     heading.textContent=row.sender+" · "+row.reference;meta.textContent=row.status+" · Synthetic sample";text.textContent=row.text;
+     article.append(heading,meta,text);
+     if(row.status==="New"){const b=document.createElement("button");b.textContent="Mark reviewed";b.addEventListener("click",()=>perform(async()=>{await rpc("mark_reviewed",{company_scope:v("comm-company"),sample:row.name},true);await loadInbox();}));article.append(b);}
+     target.append(article);
+   }
+ }
+ async function loadChannels(){
+   const rows=v("comm-company")?await rpc("channels",{company_scope:v("comm-company")}):[];
+   options("comm-channel",rows,r=>r.provider+" · "+r.identity);
+   el("comm-channels").textContent=rows.length+" saved diagnostic channels; none connected.";
+   await loadInbox();
+ }
+ el("comm-customer").addEventListener("change",()=>perform(async()=>{options("comm-company",v("comm-customer")?await rpc("companies",{customer:v("comm-customer")},false,customerBase):[],r=>r.company_name);await loadChannels();}));
+ el("comm-company").addEventListener("change",()=>perform(loadChannels));
+ el("comm-provider").addEventListener("change",controls);el("comm-channel").addEventListener("change",controls);
+ el("comm-save").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm this test channel belongs to the selected company. No provider connection."))return;
+   await rpc("configure",{company_scope:v("comm-company"),provider:v("comm-provider"),identity:v("comm-provider")==="Frappe Email"?"":v("comm-identity"),email_account:v("comm-provider")==="Frappe Email"?v("comm-email"):"",confirmation:"CONFIRM_TEST_CHANNEL_OWNERSHIP"},true);await loadChannels();
+ }));
+ el("comm-add").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm all message content is fictional."))return;
+   await rpc("create_sample",{company_scope:v("comm-company"),channel:v("comm-channel"),reference:v("comm-ref"),sender:v("comm-sender"),text:v("comm-text"),confirmation:"FICTIONAL_LOCAL_SAMPLE_ONLY"},true);await loadInbox();
+ }));
+ el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
+ perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});
+})();
