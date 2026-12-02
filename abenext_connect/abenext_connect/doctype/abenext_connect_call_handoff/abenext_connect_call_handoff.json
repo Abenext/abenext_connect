@@ -1,0 +1,109 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Call Handoff",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "membership",
+    "recipient_user",
+    "phone",
+    "purpose",
+    "consent_reference",
+    "status",
+    "prepared_by",
+    "prepared_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "membership",
+      "label": "Intended portal member",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Portal Membership",
+      "reqd": 1
+    },
+    {
+      "fieldname": "recipient_user",
+      "label": "Recipient user",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "phone",
+      "label": "Approved phone",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "purpose",
+      "label": "Purpose",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "consent_reference",
+      "label": "Consent evidence reference",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Prepared - blocked\nCancelled"
+    },
+    {
+      "fieldname": "prepared_by",
+      "label": "Prepared by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "prepared_at",
+      "label": "Prepared at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

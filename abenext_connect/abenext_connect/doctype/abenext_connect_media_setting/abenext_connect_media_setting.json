@@ -1,0 +1,87 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Media Setting",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "channel",
+    "channel_revision",
+    "access_token",
+    "graph_version",
+    "generation"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Channel",
+      "reqd": 1
+    },
+    {
+      "fieldname": "channel_revision",
+      "label": "Channel revision",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "access_token",
+      "label": "Media access token",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "graph_version",
+      "label": "Approved Graph API version",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "generation",
+      "label": "Generation",
+      "fieldtype": "Int",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

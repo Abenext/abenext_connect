@@ -1,0 +1,160 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Media Receipt",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "channel",
+    "channel_revision",
+    "provider_message_id",
+    "sender_address",
+    "media_id",
+    "media_type",
+    "content_digest",
+    "filename",
+    "webhook_generation",
+    "digest",
+    "status",
+    "token",
+    "credential_generation",
+    "draft",
+    "received_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Channel",
+      "reqd": 1
+    },
+    {
+      "fieldname": "channel_revision",
+      "label": "Channel revision",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider_message_id",
+      "label": "Message ID",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "length": 256
+    },
+    {
+      "fieldname": "sender_address",
+      "label": "Sender",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "media_id",
+      "label": "Media ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "media_type",
+      "label": "Media type",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "SHA-256",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "filename",
+      "label": "File name",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "webhook_generation",
+      "label": "Webhook generation",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "digest",
+      "label": "Evidence checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Received\nQueued\nScreening\nImported\nInterrupted - review\nRejected"
+    },
+    {
+      "fieldname": "token",
+      "label": "Worker token",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "credential_generation",
+      "label": "Credential generation",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "draft",
+      "label": "Private draft",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Document Draft"
+    },
+    {
+      "fieldname": "received_at",
+      "label": "Received at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

@@ -39,26 +39,31 @@ def import_received(company_scope,channel,communication,confirmation):
         entitlements.require_scoped("connect.chat",owner.name,company.name)
         if frappe.conf.get("abenext_connect_email_intake_verified") is not True:
             frappe.throw("Email intake infrastructure not verified.",frappe.PermissionError)
-        if not isinstance(communication,str) or not 1<=len(communication)<=140:
-            frappe.throw("Select exact Communication ID.",frappe.ValidationError)
-        source=frappe.get_doc("Communication",communication)
-        values=drafts._validate(policy.evidence,source.as_dict(),ch.email_account)
-        name=c.rules.key("connect-email-import",ch.name,values["message_id"])
-        digest=rules.fingerprint(values)
-        if frappe.db.exists(DOCTYPE,name):
-            row=c._get(DOCTYPE,name)
-            api._bound(row,company_scope)
-            if row.digest!=digest:
-                frappe.throw("Message ID already exists with different content.",frappe.ValidationError)
-            return _view(row)
-        if frappe.db.count(DOCTYPE,{"customer":owner.name})>=1000:
-            frappe.throw("Email retention limit reached.",frappe.ValidationError)
-        row=c._insert(DOCTYPE,name,{**values,"customer":owner.name,"company_scope":company.name,
-            "configuration":cfg.name,"configuration_revision":str(cfg.modified),"channel":ch.name,
-            "channel_revision":int(ch.revision),"communication":source.name,"digest":digest,
-            "status":"Imported","imported_by":frappe.session.user,"imported_at":now_datetime()})
-        frappe.db.commit()
+        return _import_current(ch,owner,company,cfg,communication,frappe.session.user)
+
+
+def _import_current(ch,owner,company,cfg,communication,actor):
+    # Internal path only: caller holds site lock and verifies grants.
+    if not isinstance(communication,str) or not 1<=len(communication)<=140:
+        frappe.throw("Select exact Communication ID.",frappe.ValidationError)
+    source=frappe.get_doc("Communication",communication)
+    values=drafts._validate(policy.evidence,source.as_dict(),ch.email_account)
+    name=c.rules.key("connect-email-import",ch.name,values["message_id"])
+    digest=rules.fingerprint(values)
+    if frappe.db.exists(DOCTYPE,name):
+        row=c._get(DOCTYPE,name)
+        api._bound(row,company_scope)
+        if row.digest!=digest:
+            frappe.throw("Message ID already exists with different content.",frappe.ValidationError)
         return _view(row)
+    if frappe.db.count(DOCTYPE,{"customer":owner.name})>=1000:
+        frappe.throw("Email retention limit reached.",frappe.ValidationError)
+    row=c._insert(DOCTYPE,name,{**values,"customer":owner.name,"company_scope":company.name,
+        "configuration":cfg.name,"configuration_revision":str(cfg.modified),"channel":ch.name,
+        "channel_revision":int(ch.revision),"communication":source.name,"digest":digest,
+        "status":"Imported","imported_by":actor,"imported_at":now_datetime()})
+    frappe.db.commit()
+    return _view(row)
 
 
 @frappe.whitelist(methods=["GET"])

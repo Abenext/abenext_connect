@@ -65,7 +65,7 @@ def message(provider_id,sender,text):
     return {"provider_message_id":provider_id,"sender_address":sender,"message_text":text}
 
 
-def meta(raw,signature,signing_secret,waba,phone_id):
+def meta(raw,signature,signing_secret,waba,phone_id,include_media=False):
     meta_signature(raw,signature,signing_secret)
     payload=json.loads(raw.decode("utf-8"),object_pairs_hook=_unique)
     if not isinstance(payload,dict) or payload.get("object")!="whatsapp_business_account":
@@ -86,8 +86,14 @@ def meta(raw,signature,signing_secret,waba,phone_id):
             if not isinstance(messages,list) or len(messages)>MAX_MESSAGES:raise ValueError("Invalid messages")
             for msg in messages:
                 if not isinstance(msg,dict):raise ValueError("Invalid message")
-                # Nontext content is deliberately not fetched or retained.
-                if msg.get("type")!="text":continue
+                if msg.get("type")!="text":
+                    if include_media:
+                        from .media_policy import reference
+                        receipt=reference(msg)
+                        if receipt:
+                            rows.append(receipt)
+                            if len(rows)>MAX_MESSAGES:raise ValueError("Too many messages")
+                    continue
                 if not isinstance(msg.get("text"),dict) or not isinstance(msg.get("from"),str):raise ValueError("Invalid text")
                 rows.append(message(msg.get("id"),"+"+msg["from"],msg["text"].get("body")))
                 if len(rows)>MAX_MESSAGES:raise ValueError("Too many text messages")

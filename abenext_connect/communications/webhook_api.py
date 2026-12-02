@@ -170,7 +170,7 @@ def receive(**kwargs):
             provider=ch.provider;account=row.provider_account;identity=ch.identity
         raw=req.get_data(cache=True)
         if provider=="Meta WhatsApp" and req.mimetype=="application/json":
-            messages=policy.meta(raw,req.headers.get("X-Hub-Signature-256"),secret,account,identity)
+            messages=policy.meta(raw,req.headers.get("X-Hub-Signature-256"),secret,account,identity,include_media=True)
         elif provider=="Twilio WhatsApp" and req.mimetype=="application/x-www-form-urlencoded":
             if req.headers.get("X-Twilio-Signature-Algorithm") or req.headers.get("X-Twilio-Signing-Key-Sid"):
                 raise ValueError("Shared-key signature configuration not supported")
@@ -180,7 +180,9 @@ def receive(**kwargs):
             row,ch,owner,company,cfg=_resolve(channel)
             if int(row.generation)!=generation or ch.provider!=provider or row.provider_account!=account or ch.identity!=identity:
                 raise PermissionError("Channel changed")
-            _persist(messages,ch,owner,company,cfg)
+            from . import media_api
+            media_api.persist_receipts([m for m in messages if "media_id" in m],row,ch,owner,company,cfg)
+            _persist([m for m in messages if "media_id" not in m],ch,owner,company,cfg)
         return _response("<Response/>",mimetype="text/xml") if provider=="Twilio WhatsApp" else _response("OK")
     except PermissionError:
         frappe.db.rollback()
