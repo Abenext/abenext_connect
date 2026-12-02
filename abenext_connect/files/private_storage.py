@@ -15,6 +15,7 @@ import stat
 from .integrity import MAX_BYTES
 
 ROOT="abenext-connect-originals"
+QUARANTINE_ROOT="abenext-connect-quarantine"
 MIN_FREE_BYTES=128*1024*1024
 
 
@@ -43,10 +44,11 @@ def _flags():
 
 
 @contextmanager
-def _directory(private_dir,customer,company,create=False):
+def _directory(private_dir,customer,company,create=False,*,root=ROOT):
     # Site private directory is supplied by trusted server configuration.
     # Its parents must be owned and protected by the site operator.
-    parts=(ROOT,identity(customer),identity(company))
+    if root not in (ROOT,QUARANTINE_ROOT):raise ValueError("Invalid private storage root")
+    parts=(root,identity(customer),identity(company))
     fd=os.open(private_dir,_flags())
     try:
         for part in parts:
@@ -93,16 +95,16 @@ def _read(fd,name,size,digest):
         return _validate_bytes(stream.read(size+1),size,digest)
 
 
-def read(private_dir,customer,company,draft,size,digest):
+def read(private_dir,customer,company,draft,size,digest,*,root=ROOT):
     name=identity(draft)+".bin"
-    with _directory(private_dir,customer,company) as fd:
+    with _directory(private_dir,customer,company,root=root) as fd:
         return _read(fd,name,size,digest)
 
 
-def store(private_dir,customer,company,draft,raw,digest):
+def store(private_dir,customer,company,draft,raw,digest,*,root=ROOT):
     _validate_bytes(raw,len(raw),digest)
     name=identity(draft)+".bin"
-    with _directory(private_dir,customer,company,create=True) as fd:
+    with _directory(private_dir,customer,company,create=True,root=root) as fd:
         try:
             _read(fd,name,len(raw),digest)
             return
@@ -128,3 +130,12 @@ def store(private_dir,customer,company,draft,raw,digest):
         finally:
             os.unlink(tmp,dir_fd=fd)
             os.fsync(fd)
+
+
+def clear_quarantine(private_dir,customer,company,intake,size,digest):
+    """Delete only verified quarantine bytes, never approved originals."""
+    name=identity(intake)+".bin"
+    with _directory(private_dir,customer,company,root=QUARANTINE_ROOT) as fd:
+        _read(fd,name,size,digest)
+        os.unlink(name,dir_fd=fd)
+        os.fsync(fd)

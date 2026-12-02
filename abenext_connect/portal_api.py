@@ -41,10 +41,8 @@ def _folder(folder,customer,company,member,upload=False):
 
 
 def _upload_ready(customer):
-    settings=storage._policy(customer.name)
-    # No generic scan flag: an actual isolated scanner is not integrated yet.
-    # Deny public intake until an approved malware/quarantine pipeline exists.
-    return False
+    from .intelligence import portal_intake
+    return portal_intake.ready(customer.name)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -127,23 +125,20 @@ def upload(membership,folder,filename,content_base64,confirmation):
         entitlements.require_scoped("connect.documents",customer.name,company.name)
         if not _upload_ready(customer):
             frappe.throw("Customer uploads are not activated; isolated malware screening is required.",frappe.PermissionError)
-        # Future gated path; currently unreachable. Do not enable until
-        # scanning, quarantine and rate limits are implemented and tested.
-        cfg=frappe.get_doc(probe.DOCTYPE,company.configuration)
-        name,mime,raw,digest=drafts._validate(draft_policy.validate_original,filename,content_base64)
-        receipt=c.rules.key("portal-submission",member.name,record.name,str(cfg.modified),digest)
-        if not frappe.db.exists(admin.RECEIPT,receipt):
-            doc=drafts.persist_original(cfg,name,mime,raw,digest)
-            if doc.storage_customer!=customer.name or doc.storage_company!=company.name:
-                frappe.throw("Verified private storage required.",frappe.PermissionError)
-            c._insert(admin.RECEIPT,receipt,{"customer":customer.name,"company_scope":company.name,
-                "membership":member.name,"folder":record.name,"draft":doc.name,"filename":name,
-                "content_digest":digest,"byte_count":len(raw),"configuration_revision":str(cfg.modified),
-                "submitted_by":actor,"submitted_at":frappe.utils.now_datetime()})
-            frappe.db.commit()
-        # Never disclose whether another member or administrator previously
-        # submitted identical bytes, or their accounting review.
-    return {"receipt":receipt,"status":"Received"}
+        from .intelligence import portal_intake
+        return drafts._validate(portal_intake.submit,customer,company,member,record,actor,filename,content_base64)
+
+
+@frappe.whitelist(methods=["GET"])
+def intake_status(membership,folder):
+    actor=_actor()
+    customer,company,member=_context(membership,actor)
+    record=_folder(folder,customer,company,member)
+    from .intelligence import portal_intake
+    rows=frappe.get_all(portal_intake.DOCTYPE,filters={"customer":customer.name,"company_scope":company.name,
+        "membership":member.name,"folder":record.name,"submitted_by":actor},fields=["name","filename","status","submitted_at"],
+        order_by="creation desc",limit_page_length=25)
+    return [{"receipt":r.name,"filename":r.filename,"status":r.status,"submitted_at":str(r.submitted_at)} for r in rows]
 
 
 @frappe.whitelist(methods=["GET"])

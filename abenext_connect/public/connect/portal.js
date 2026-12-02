@@ -44,6 +44,7 @@
   async function loadSubmissions(start=0){
     el("client-submissions").replaceChildren();el("client-receipts").hidden=!folder?.name;
     if(!folder?.name)return;
+    if(start===0){for(const row of await rpc("intake_status",{membership:membership(),folder:folder.name})){if(row.status==="Received")continue;const p=document.createElement("p");p.textContent=row.filename+" · "+row.status+" · "+row.submitted_at;el("client-submissions").append(p);}}
     const data=await rpc("submissions",{membership:membership(),folder:folder.name,start});
     for(const row of data.items){const p=document.createElement("p");p.textContent=row.filename+" · "+bytes(row.size)+" · "+row.status+" · "+row.submitted_at;el("client-submissions").append(p);}
     submissionNext=data.next;el("client-submission-more").hidden=submissionNext===null;
