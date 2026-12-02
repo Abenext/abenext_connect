@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
 </head>
 <body>
-  <header><strong>Abenext <span>Connect</span></strong><small>Integration workspace · Private development</small></header>
+  <header>{% include 'templates/includes/connect_brand.html' %}<small>Integration workspace · Private development</small></header>
   {% if allowed %}
   <main class="layout">
     {% set active_page = 'overview' %}{% include 'templates/includes/connect_nav.html' %}

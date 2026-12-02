@@ -4,7 +4,7 @@
 <title>Document review | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
 </head>
-<body><header><strong>Abenext <span>Connect</span></strong><small>Private development · Document review</small></header>
+<body><header>{% include 'templates/includes/connect_brand.html' %}<small>Private development · Document review</small></header>
 {% if allowed %}
 <main class="layout" id="review-app" data-csrf="{{ csrf_token | e }}">
 {% set active_page = 'review' %}{% include 'templates/includes/connect_nav.html' %}

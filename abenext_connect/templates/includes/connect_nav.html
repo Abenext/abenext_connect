@@ -1,10 +1,10 @@
 <nav aria-label="Connect navigation">
   <span class="nav-label">Workspace</span>
-  <a href="/connect" {% if active_page == 'overview' %}aria-current="page"{% endif %}>Overview</a>
+  <a href="/connect" {% if active_page == 'overview' %}aria-current="page"{% endif %}>Dashboard</a>
   <span class="nav-label">Finance &amp; documents</span>
   <a href="/connect-quickbooks" {% if active_page == 'quickbooks' %}aria-current="page"{% endif %}>QuickBooks setup</a>
   <a href="/connect-document-review" {% if active_page == 'review' %}aria-current="page"{% endif %}>Document review</a>
-  <a href="/connect-accounting-approvals">Accounting approvals</a>
+  <a href="/connect-accounting-approvals" {% if active_page == "approvals" %}aria-current="page"{% endif %}>Accounting approvals</a>
   <a href="/connect-sharefile" {% if active_page == "sharefile" %}aria-current="page"{% endif %}>ShareFile</a>
   <a href="/connect-customers" {% if active_page == "customers" %}aria-current="page"{% endif %}>Customers &amp; readiness</a>
   <a href="/connect-online" {% if active_page == "online" %}aria-current="page"{% endif %}>QuickBooks Online</a>

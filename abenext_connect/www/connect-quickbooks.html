@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css">
 </head>
 <body>
-<header><strong>Abenext <span>Connect</span></strong><small>Private development · Controlled integration test</small></header>
+<header>{% include 'templates/includes/connect_brand.html' %}<small>Private development · Controlled integration test</small></header>
 {% if allowed %}
 <main class="layout" id="qb-app" data-csrf="{{ csrf_token | e }}">
 {% set active_page = 'quickbooks' %}{% include 'templates/includes/connect_nav.html' %}

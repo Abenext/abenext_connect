@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accounting approvals | Abenext Connect</title><link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css"></head>
-<body><header><strong>Abenext <span>Connect</span></strong><small>Independent document review · Private test</small></header>
+<body><header>{% include 'templates/includes/connect_brand.html' %}<small>Independent document review · Private test</small></header>
 {% if allowed %}<main class="layout" id="approval-app" data-csrf="{{ csrf_token | e }}" data-admin="{{ '1' if is_admin else '0' }}">
 <nav><span class="nav-label">Accounting</span><a href="/connect-accounting-approvals" aria-current="page">Review queue</a>{% if is_admin %}<a href="/connect-document-review">Document workspace</a><a href="/connect-quickbooks">QuickBooks setup</a>{% endif %}</nav>
 <section><p class="eyebrow">Accounting control</p><h1>Independent review queue</h1><p class="page-intro">Review frozen document data and the original. Approval here does not authorize QuickBooks posting.</p>
