@@ -34,9 +34,9 @@ def history(company_scope):
 def licensing(company_scope):
     probe._admin()
     owner,company,cfg=api._scope(company_scope)
-    return {"contract":"AI-only v1; Connect customer/company contract unpublished",
+    return {"contract":"AI-only v1; Connect scoped contract proposal prepared, approval pending",
             "server_customer_bound":bool(owner.get("server_customer_id")),
             "features":[{"feature":feature,"granted":entitlements.scoped_available(feature,owner.name,company.name)}
                         for feature in sorted(entitlements.FEATURE_IDS)],
             "activation_enabled":False,"metering_enabled":False,
-            "reason":"No approved signed scoped Server grant or meter protocol. Existing AI v1 is not used to authorize Connect."}
+            "reason":"Connect grant/usage/AI task proposal prepared for Server maintainer review. No approved signed scoped grant or meter protocol. Existing AI v1 is not used to authorize Connect."}
