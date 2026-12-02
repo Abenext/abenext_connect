@@ -13,6 +13,7 @@ import frappe
 from abenext_connect.finance import desktop_probe as probe
 from . import draft_api as drafts
 from . import draft_policy as policy
+from abenext_connect.files import storage_api as storage
 from .local_extract import extract_preview
 from .ocr_sandbox import sandbox_runner
 
@@ -86,9 +87,7 @@ def run_job(draft_name, token, revision, language):
         _set(doc.name, {"ocr_status":"Processing"})
         frappe.db.commit()
     try:
-        _, mime, raw, digest = policy.validate_original(doc.original_name, doc.original_base64)
-        if digest != doc.content_digest or mime != doc.media_type or len(raw) != doc.byte_count:
-            raise ValueError("Original integrity mismatch")
+        _, mime, raw, digest = storage.read_original(doc)
         result = extract_preview(raw, language=language, runner=sandbox_runner)
         review = result["review"]
         if review:

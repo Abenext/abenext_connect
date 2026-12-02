@@ -2,6 +2,7 @@
   "use strict";
   const app=document.getElementById("customer-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.customer_api.";
+  const storageBase="/api/method/abenext_connect.files.storage_api.";
   let busy=false;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -18,6 +19,7 @@
   }
   function controls(){
     for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;
+    el("storage-save").disabled=busy||!value("customer-select");
     el("company-bind").disabled=busy||!value("customer-select")||!value("company-config");
     el("member-add").disabled=busy||!value("company-select");
     el("member-revoke").disabled=busy||!value("member-select");
@@ -25,7 +27,7 @@
     el("grant-revoke").disabled=busy||!value("grant-select");
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("customer-status").textContent=e.message;}finally{busy=false;controls();}}
-  async function refreshCustomers(selected=""){options("customer-select",await rpc("customers"),r=>r.customer_name+" · "+r.customer_code,selected);await refreshCompanies();}
+  async function refreshCustomers(selected=""){options("customer-select",await rpc("customers"),r=>r.customer_name+" · "+r.customer_code,selected);await refreshCompanies();await loadStorage();}
   async function refreshCompanies(selected=""){
     const customer=value("customer-select");
     options("company-select",customer?await rpc("companies",{customer}):[],r=>r.company_name,selected);
@@ -54,7 +56,20 @@
     el("readiness-evidence").textContent=data.customer+" · "+data.company+" · "+data.provider+" · Not production ready. "+e.master_snapshots+" saved master snapshots, "+e.document_drafts+" drafts, "+e.approved_reviews+" approved reviews, "+e.enabled_memberships+" enabled memberships, "+e.enabled_document_grants+" enabled grants. ShareFile mapping "+(e.sharefile_mapping_saved?"saved (not live verified)":"not saved")+".";
     el("readiness-rows").replaceChildren(...data.milestones.map(row=>{const tr=document.createElement("tr");for(const text of [row.phase,row.label,row.status,row.detail]){const td=document.createElement("td");td.textContent=text;tr.append(td);}return tr;}));
   }
-  el("customer-select").addEventListener("change",()=>perform(()=>refreshCompanies()));
+  async function loadStorage(){
+    const customer=value("customer-select");
+    el("storage-status").textContent="";
+    if(!customer){el("storage-enable").checked=false;return;}
+    const data=await rpc("status",{customer},false,storageBase);
+    el("storage-count").value=data.max_documents;el("storage-mib").value=data.max_mib;el("storage-enable").checked=data.enabled;
+    el("storage-status").textContent=data.documents+" / "+data.max_documents+" documents · "+(data.bytes/1048576).toFixed(2)+" / "+data.max_mib+" MiB · "+(data.operator_verified?"Infrastructure verification flag set":"Backup/restore verification required")+(data.enabled?" · Intake policy enabled":" · Intake policy disabled");
+  }
+  el("storage-save").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Save this customer storage policy? Disabling stops new private-storage intake, not downloads of existing originals."))return;
+    await rpc("configure",{customer:value("customer-select"),max_documents:Number(value("storage-count")),max_mib:Number(value("storage-mib")),enabled:el("storage-enable").checked,confirmation:"CONFIRM_CUSTOMER_STORAGE_POLICY"},true,storageBase);
+    await loadStorage();
+  }));
+  el("customer-select").addEventListener("change",()=>perform(async()=>{await refreshCompanies();await loadStorage();}));
   el("company-select").addEventListener("change",()=>perform(async()=>{await refreshMembers();await readiness();}));
   el("member-select").addEventListener("change",()=>perform(refreshGrants));
   el("grant-draft").addEventListener("change",controls);el("grant-select").addEventListener("change",controls);el("company-config").addEventListener("change",controls);

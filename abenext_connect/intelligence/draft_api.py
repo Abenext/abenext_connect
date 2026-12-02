@@ -14,6 +14,7 @@ from werkzeug.http import dump_options_header
 
 from abenext_connect.finance import desktop_probe as probe
 from . import draft_policy as policy
+from abenext_connect.files import storage_api as storage
 from .document_types import catalog
 from .review import review_text
 
@@ -60,7 +61,7 @@ def list_documents(configuration):
     cfg = _config(configuration)
     return frappe.get_all(DOCTYPE, filters={"configuration": cfg.name},
                           fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count"],
-                          order_by="modified desc", limit_page_length=MAX_DOCUMENTS)
+                          order_by="modified desc", limit_page_length=100)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -83,12 +84,15 @@ def persist_original(cfg, name, mime, raw, digest):
         frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
     if frappe.db.exists(DOCTYPE, key):
         return frappe.get_doc(DOCTYPE, key)
-    if frappe.db.count(DOCTYPE) >= MAX_DOCUMENTS:
-        frappe.throw("Test storage limit reached. Remove an unused draft first.", frappe.ValidationError)
+    original = storage.prepare_original(cfg, key, raw, digest)
+    if original is None:
+        if frappe.db.count(DOCTYPE, {"storage_customer": ["is", "not set"]}) >= MAX_DOCUMENTS:
+            frappe.throw("Diagnostic storage limit reached. Configure verified customer storage.", frappe.ValidationError)
+        original = {"original_base64": base64.b64encode(raw).decode("ascii")}
     doc = frappe.get_doc({"doctype": DOCTYPE, "name": key, "configuration": cfg.name,
           "configuration_revision": revision, "original_name": name,
           "media_type": mime, "byte_count": len(raw), "content_digest": digest,
-          "original_base64": base64.b64encode(raw).decode("ascii"),
+          **original,
           "document_type": policy.DEFAULT_KIND, "review_status": "Draft",
           "review_revision": 0, "review_payload": json.dumps(policy.empty_review())})
     doc.insert(ignore_permissions=True, set_name=key)
@@ -108,9 +112,7 @@ def original(name):
 
 def _original_response(doc):
     # Reverify stored content on retrieval; no filesystem or provider access.
-    filename, mime, raw, digest = _validate(policy.validate_original, doc.original_name, doc.original_base64)
-    if digest != doc.content_digest or len(raw) != doc.byte_count or mime != doc.media_type:
-        frappe.throw("Stored original failed integrity verification.", frappe.ValidationError)
+    filename, mime, raw, digest = _validate(storage.read_original, doc)
     return Response(raw, content_type=mime, headers={
         "Content-Disposition": dump_options_header("attachment", {"filename": filename}),
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
@@ -161,6 +163,8 @@ def remove_draft(name, expected_revision, confirmation):
     with probe._lock():
         doc = _doc(name)
         _validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        if doc.get("storage_customer") or doc.get("storage_company"):
+            frappe.throw("Permanent originals are retained; deletion requires a separate retention policy.", frappe.ValidationError)
         if frappe.db.exists("Abenext Connect Accounting Review", {"draft":doc.name}):
             frappe.throw("Review history must be retained.", frappe.ValidationError)
         frappe.delete_doc(DOCTYPE, doc.name, ignore_permissions=True)
