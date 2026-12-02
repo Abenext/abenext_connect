@@ -12,11 +12,21 @@
   <main class="layout">
     {% set active_page = 'overview' %}{% include 'templates/includes/connect_nav.html' %}
     <section id="overview">
-      <p class="eyebrow">Workspace overview</p>
-      <h1>Welcome to Abenext Connect</h1>
-      <p class="page-intro">Manage your financial and document integrations from one workspace.</p>
-      <div class="hero"><div><h2>QuickBooks Desktop</h2><p>Configure a company and run an authorized read-only connection test.</p></div><a class="cta" href="/connect-quickbooks">Open setup</a></div>
-      <div class="hero"><div><h2>Document review</h2><p>Try classification and extracted reference suggestions using readable sample text.</p></div><a class="cta" href="/connect-document-review">Open review</a></div>
+      <div class="connect-dashboard-hero"><p class="eyebrow">Workspace · Finance &amp; documents</p><h1>Connect <span>Dashboard</span></h1><p>Manage QuickBooks, document review and ShareFile integrations in one workspace.</p><small>Private workspace · Administrator only</small></div>
+      <h2 class="connect-section-heading">Quick access</h2>
+      <div class="connect-shortcuts">
+        {% for title,description,url,tag in [
+          ("Customers & Readiness","Register customers and bind companies","/connect-customers","CU"),
+          ("QuickBooks Setup","Configure Desktop or Online connections","/connect-quickbooks","QB"),
+          ("Master Data","Review Add / Update proposals","/connect-masters","MD"),
+          ("Master Synchronization","Compare captured records and resolve conflicts","/connect-master-sync","SY"),
+          ("Documents & OCR","Review private accounting documents","/connect-document-review","DO"),
+          ("Accounting Approvals","Review frozen document evidence","/connect-accounting-approvals","AP"),
+          ("ShareFile","Configure authorized folder access","/connect-sharefile","SF"),
+          ("Customer Portal","Open the separate customer workspace","/connect-client","CP")
+        ] %}<a class="connect-shortcut" href="{{ url }}"><span class="connect-shortcut-mark" aria-hidden="true">{{ tag }}</span><div><h3>{{ title }}</h3><p>{{ description }}</p></div><span aria-hidden="true" class="connect-shortcut-arrow">›</span></a>{% endfor %}
+      </div>
+      <article class="connect-release-status"><h2>Workspace status</h2><div class="connect-release-grid"><div><small>Financial posting</small><strong>Locked</strong></div><div><small>Customer access</small><strong>License required</strong></div><div><small>Provider setup</small><strong>Verification required</strong></div></div><p>Read-only diagnostics and review preparation are available. Production actions remain gated.</p></article>
       <p class="section-label">Product capabilities</p>
       <p>Commercial features remain disabled until licensing and acceptance checks are complete.</p>
       <div class="cards">

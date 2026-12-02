@@ -1,14 +1,21 @@
-<nav aria-label="Connect navigation">
-  <span class="nav-label">Workspace</span>
-  <a href="/connect" {% if active_page == 'overview' %}aria-current="page"{% endif %}>Dashboard</a>
-  <span class="nav-label">Finance &amp; documents</span>
-  <a href="/connect-quickbooks" {% if active_page == 'quickbooks' %}aria-current="page"{% endif %}>QuickBooks setup</a>
-  <a href="/connect-document-review" {% if active_page == 'review' %}aria-current="page"{% endif %}>Document review</a>
-  <a href="/connect-accounting-approvals" {% if active_page == "approvals" %}aria-current="page"{% endif %}>Accounting approvals</a>
-  <a href="/connect-sharefile" {% if active_page == "sharefile" %}aria-current="page"{% endif %}>ShareFile</a>
-  <a href="/connect-customers" {% if active_page == "customers" %}aria-current="page"{% endif %}>Customers &amp; readiness</a>
-  <a href="/connect-online" {% if active_page == "online" %}aria-current="page"{% endif %}>QuickBooks Online</a>
-  <a href="/connect-desktop" {% if active_page == "desktop" %}aria-current="page"{% endif %}>Desktop Web Connector</a>
-  <a href="/connect-masters" {% if active_page == "masters" %}aria-current="page"{% endif %}>Master change review</a>
-  <a href="/connect-master-sync" {% if active_page == "master-sync" %}aria-current="page"{% endif %}>Master sync review</a>
+{% macro nav_item(key,label,url,shape) -%}
+<a href="{{ url }}" {% if active_page == key %}aria-current="page"{% endif %}><svg class="connect-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ shape }}"/></svg><span>{{ label }}</span></a>
+{%- endmacro %}
+<nav aria-label="Connect navigation" class="connect-sidebar">
+<div class="connect-sidebar-brand">{% include 'templates/includes/connect_brand.html' %}</div>
+<span class="nav-label">Workspace</span>
+{{ nav_item("overview","Dashboard","/connect","M3 10l9-7 9 7v10H3z M9 20v-7h6v7") }}
+{{ nav_item("customers","Customers & Readiness","/connect-customers","M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2 M10 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 7m1 3a4 4 0 0 1 3 4v2") }}
+<span class="nav-label">Finance integrations</span>
+{{ nav_item("quickbooks","QuickBooks Setup","/connect-quickbooks","M4 4h16v16H4z M8 9h8m-8 4h5m-5 4h8") }}
+{{ nav_item("desktop","Desktop Connector","/connect-desktop","M3 4h18v13H3z M8 21h8m-4-4v4") }}
+{{ nav_item("online","QuickBooks Online","/connect-online","M7 18a5 5 0 1 1 1-10 7 7 0 0 1 13 4 3 3 0 0 1-2 6z") }}
+{{ nav_item("masters","Master Data","/connect-masters","M3 6c0-2 18-2 18 0s-18 2-18 0v12c0 2 18 2 18 0V6 M3 12c0 2 18 2 18 0") }}
+{{ nav_item("master-sync","Master Synchronization","/connect-master-sync","M20 7H5l4-4m-4 4 4 4M4 17h15l-4-4m4 4-4 4") }}
+<span class="nav-label">Documents &amp; accounting</span>
+{{ nav_item("review","Documents & OCR","/connect-document-review","M5 2h9l5 5v15H5z M14 2v6h5M8 13h8m-8 4h8") }}
+{{ nav_item("approvals","Accounting Approvals","/connect-accounting-approvals","M5 4h14v18H5z M9 2h6v5H9z M8 13l2 2 5-5m-7 8h8") }}
+{{ nav_item("sharefile","ShareFile","/connect-sharefile","M3 5h7l2 3h9v12H3z") }}
+{{ nav_item("client","Customer Portal","/connect-client","M4 4h16v16H4z M4 9h16M9 9v11") }}
+<div class="connect-sidebar-footer"><a href="/connect-login?next=/connect">Account / Sign out</a><small>Administrator workspace</small></div>
 </nav>

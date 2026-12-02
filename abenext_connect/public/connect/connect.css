@@ -27,3 +27,88 @@ header .connect-brand strong{color:#fff;letter-spacing:-.035em;font-size:1.15rem
 .connect-login form .cta{margin-top:1.2rem;width:100%}
 .connect-login .cta:disabled{opacity:.55;cursor:not-allowed}
 .connect-login p a{color:var(--cta)}
+
+/* Engage-aligned Connect shell. No shared assets or runtime dependency. */
+:root{--sidebar:248px}
+html{scroll-behavior:smooth}
+body{font:15px/1.55 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Manrope,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1{font-weight:800;line-height:1.2}h2{font-weight:750}h3{font-weight:750}
+header small{overflow-wrap:anywhere}
+.layout>nav.connect-sidebar{padding:24px 16px;gap:5px;min-width:0;box-shadow:none}
+.connect-sidebar-brand{padding:0 4px 18px;margin-bottom:10px;border-bottom:1px solid #ffffff20}
+.connect-sidebar-brand .connect-brand{gap:10px}
+.connect-sidebar-brand .connect-brand a{padding:7px 9px;border-radius:8px;background:white}
+.connect-sidebar-brand .connect-brand img{width:105px;height:auto;max-height:42px;object-fit:contain}
+.connect-sidebar-brand .connect-brand strong{font:750 19px Manrope,system-ui,sans-serif;color:white;letter-spacing:-.035em}
+.layout>nav.connect-sidebar .nav-label{font-size:10px;letter-spacing:.12em;color:#a5b2c6;padding:12px 10px 5px}
+.layout>nav.connect-sidebar>a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;font-size:13px;font-weight:600;white-space:normal;line-height:1.45}
+.connect-nav-icon{width:18px;height:18px;flex:0 0 18px}
+.connect-sidebar-footer{margin-top:auto;border-top:1px solid #ffffff20;padding:14px 0 0}
+.connect-sidebar-footer a{padding:9px 10px;font-size:13px}
+.connect-sidebar-footer small{color:#a5b2c6;font-size:11px;padding-left:10px}
+.layout>section{padding:26px 28px 20px}
+.layout:not(:has(>nav)){grid-template-columns:minmax(0,1fr)}
+article{border-radius:14px;box-shadow:0 5px 15px #14243e08;min-width:0}
+article+article{margin-top:14px}
+.cards article{margin-top:0}
+.layout input:not([type=checkbox]):not([type=radio]),.layout select,.layout textarea,.client-shell input:not([type=checkbox]):not([type=radio]),.client-shell select,.client-shell textarea{width:100%;max-width:100%;min-width:0;border:1px solid #cdd6e3;border-radius:8px;padding:10px 12px;background:white;color:var(--navy);font:inherit;font-size:14px}
+.layout input[readonly],.client-shell input[readonly]{background:#f8fafc}
+.layout input[type=file],.client-shell input[type=file]{overflow:hidden}
+.layout input[type=checkbox],.client-shell input[type=checkbox],.layout input[type=radio],.client-shell input[type=radio]{appearance:auto;accent-color:var(--cta);width:18px;height:18px;min-width:18px;display:inline-block;margin:0 7px 0 0;vertical-align:-3px;cursor:pointer}
+.layout label,.client-shell label{overflow-wrap:anywhere}
+.layout .accounting-fields label{display:block;font-size:13px;font-weight:650}
+.layout label:has(>input[type=checkbox]),.client-shell label:has(>input[type=checkbox]){display:flex;align-items:flex-start;gap:8px;line-height:1.5;margin:10px 0}
+.layout label:has(>input[type=checkbox]) input,.client-shell label:has(>input[type=checkbox]) input{flex:0 0 18px;margin:3px 0 0}
+.layout .accounting-fields select,.layout .accounting-fields input:not([type=checkbox]){display:block;margin-top:6px}
+.layout button,.client-shell button,.connect-login button{font:650 14px/1.4 Inter,system-ui,sans-serif;padding:10px 16px;border-radius:8px;border:1px solid #cdd6e3;background:white;color:var(--navy);cursor:pointer;max-width:100%;white-space:normal}
+.layout button.cta,.client-shell button.cta,.connect-login button.cta{background:var(--cta);color:#fff;border-color:var(--cta)}
+.layout button:not(.cta):hover:not(:disabled),.client-shell button:not(.cta):hover:not(:disabled){background:#f1f5f9;border-color:#9eacc0}
+.layout button.cta:hover:not(:disabled),.client-shell button.cta:hover:not(:disabled),.connect-login button.cta:hover:not(:disabled){background:var(--hover)}
+.layout button:disabled,.client-shell button:disabled,.connect-login button:disabled{opacity:.5;cursor:not-allowed}
+.layout input:focus-visible,.layout select:focus-visible,.layout textarea:focus-visible,.client-shell input:focus-visible,.client-shell select:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.layout pre,.client-shell pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.layout fieldset{min-width:0}
+.layout [role=status],.client-shell [role=status]{overflow-wrap:anywhere;min-height:1.4em}
+.layout [hidden],.client-shell [hidden],.connect-login [hidden]{display:none!important}
+.connect-dashboard-hero{background:linear-gradient(110deg,#fff 0%,#fff 42%,#fcecf3 100%);border:1px solid #f2e4eb;border-radius:18px;padding:30px 32px;margin-bottom:24px}
+.connect-dashboard-hero h1{font-size:clamp(32px,3.8vw,50px);margin:12px 0}
+.connect-dashboard-hero h1 span{color:var(--cta)}
+.connect-dashboard-hero p{max-width:650px}
+.connect-section-heading{font-size:20px;margin:0 0 14px}
+.connect-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.connect-shortcut{display:flex;align-items:center;gap:12px;background:white;border:1px solid var(--border);padding:16px;border-radius:12px;text-decoration:none;color:var(--navy);min-width:0}
+.connect-shortcut:hover{border-color:var(--cta)}
+.connect-shortcut-mark{width:40px;height:40px;flex:0 0 40px;border-radius:9px;background:var(--light);color:var(--cta);display:grid;place-items:center;font-weight:800;font-size:13px}
+.connect-shortcut h3{font-size:15px;margin:0 0 4px}.connect-shortcut p{font-size:12px;margin:0}
+.connect-shortcut-arrow{margin-left:auto;color:var(--cta);font-size:24px;line-height:1}
+.connect-release-status{margin-top:22px}.connect-release-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.connect-release-grid>div{background:var(--bg);padding:14px;border-radius:9px;display:grid;gap:5px}
+.connect-release-grid small{background:transparent;color:var(--muted);padding:0;margin:0;border-radius:0}
+.connect-release-status>p{font-size:12px;margin:14px 0 0}
+.connect-login{max-width:480px;padding:24px;border-radius:18px}
+@media(min-width:761px){
+body:has(>main.layout>nav.connect-sidebar)>header{margin-left:var(--sidebar);background:white;border-bottom:1px solid var(--border);color:var(--navy);padding:18px 28px;min-height:70px;justify-content:flex-start}
+body:has(>main.layout>nav.connect-sidebar)>header>.connect-brand{display:none}
+body:has(>main.layout>nav.connect-sidebar)>header>small{color:var(--muted);font-size:14px;font-weight:650}
+body:has(>main.layout>nav.connect-sidebar)>main.layout{margin-left:var(--sidebar);grid-template-columns:minmax(0,1fr);min-height:calc(100vh - 70px)}
+body:has(>main.layout>nav.connect-sidebar)>main.layout>nav.connect-sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar);height:100vh;overflow:auto;z-index:20}
+}
+@media(max-width:1150px){.connect-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+header{flex-direction:row;align-items:center;padding:12px 14px;min-height:64px;flex-wrap:wrap}
+header small{font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr)}
+.layout>nav.connect-sidebar{position:static;width:100%;height:auto;display:flex;flex-direction:row;overflow-x:auto;padding:10px;gap:5px;align-items:center}
+.connect-sidebar-brand,.layout>nav.connect-sidebar .nav-label,.connect-sidebar-footer small{display:none}
+.layout>nav.connect-sidebar>a{flex-shrink:0;white-space:nowrap}
+.connect-sidebar-footer{margin:0;border:0;padding:0;flex-shrink:0}
+.layout>section{padding:16px}
+.connect-dashboard-hero{padding:22px}
+.connect-shortcuts{grid-template-columns:minmax(0,1fr)}
+.connect-release-grid{grid-template-columns:minmax(0,1fr)}
+.layout button,.client-shell button{min-height:44px}
+.layout input:not([type=checkbox]):not([type=radio]),.layout select,.layout textarea,.client-shell input:not([type=checkbox]):not([type=radio]),.client-shell select,.client-shell textarea,.connect-login input{font-size:16px}
+}
+@media(max-width:480px){.layout>section{padding:12px}.layout article{padding:16px}.connect-dashboard-hero{padding:18px}.connect-login{margin:24px 14px}.accounting-fields{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}.doc-actions button,.qb-actions button{flex:1 1 auto}.doc-preview iframe{height:340px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
