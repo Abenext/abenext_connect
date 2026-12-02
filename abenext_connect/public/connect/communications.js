@@ -8,6 +8,8 @@
  const autoBase="/api/method/abenext_connect.communications.email_schedule.",mediaBase="/api/method/abenext_connect.communications.media_api.",callBase="/api/method/abenext_connect.communications.call_handoff.",controlBase="/api/method/abenext_connect.communications.control_api.";
  const botBase="/api/method/abenext_connect.communications.bot_api.";
  const aiBase="/api/method/abenext_connect.communications.bot_ai_api.",consentBase="/api/method/abenext_connect.communications.consent_api.",sendBase="/api/method/abenext_connect.communications.send_api.";
+ const extraBase="/api/method/abenext_connect.communications.provider_connection_api.";
+ let extraGeneration=null,extraConfigured=false;
  let knowledgeRevision=null;
  let busy=false,channels=[],botRevision=null,botState={opted_out:false,handed_over:false};
  async function rpc(method,data={},post=false,endpoint=base){
@@ -34,6 +36,11 @@
    for(const id of ["comm-twilio-media-key","comm-twilio-media-secret","comm-twilio-media-save"])el(id).disabled=busy||!selected||selected.provider!=="Twilio WhatsApp";
    el("comm-call-prepare").disabled=busy||!v("comm-company")||!v("comm-call-member");
    el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
+   const extra=!!selected&&["360dialog WhatsApp","Gupshup WhatsApp","Infobip WhatsApp","Vonage WhatsApp","Sinch WhatsApp"].includes(selected.provider);
+   el("comm-extra-load").disabled=busy||!extra;
+   el("comm-extra-save").disabled=busy||!extra||extraGeneration===null;
+   el("comm-extra-secret").disabled=busy||!extra||extraGeneration===null;
+   el("comm-extra-test").disabled=busy||!extra||!extraConfigured;
    const botSelected=!!selected&&selected.provider!=="Frappe Email";
    el("comm-bot-load").disabled=busy||!botSelected;
    el("comm-ai-load").disabled=busy||!botSelected;
@@ -142,7 +149,7 @@
  }
  function clearChannelDetails(){
    el("comm-email-auto-request").checked=false;el("comm-email-auto-result").textContent="";
-   el("comm-media-token").value="";el("comm-media-version").value="";el("comm-twilio-media-key").value="";el("comm-twilio-media-secret").value="";clearBot();
+   clearExtra();el("comm-media-token").value="";el("comm-media-version").value="";el("comm-twilio-media-key").value="";el("comm-twilio-media-secret").value="";clearBot();
  }
  function cells(container,values){const tr=document.createElement("tr");for(const value of values){const td=document.createElement("td");td.textContent=value;tr.append(td);}el(container).append(tr);}
  async function loadExtended(){
@@ -228,6 +235,22 @@
    if(!window.confirm("Confirm fictional test question only."))return;
    const r=await rpc("preview",{...selection(),message:v("comm-bot-input"),...botState,confirmation:"FICTIONAL_LOCAL_BOT_TEST"},true,aiBase);
    el("comm-ai-output").textContent=r.action+"\n"+r.reply+"\nNo AI invocation or send.";
+ }));
+ function clearExtra(){extraGeneration=null;extraConfigured=false;el("comm-extra-fields").replaceChildren();el("comm-extra-secret").value="";el("comm-extra-status").textContent="";}
+ function showExtra(result){extraGeneration=result.generation;extraConfigured=result.configured;el("comm-extra-fields").replaceChildren();
+   for(const field of result.fields){const label=document.createElement("label"),input=document.createElement("input");label.textContent=field.label;input.dataset.providerField=field.name;input.maxLength=140;input.value=result.settings[field.name]||"";label.append(input);el("comm-extra-fields").append(label);}
+   el("comm-extra-secret").value="";el("comm-extra-status").textContent=(result.last_check||"Not tested")+(result.checked_at?" · "+result.checked_at:"")+" · Live send and receive remain unavailable.";
+ }
+ el("comm-extra-load").addEventListener("click",()=>perform(async()=>showExtra(await rpc("load",selection(),false,extraBase))));
+ el("comm-extra-save").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm this provider account belongs to the selected company."))return;
+   const settings=Object.fromEntries(Array.from(el("comm-extra-fields").querySelectorAll("[data-provider-field]"),node=>[node.dataset.providerField,node.value.trim()]));
+   try{showExtra(await rpc("save",{...selection(),settings,credential:v("comm-extra-secret"),expected_generation:extraGeneration,confirmation:"CONFIRM_PROVIDER_ACCOUNT_OWNERSHIP"},true,extraBase));}
+   finally{el("comm-extra-secret").value="";}
+ }));
+ el("comm-extra-test").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Authorize one read-only API access check? No message will be sent."))return;
+   showExtra(await rpc("test_connection",{...selection(),confirmation:"AUTHORIZE_READ_ONLY_PROVIDER_CHECK"},true,extraBase));
  }));
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});
