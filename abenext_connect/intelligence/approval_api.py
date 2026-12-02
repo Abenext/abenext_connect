@@ -1,0 +1,225 @@
+"""Company-scoped diagnostic approval queue. No provider writes or entitlement grants."""
+import json
+import frappe
+from frappe.utils import now_datetime
+
+from abenext_connect.finance import desktop_probe as probe
+from abenext_connect.finance import snapshot_api as snapshots
+from abenext_connect.finance.master_import import canonical_rows, MAX_ROWS
+from . import draft_api as drafts
+from . import draft_policy as policy
+from . import approval_policy as rules
+import hashlib
+
+ASSIGNMENT = "Abenext Connect Review Assignment"
+REVIEW = "Abenext Connect Accounting Review"
+
+
+def _user():
+    return frappe.session.user
+
+
+def _enabled(user):
+    return user not in ("Guest", "Administrator", None, "") and bool(frappe.db.get_value("User", user, "enabled"))
+
+
+def _assignment(cfg):
+    return frappe.db.get_value(ASSIGNMENT, rules.fingerprint(cfg), ["reviewer","enabled","configuration_revision"], as_dict=True)
+
+
+def _current(cfg, revision):
+    return str(frappe.db.get_value(probe.DOCTYPE,cfg,"modified")) == revision
+
+
+def _assigned(cfg, revision, actor):
+    row = _assignment(cfg)
+    return bool(row and row.enabled and row.reviewer == actor
+                and row.configuration_revision == revision and _enabled(actor)
+                and _current(cfg, revision))
+
+
+def _read(name):
+    if not probe._valid(name,64):
+        frappe.throw("Invalid review reference.",frappe.ValidationError)
+    row = frappe.get_doc(REVIEW,name)
+    if _user() != "Administrator" and not (
+        row.reviewer == _user() and _assigned(row.configuration,row.configuration_revision,_user())
+    ):
+        frappe.throw("Review access denied.",frappe.PermissionError)
+    return row
+
+
+def _metadata(row):
+    return {"name":row.name,"draft":row.draft,"configuration":row.configuration,
+            "revision":row.draft_revision,"status":row.status,"reviewer":row.reviewer,
+            "submitted_at":str(row.submitted_at),"submitted_by":row.submitted_by,
+            "decided_by":row.decided_by or "", "decided_at":str(row.decided_at or ""),
+            "decision_note":row.decision_note or ""}
+
+
+@frappe.whitelist(methods=["POST"])
+def assign(configuration, reviewer):
+    cfg = drafts._config(configuration)
+    if not _enabled(reviewer):
+        frappe.throw("Select an existing enabled user other than Administrator or Guest.",frappe.ValidationError)
+    with probe._lock():
+        key = rules.fingerprint(cfg.name)
+        if frappe.db.exists(REVIEW,{"configuration":cfg.name,"status":"Pending Approval"}):
+            frappe.throw("Resolve pending reviews before changing assignment.",frappe.ValidationError)
+        values = {"configuration":cfg.name,"configuration_revision":str(cfg.modified),
+                  "reviewer":reviewer,"enabled":1,"assigned_by":_user(),"assigned_at":now_datetime()}
+        if frappe.db.exists(ASSIGNMENT,key):
+            frappe.db.set_value(ASSIGNMENT,key,values)
+        else:
+            frappe.get_doc({"doctype":ASSIGNMENT,"name":key,**values}).insert(ignore_permissions=True,set_name=key)
+        frappe.db.commit()
+    return {"reviewer":reviewer}
+
+
+@frappe.whitelist(methods=["POST"])
+def revoke(configuration):
+    cfg = drafts._config(configuration)
+    with probe._lock():
+        key = rules.fingerprint(cfg.name)
+        if frappe.db.exists(ASSIGNMENT,key):
+            frappe.db.set_value(ASSIGNMENT,key,"enabled",0)
+        frappe.db.commit()
+    return {"enabled":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def assignment(configuration):
+    cfg = drafts._config(configuration)
+    row = _assignment(cfg.name)
+    return {"reviewer":row.reviewer if row else "",
+            "enabled":bool(row and row.enabled and row.configuration_revision == str(cfg.modified) and _enabled(row.reviewer))}
+
+
+def _snapshot(doc, name):
+    if not name:
+        return None
+    if not probe._valid(name,64):
+        raise ValueError("Invalid snapshot reference.")
+    row = frappe.get_doc(snapshots.DOCTYPE,name)
+    if row.configuration != doc.configuration or row.configuration_modified != doc.configuration_revision:
+        raise ValueError("Snapshot company or configuration revision differs.")
+    data = json.loads(row.rows_json)
+    if not isinstance(data,list) or len(data)>MAX_ROWS or hashlib.sha256(canonical_rows(data)).hexdigest()!=row.content_digest:
+        raise ValueError("Snapshot integrity check failed.")
+    return data
+
+
+def _validation(doc,snapshot):
+    return rules.validate(json.loads(doc.review_payload),doc.configuration,doc.content_digest,_user(),_snapshot(doc,snapshot))
+
+
+@frappe.whitelist(methods=["GET"])
+def validate_saved(name, snapshot=""):
+    doc = drafts._doc(name)
+    if not _current(doc.configuration,doc.configuration_revision):
+        frappe.throw("Company configuration changed.",frappe.ValidationError)
+    result = drafts._validate(_validation,doc,snapshot)
+    duplicate = result["duplicate_key"]
+    result["local_duplicate"] = bool(duplicate and frappe.db.exists(REVIEW,{
+        "duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]],"draft":["!=",doc.name]}))
+    return result
+
+
+@frappe.whitelist(methods=["POST"])
+def submit(name, expected_revision, snapshot=""):
+    drafts._guard()
+    with probe._lock():
+        doc = drafts._doc(name)
+        drafts._validate(policy.require_revision,int(doc.review_revision or 0),expected_revision)
+        if doc.review_status != "Ready for review" or not _current(doc.configuration,doc.configuration_revision):
+            frappe.throw("Save and mark ready using the current configuration first.",frappe.ValidationError)
+        grant = _assignment(doc.configuration)
+        if not grant or not _assigned(doc.configuration,doc.configuration_revision,grant.reviewer):
+            frappe.throw("Assign an enabled independent reviewer first.",frappe.ValidationError)
+        validation = drafts._validate(_validation,doc,snapshot)
+        duplicate = validation["duplicate_key"]
+        if duplicate and frappe.db.exists(REVIEW,{"duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]]}):
+            frappe.throw("A local review with this company, party and reference already exists.",frappe.ValidationError)
+        key = rules.fingerprint(doc.name,expected_revision)
+        if frappe.db.exists(REVIEW,key):
+            frappe.throw("This revision already has a review.",frappe.ValidationError)
+        payload = json.loads(doc.review_payload)
+        digest = rules.freeze(payload,doc.configuration,expected_revision,doc.content_digest,snapshot,validation)
+        row = frappe.get_doc({"doctype":REVIEW,"name":key,"draft":doc.name,
+              "configuration":doc.configuration,"configuration_revision":doc.configuration_revision,
+              "draft_revision":expected_revision,"source_digest":doc.content_digest,
+              "review_digest":digest,"review_payload":json.dumps(payload,ensure_ascii=False),
+              "snapshot":snapshot or None,"validation_payload":json.dumps(validation),
+              "duplicate_key":duplicate,"submitted_by":_user(),"submitted_at":now_datetime(),
+              "reviewer":grant.reviewer,"status":"Pending Approval"})
+        row.insert(ignore_permissions=True,set_name=key)
+        frappe.db.set_value(drafts.DOCTYPE,doc.name,{"review_status":"Pending Approval","ocr_token":"","ocr_result":"","ocr_status":"Not run"})
+        frappe.db.commit()
+    return _metadata(row)
+
+
+@frappe.whitelist(methods=["GET"])
+def queue():
+    actor = _user()
+    if actor == "Guest":
+        frappe.throw("Sign in first.",frappe.PermissionError)
+    filters = {} if actor == "Administrator" else {"reviewer":actor}
+    rows = frappe.get_all(REVIEW,filters=filters,fields=["name","draft","configuration","configuration_revision","draft_revision","status","reviewer","submitted_by","submitted_at","decided_by","decided_at","decision_note"],order_by="creation desc",limit_page_length=100)
+    return [_metadata(row) for row in rows if actor=="Administrator" or _assigned(row.configuration,row.configuration_revision,actor)]
+
+
+@frappe.whitelist(methods=["GET"])
+def details(name):
+    row = _read(name)
+    return {**_metadata(row),"review":json.loads(row.review_payload),
+            "validation":json.loads(row.validation_payload),"source_digest":row.source_digest,
+            "can_decide":row.status=="Pending Approval" and rules.independent(_user(),row.submitted_by,row.reviewer)}
+
+
+@frappe.whitelist(methods=["GET"])
+def original(name):
+    row = _read(name)
+    doc = frappe.get_doc(drafts.DOCTYPE,row.draft)
+    if doc.content_digest != row.source_digest or doc.configuration != row.configuration:
+        frappe.throw("Original no longer matches review.",frappe.ValidationError)
+    return drafts._original_response(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def decide(name, decision, note):
+    if decision not in ("Approved for review","Rejected"):
+        frappe.throw("Unsupported decision.",frappe.ValidationError)
+    note = drafts._validate(rules.valid_note,note)
+    with probe._lock():
+        row = _read(name)
+        if (row.status!="Pending Approval" or not rules.independent(_user(),row.submitted_by,row.reviewer)
+                or not _assigned(row.configuration,row.configuration_revision,_user())):
+            frappe.throw("Independent assigned reviewer required.",frappe.PermissionError)
+        doc = frappe.get_doc(drafts.DOCTYPE,row.draft)
+        if (doc.review_status!="Pending Approval" or int(doc.review_revision)!=row.draft_revision
+                or doc.configuration != row.configuration or doc.content_digest != row.source_digest):
+            frappe.throw("Draft changed after submission.",frappe.ValidationError)
+        validation = json.loads(row.validation_payload)
+        digest = rules.freeze(json.loads(doc.review_payload),row.configuration,row.draft_revision,row.source_digest,row.snapshot or "",validation)
+        if digest != row.review_digest:
+            frappe.throw("Frozen review evidence changed.",frappe.ValidationError)
+        frappe.db.set_value(REVIEW,row.name,{"status":decision,"decided_by":_user(),"decided_at":now_datetime(),"decision_note":note})
+        frappe.db.set_value(drafts.DOCTYPE,doc.name,"review_status",decision)
+        frappe.db.commit()
+        return _metadata(frappe.get_doc(REVIEW,row.name))
+
+
+@frappe.whitelist(methods=["POST"])
+def withdraw(name, note):
+    # Administrator can cancel a pending review but cannot approve it.
+    drafts._guard()
+    note = drafts._validate(rules.valid_note,note)
+    with probe._lock():
+        row = _read(name)
+        doc = frappe.get_doc(drafts.DOCTYPE,row.draft)
+        if row.status!="Pending Approval" or doc.review_status!="Pending Approval" or int(doc.review_revision)!=row.draft_revision:
+            frappe.throw("Only a current pending review can be withdrawn.",frappe.ValidationError)
+        frappe.db.set_value(REVIEW,row.name,{"status":"Rejected","decided_by":_user(),"decided_at":now_datetime(),"decision_note":"Withdrawn: "+note})
+        frappe.db.set_value(drafts.DOCTYPE,doc.name,"review_status","Rejected")
+        frappe.db.commit()
+        return _metadata(frappe.get_doc(REVIEW,row.name))

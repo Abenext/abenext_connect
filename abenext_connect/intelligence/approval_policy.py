@@ -1,0 +1,82 @@
+"""Independent review, immutable evidence and conservative transaction validation.
+
+Approval is document review only, not permission to post to QuickBooks.
+"""
+import hashlib
+import json
+from datetime import date
+from decimal import Decimal
+import re
+
+from .draft_policy import normalize_review
+from abenext_connect.finance import transaction_review as tx
+
+
+def fingerprint(*values):
+    return hashlib.sha256(json.dumps(values, sort_keys=True, ensure_ascii=False,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def freeze(payload, configuration, revision, source_digest, snapshot="", validation=None):
+    clean = normalize_review(payload["kind"], payload["fields"], payload["rows"])
+    return fingerprint(configuration, revision, source_digest, snapshot, clean, validation or {})
+
+
+def independent(actor, requester, reviewer):
+    return bool(actor and actor != "Guest" and actor != requester and actor == reviewer)
+
+
+def valid_note(note):
+    if not isinstance(note, str) or not 1 <= len(note.strip()) <= 1000 or "\x00" in note:
+        raise ValueError("Enter a review note (1–1000 characters).")
+    return note.strip()
+
+
+def _identity(records, kind, selected):
+    matches = [row for row in records if row["kind"] == kind and row["active"] is True
+               and row["list_id"] == selected]
+    if len(matches) != 1:
+        raise ValueError("Use an active, exact QuickBooks "+kind+" ListID from the selected snapshot.")
+    return matches[0]
+
+
+def validate(payload, configuration, source_digest, requester, snapshot_records=None):
+    """Invoice and bill arithmetic only; other schemas remain review-only.
+
+    Use exact provider ListIDs from an explicitly selected snapshot. No live
+    verification, tax calculation, transaction lookup, or posting.
+    """
+    clean = normalize_review(payload["kind"], payload["fields"], payload["rows"])
+    kind, fields, rows = clean["kind"], clean["fields"], clean["rows"]
+    if kind not in ("Sales Invoice", "Vendor Bill"):
+        if not any(fields.values()) and not rows:
+            raise ValueError("Enter document review data.")
+        return {"mode":"Document review only", "posting_enabled":False,
+                "duplicate_key":"", "warnings":["No financial transaction validation for this document type."]}
+    if snapshot_records is None:
+        raise ValueError("Select a saved QuickBooks master snapshot.")
+    if fields["Tax"] not in ("", "0", "0.0", "0.00"):
+        raise ValueError("Taxed invoices/bills require a future tax-aware validator.")
+    if fields["Due Date"]:
+        due = date.fromisoformat(fields["Due Date"])
+        if due.isoformat() != fields["Due Date"] or due < date.fromisoformat(fields["Date"]):
+            raise ValueError("Invalid due date.")
+    party = _identity(snapshot_records, "Customer" if kind == "Sales Invoice" else "Vendor", fields["Party"])
+    lines = []
+    for row in rows:
+        item = _identity(snapshot_records, "Item", row["QuickBooks Item/Account"])
+        # Only verified service-item identity metadata is supported here.
+        if item["subtype"] != "ItemService":
+            raise ValueError("Only service-item line validation is available at this checkpoint.")
+        lines.append({"item_id":item["list_id"],"quantity":row["Quantity"],
+                      "rate":row["Rate"],"amount":row["Amount"]})
+    prepared = tx.prepare(mapping=configuration, source_digest=source_digest,
+                          kind=kind, party_id=party["list_id"], reference=fields["Reference"],
+                          posting_date=fields["Date"],currency=fields["Currency"],lines=lines,
+                          total=fields["Total"],requested_by=requester)
+    if fields["Subtotal"] and tx._money(fields["Subtotal"]) != Decimal(prepared.total):
+        raise ValueError("Subtotal does not equal validated total.")
+    duplicate = fingerprint(configuration, kind, party["list_id"], prepared.reference.casefold())
+    return {"mode":"Simple service-item arithmetic and snapshot identity", "posting_enabled":False,
+            "duplicate_key":duplicate, "transaction_digest":prepared.digest,
+            "warnings":["Snapshot identities are not live verified. Existing QuickBooks transactions, tax, currency and posting permissions are not checked."]}

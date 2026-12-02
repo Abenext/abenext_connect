@@ -100,7 +100,7 @@
       "fieldname": "review_status",
       "label": "Review status",
       "fieldtype": "Select",
-      "options": "Draft\nReady for review",
+      "options": "Draft\nReady for review\nPending Approval\nApproved for review\nRejected",
       "default": "Draft",
       "read_only": 1
     },

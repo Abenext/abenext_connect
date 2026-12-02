@@ -47,6 +47,8 @@ def start(name, expected_revision, language="eng", confirmation=None):
     with probe._lock():
         doc = drafts._doc(name)
         drafts._validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        if doc.review_status in ("Pending Approval", "Approved for review"):
+            frappe.throw("Submitted or approved review is locked.", frappe.ValidationError)
         if str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision:
             frappe.throw("Company configuration changed.", frappe.ValidationError)
         pending = frappe.get_all(drafts.DOCTYPE, filters={"ocr_status": ["in", ["Queued","Processing"]]},

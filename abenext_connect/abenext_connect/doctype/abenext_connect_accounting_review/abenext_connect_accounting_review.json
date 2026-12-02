@@ -1,0 +1,145 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Accounting Review",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "draft",
+    "configuration",
+    "configuration_revision",
+    "draft_revision",
+    "source_digest",
+    "review_digest",
+    "review_payload",
+    "snapshot",
+    "validation_payload",
+    "duplicate_key",
+    "submitted_by",
+    "submitted_at",
+    "reviewer",
+    "status",
+    "decided_by",
+    "decided_at",
+    "decision_note"
+  ],
+  "fields": [
+    {
+      "fieldname": "draft",
+      "label": "Document draft",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Document Draft",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "draft_revision",
+      "label": "Draft revision",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "source_digest",
+      "label": "Original checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Review digest",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_payload",
+      "label": "Frozen review",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Master snapshot",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Snapshot"
+    },
+    {
+      "fieldname": "validation_payload",
+      "label": "Validation evidence",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "duplicate_key",
+      "label": "Local duplicate key",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "submitted_by",
+      "label": "Submitted by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "submitted_at",
+      "label": "Submitted at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reviewer",
+      "label": "Assigned reviewer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "status",
+      "label": "Review status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Pending Approval\nApproved for review\nRejected",
+      "default": "Pending Approval"
+    },
+    {
+      "fieldname": "decided_by",
+      "label": "Decided by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "decided_at",
+      "label": "Decided at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "decision_note",
+      "label": "Decision note",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

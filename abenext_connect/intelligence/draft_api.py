@@ -97,6 +97,10 @@ def open_document(name):
 @frappe.whitelist(methods=["GET"])
 def original(name):
     doc = _doc(name)
+    return _original_response(doc)
+
+
+def _original_response(doc):
     # Reverify stored content on retrieval; no filesystem or provider access.
     filename, mime, raw, digest = _validate(policy.validate_original, doc.original_name, doc.original_base64)
     if digest != doc.content_digest or len(raw) != doc.byte_count or mime != doc.media_type:
@@ -127,6 +131,8 @@ def save(name, expected_revision, kind, values, rows, ready=False):
     with probe._lock():
         doc = _doc(name)
         _validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        if doc.review_status in ("Pending Approval", "Approved for review"):
+            frappe.throw("Submitted or approved review is locked.", frappe.ValidationError)
         if str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision:
             frappe.throw("Company configuration changed. Upload a new scoped draft.", frappe.ValidationError)
         if ready and not (any(payload["fields"].values()) or payload["rows"]):
@@ -149,6 +155,8 @@ def remove_draft(name, expected_revision, confirmation):
     with probe._lock():
         doc = _doc(name)
         _validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        if frappe.db.exists("Abenext Connect Accounting Review", {"draft":doc.name}):
+            frappe.throw("Review history must be retained.", frappe.ValidationError)
         frappe.delete_doc(DOCTYPE, doc.name, ignore_permissions=True)
         frappe.db.commit()
     return {"removed": True}
