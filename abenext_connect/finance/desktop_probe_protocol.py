@@ -1,4 +1,4 @@
-"""Read-only, company-only QBWC diagnostic protocol. No provider writes."""
+"""Read-only QBWC diagnostic protocol. No provider writes."""
 import re
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -125,3 +125,22 @@ def company_matches(xml, ref, expected):
     if not actual:
         raise ValueError("Missing QuickBooks company name")
     return actual.casefold() == expected.strip().casefold()
+
+
+def site_origin(configured, site):
+    """Resolve an HTTPS origin from trusted server configuration or site name."""
+    if configured:
+        if not isinstance(configured, str):
+            raise ValueError("Invalid configured site origin")
+        origin = configured.rstrip("/")
+    else:
+        if not isinstance(site, str) or not re.fullmatch(
+            r"(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}", site
+        ):
+            raise ValueError("Configure the site's canonical HTTPS host_name")
+        origin = "https://" + site.lower()
+    url = urlsplit(origin)
+    if (url.scheme != "https" or not url.hostname or url.username or url.password
+            or url.path or url.query or url.fragment or any(c.isspace() for c in origin)):
+        raise ValueError("Configure the site's canonical HTTPS host_name")
+    return origin

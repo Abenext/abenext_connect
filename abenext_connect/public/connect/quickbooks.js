@@ -20,13 +20,15 @@
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
     el("probe-company-file").disabled = busy;
-    el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop" || !el("probe-company-file").value.trim();
+    el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop" || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
+    el("probe-consent").disabled = busy;
+    el("stop-probe").disabled = busy;
     el("download-qwc").disabled = busy || dirty || !probe;
     el("probe-status").disabled = busy || dirty || !probe;
   }
   async function request(method, data = {}, post = false, base = endpoint) {
     const headers = {Accept: "application/json"};
-    const options = {method: post ? "POST" : "GET", credentials: "same-origin", headers};
+    const options = {method: post ? "POST" : "GET", credentials: "same-origin", cache: "no-store", headers};
     let url = base + method;
     if (post) {
       headers["Content-Type"] = "application/json";
@@ -51,7 +53,7 @@
   }
   function populate(doc) {
     clearProbe();
-    el("probe-company-file").value = "";
+    el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
     if (doc) for (const field of fields) {
@@ -109,14 +111,22 @@
     message(result.configuration_valid ? "Configuration valid. Live connection unavailable." : "Configuration invalid.", result.blockers || []);
   }));
   el("probe-company-file").addEventListener("input", () => { clearProbe(); controls(); });
+  el("probe-consent").addEventListener("change", controls);
+  async function refreshWindow() {
+    const result = await request("window_status", {}, false, probeEndpoint);
+    el("window-message").textContent = result.enabled ? "Test window open (approximately " + Math.ceil(result.expires_in / 60) + " minutes remaining)." : "Test window closed.";
+  }
+  el("stop-probe").addEventListener("click", () => perform(async () => {
+    await request("stop", {}, true, probeEndpoint); clearProbe(); el("probe-consent").checked = false; await refreshWindow();
+  }));
   el("prepare-probe").addEventListener("click", () => perform(async () => {
     clearProbe();
-    if (!current || dirty || current.provider !== "Desktop") return;
-    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim()}, true, probeEndpoint);
+    if (!current || dirty || current.provider !== "Desktop" || !el("probe-consent").checked) return;
+    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST"}, true, probeEndpoint);
     probe = {username: result.username, qwc: result.qwc};
     el("probe-password").value = result.password;
     el("probe-credentials").hidden = false;
-    el("probe-message").textContent = "Temporary diagnostic ready. Download the QWC and run Web Connector within 15 minutes.";
+    el("probe-message").textContent = "Temporary diagnostic ready. Download the QWC and run Web Connector within 15 minutes."; await refreshWindow();
   }));
   el("download-qwc").addEventListener("click", () => {
     if (!probe || dirty) return;
@@ -128,6 +138,7 @@
     if (!probe || !current || dirty) return;
     const result = await request("status", {name: current.name, username: probe.username}, false, probeEndpoint);
     el("probe-message").textContent = result.status + (result.error ? " — " + result.error : "");
+    await refreshWindow();
     const output = el("master-preview");
     output.replaceChildren();
     for (const group of result.preview || []) {
@@ -143,5 +154,5 @@
       el("probe-password").value = ""; el("probe-credentials").hidden = true;
     }
   }));
-  providerHelp(); perform(() => refresh());
+  providerHelp(); perform(async () => { await refresh(); await refreshWindow(); });
 })();

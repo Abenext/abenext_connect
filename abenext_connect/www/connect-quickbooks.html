@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css">
 </head>
 <body>
-<header><strong>Abenext <span>Connect</span></strong><small>Private development · Configuration only</small></header>
+<header><strong>Abenext <span>Connect</span></strong><small>Private development · Controlled integration test</small></header>
 {% if allowed %}
 <main class="layout" id="qb-app" data-csrf="{{ csrf_token | e }}">
 <nav aria-label="Connect navigation"><a href="/connect">Overview</a><a href="/connect-quickbooks" aria-current="page">QuickBooks setup</a></nav>
@@ -38,17 +38,19 @@
 </form>
 </article>
 <article><h2>Connection status</h2><p class="qb-status">Not connected</p>
-<p>Only the isolated Desktop read-only diagnostic is available. No financial posting.</p>
+<p>Only an explicitly authorized, temporary Desktop read-only diagnostic is available. No financial posting.</p>
 <div id="qb-message" role="status" aria-live="polite"></div>
 <ul id="qb-blockers"></ul>
 <h2>Desktop diagnostic</h2>
-<p>Isolated development site only. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. No permanent import or accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
+<p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. No permanent import or accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
 <label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file">
-<div class="qb-actions"><button type="button" id="prepare-probe" disabled>Generate test connection</button><button type="button" id="download-qwc" disabled>Download .qwc</button></div>
+<label class="qb-check"><input type="checkbox" id="probe-consent">I am authorized to read this company file and have a current backup. This test will not post accounting data.</label>
+<div class="qb-actions"><button type="button" id="prepare-probe" disabled>Start read-only test</button><button type="button" id="download-qwc" disabled>Download .qwc</button><button type="button" id="stop-probe">End test window</button></div>
+<p id="window-message" role="status" aria-live="polite">Checking test window…</p>
 <div id="probe-credentials" hidden>
 <label for="probe-password">Temporary Web Connector password (15 minutes, single use)</label>
 <input id="probe-password" readonly autocomplete="off" spellcheck="false">
-<p>Import the .qwc in Web Connector, enter this password, keep Auto-Run off, and select Update Selected. Close the company after testing if appropriate.</p></div>
+<p>Import the .qwc in Web Connector, enter this password, keep Auto-Run off, and select Update Selected. After testing, end the test window and remove the diagnostic application from Web Connector.</p></div>
 <div class="qb-actions"><button type="button" id="probe-status" disabled>Check connection status</button></div>
 <p id="probe-message" role="status" aria-live="polite"></p>
 <div id="master-preview" aria-label="Temporary master preview"></div>

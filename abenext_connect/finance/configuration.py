@@ -52,7 +52,7 @@ def readiness(values):
         "connection_verified": False,
         "status": "Not connected",
         "blockers": ["Connect entitlement contract unavailable.",
-                     "Provider transport not yet implemented.", provider_step],
+                     "Persistent synchronization transport is not implemented.", provider_step],
         "scheduled_sync_enabled": False,
         "financial_posting_enabled": False,
     }

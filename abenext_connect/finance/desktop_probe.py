@@ -1,8 +1,7 @@
-"""Private-development, expiring read-only QBWC diagnostic.
+"""Administrator-authorized, expiring read-only QBWC diagnostic.
 
-No commercial entitlement bypass: this endpoint only verifies a company name,
-does not enable features, sync records, persist master records in the database or accept QBXML
-from administrators. Must be deployed only to an isolated test site.
+Never grants commercial features, writes QuickBooks records or accepts caller
+QBXML. One site-scoped window; revocable and closed by default.
 """
 import hashlib
 import hmac
@@ -12,7 +11,6 @@ import time
 from uuid import NAMESPACE_URL, uuid5
 
 import frappe
-from frappe.utils import get_url
 from werkzeug.wrappers import Response
 
 from abenext_connect.api import foundation_access
@@ -22,6 +20,8 @@ from . import master_preview as preview
 TTL = 900
 DOCTYPE = "Abenext Connect QB Configuration"
 PREFIX = "abenext_connect:desktop_probe:"
+ACTIVE = PREFIX + "active"
+CONFIRMATION = "READ_ONLY_QUICKBOOKS_TEST"
 
 
 def _admin():
@@ -42,7 +42,7 @@ def _valid(value, size):
 
 
 def _read(user):
-    if not _valid(user, 32):
+    if not _valid(user, 32) or _cache().get_value(ACTIVE) != user:
         return None
     state = _cache().get_value(_key("user", user))
     return state if state and state["expires"] > time.time() else None
@@ -53,27 +53,56 @@ def _write(user, state):
     _cache().set_value(_key("user", user), state, expires_in_sec=remaining)
 
 
-def _lock(user):
+def _lock():
     # Redis raw lock names must be explicitly site scoped.
     scope = hashlib.sha256(str(frappe.local.site).encode()).hexdigest()
-    return _cache().lock(PREFIX + scope + ":" + user, timeout=15, blocking_timeout=3)
+    return _cache().lock(PREFIX + scope + ":window", timeout=45, blocking_timeout=3)
 
 
 def _digest(secret):
     return hashlib.sha256(secret.encode("utf-8")).hexdigest()
 
 
-def _test_site():
-    # Frappe developer mode is an infrastructure boundary, not a licensing grant.
-    # Never expose this diagnostic on customer production installations.
-    return bool(frappe.conf.get("developer_mode"))
+def _active():
+    user = _cache().get_value(ACTIVE)
+    return user if _read(user) else None
+
+
+def _clear_active():
+    # Called only while holding the site window lock.
+    user = _cache().get_value(ACTIVE)
+    state = _read(user)
+    _cache().delete_value(ACTIVE)
+    if _valid(user, 32):
+        _cache().delete_value(_key("user", user))
+    if state and _valid(state.get("ticket"), 64):
+        _cache().delete_value(_key("ticket", state["ticket"]))
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare(name, company_file=None):
+def stop():
     _admin()
-    if not _test_site():
-        frappe.throw("Diagnostic requires an isolated developer-mode site.", frappe.PermissionError)
+    with _lock():
+        _clear_active()
+    return {"status": "Disabled", "connection_verified": False}
+
+
+@frappe.whitelist(methods=["GET"])
+def window_status():
+    _admin()
+    with _lock():
+        user = _active()
+        state = _read(user)
+        return {"enabled": bool(state),
+                "expires_in": max(0, int(state["expires"] - time.time())) if state else 0,
+                "configuration": state["configuration"] if state else ""}
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare(name, company_file=None, confirmation=None):
+    _admin()
+    if confirmation != CONFIRMATION:
+        frappe.throw("Confirm the read-only diagnostic scope first.", frappe.ValidationError)
     doc = frappe.get_doc(DOCTYPE, name)
     doc.check_permission("read")
     if doc.provider != "Desktop":
@@ -86,7 +115,8 @@ def prepare(name, company_file=None):
     if not kinds:
         frappe.throw("Select at least one master type.", frappe.ValidationError)
     username, password = secrets.token_hex(16), secrets.token_hex(24)
-    site_url = get_url().rstrip("/")
+    # Trust configured site origin, never request Host or client-supplied URL.
+    site_url = protocol.site_origin(frappe.conf.get("host_name"), frappe.local.site)
     owner = uuid5(NAMESPACE_URL, "abenext-connect:desktop-diagnostic")
     file_id = uuid5(owner, str(frappe.local.site) + ":" + doc.name)
     qwc = protocol.qwc(site_url, username, owner, file_id,
@@ -97,7 +127,10 @@ def prepare(name, company_file=None):
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
              "error": ""}
-    _write(username, state)
+    with _lock():
+        _clear_active()
+        _write(username, state)
+        _cache().set_value(ACTIVE, username, expires_in_sec=TTL)
     return {"username": username, "password": password, "qwc": qwc,
             "expires_in": TTL}
 
@@ -105,8 +138,6 @@ def prepare(name, company_file=None):
 @frappe.whitelist(methods=["GET"])
 def status(name, username):
     _admin()
-    if not _test_site():
-        frappe.throw("Diagnostic unavailable.", frappe.PermissionError)
     doc = frappe.get_doc(DOCTYPE, name)
     doc.check_permission("read")
     state = _read(username)
@@ -122,7 +153,7 @@ def _authenticate(params):
     user, password = params["strUserName"], params["strPassword"]
     if not _valid(user, 32) or not _valid(password, 48):
         return ["", "nvu"]
-    with _lock(user):
+    with _lock():
         state = _read(user)
         if not state or state["status"] != "Waiting for Web Connector" or not hmac.compare_digest(state["password_hash"], _digest(password)):
             return ["", "nvu"]
@@ -155,6 +186,8 @@ def _callback(operation, params):
             _cache().delete_value(_key("ticket", ticket))
             return "Diagnostic closed"
         if operation == "connectionError":
+            if state["status"] == "Preview complete":
+                return "done"
             state.update(status="Failed", error="QuickBooks could not open the connection.")
             _write(user, state)
             return "done"
@@ -228,8 +261,8 @@ def _invalid(operation):
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def soap():
-    if not _test_site():
-        return Response("Diagnostic unavailable", status=403, mimetype="text/plain")
+    if not _active():
+        return Response("Diagnostic unavailable", status=403, mimetype="text/plain", headers={"Cache-Control": "no-store"})
     try:
         if not frappe.request.content_length or frappe.request.content_length > protocol.MAX_XML:
             raise ValueError("Invalid request size")
@@ -241,7 +274,8 @@ def soap():
         else:
             value = _callback(operation, params)
         return Response(protocol.soap_response(ns, operation, value),
-                        content_type=("application/soap+xml" if ns == protocol.SOAP12 else "text/xml") + "; charset=utf-8")
+                        content_type=("application/soap+xml" if ns == protocol.SOAP12 else "text/xml") + "; charset=utf-8",
+                        headers={"Cache-Control": "no-store"})
     except (ValueError, UnicodeError):
         return Response("Invalid diagnostic request", status=400, mimetype="text/plain")
     except Exception:

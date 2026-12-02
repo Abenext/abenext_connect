@@ -1,3 +1,5 @@
+> Historical checkpoint. The owner-directed controlled site diagnostic in [C2_5_CONTROLLED_SITE_TEST.md](C2_5_CONTROLLED_SITE_TEST.md) supersedes the earlier developer-mode/isolated-site restriction for read-only diagnostics only.
+
 # Isolated Desktop read preview
 
 Extend the existing single diagnostic SOAP endpoint. Administrator enters the exact Windows QBW path, verified against each sendRequestXML callback and the saved configuration revision; company name also checked. One bounded page (20 records) per selected Customer, Vendor, Account, Service Item. Only names/counts/remaining counts are held temporarily in site Redis; no persistent master import or accounting write. No automatic sync, all-item coverage or durable company identity yet. QBXML 13+ required for preview. Company path verification is a test safety check, not cryptographic provider identity. Keep Auto-Run off. Remove diagnostic from Web Connector after test. Offline tests added; real Web Connector, Frappe and Redis not yet verified. No commercial license bypass or legacy changes.
