@@ -60,7 +60,7 @@ def submit(customer,company,member,folder,actor,filename,content_base64):
         raise ValueError("Secure intake limit reached; contact administrator")
     settings=storage._policy(customer.name)
     count,used=storage._usage(customer.name)
-    queued=frappe.db.get_all(DOCTYPE,filters={"customer":customer.name,"status":["in",["Queued","Screening","Interrupted - review"]]},
+    queued=frappe.get_all(DOCTYPE,filters={"customer":customer.name,"status":["in",["Queued","Screening","Interrupted - review"]]},
         fields=["byte_count"],limit_page_length=20)
     files.check_quota(count+len(queued),used+sum(int(x.byte_count) for x in queued),len(raw),
         int(settings.max_documents),int(settings.max_mib))

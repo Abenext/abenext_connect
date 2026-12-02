@@ -240,11 +240,5 @@ def _online_read(run_name,lease):
 
 
 def _sharefile_read(run_name,lease):
-    with probe._lock():
-        job,row,(owner,company,cfg,conn)=_active(run_name,lease)
-        bearer=sf._access(conn)
-        folder=protocol.item_id(conn.folder_id)
-        listing=protocol.children(protocol.request_json("GET",protocol.origin(conn.subdomain,conn.control_plane)+
-            "/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
-        _active(run_name,lease)
-        return {"listed_items":len(listing["items"]),"partial":bool(listing["more"]),"provider_writes":0,"downloaded":0}
+    from abenext_connect.files import scheduled_import
+    return scheduled_import.run_batch(run_name,lease)
