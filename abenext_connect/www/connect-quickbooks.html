@@ -33,7 +33,7 @@
 <label class="qb-check"><input type="checkbox" id="sync_accounts" checked>Chart of accounts</label>
 <label class="qb-check"><input type="checkbox" id="sync_items" checked>Items</label>
 </fieldset>
-<label for="frequency">Preferred frequency (not active)</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
+<label for="frequency">Preferred frequency (scheduled read test only)</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
 <div class="qb-actions"><button class="cta" type="submit" id="save">Save configuration</button><button type="button" id="check" disabled>Check readiness</button></div>
 </form>
 </article>
@@ -57,6 +57,10 @@
 <div id="master-preview" aria-label="Temporary master preview"></div>
 <div class="qb-actions"><button type="button" id="save-snapshot" disabled>Save completed snapshot</button></div>
 <h2>Saved master snapshots</h2><p>Private test records; not live ERP masters.</p><label for="saved-snapshot">Snapshot history</label><select id="saved-snapshot"><option value="">No snapshots selected</option></select><div id="snapshot-results" aria-live="polite"></div><div class="qb-actions"><button type="button" id="snapshot-prev" disabled>Previous 50</button><button type="button" id="snapshot-next" disabled>Next 50</button></div>
+<h2>Automatic read test</h2><p>One scheduled read-only test per site, expires after 24 hours. Select 15 minutes, 30 minutes or Hourly, save configuration and enter the exact company file above. Replaces any prior test. No accounting writes.</p>
+<div class="qb-actions"><button type="button" id="schedule-enable" disabled>Generate scheduled QWC</button><button type="button" id="schedule-disable">Disable schedule</button><button type="button" id="schedule-refresh">Refresh status</button></div>
+<p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p>
+<div id="schedule-credentials" hidden><label for="schedule-password">Scheduled test password (shown once)</label><input id="schedule-password" readonly autocomplete="off" spellcheck="false"><button type="button" id="schedule-download">Download scheduled .qwc</button><p>Import this separate registration, enter its password, authorize read-only access and select Update Selected first. Enable Auto-Run only after a successful manual test. Keep Web Connector available. Disable and remove registration when finished.</p></div>
 <p>Online: Intuit authorization pending.</p>
 </article>
 </div>

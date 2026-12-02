@@ -136,6 +136,9 @@ def prepare(name, company_file=None, confirmation=None, mode='preview'):
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
              "error": ""}
     with _lock():
+        from . import desktop_schedule
+        if desktop_schedule.available():
+            frappe.throw("Disable the scheduled test before starting a manual test.", frappe.ValidationError)
         _clear_active()
         _write(username, state)
         _cache().set_value(ACTIVE, username, expires_in_sec=TTL)
@@ -164,6 +167,13 @@ def _authenticate(params):
         return ["", "nvu"]
     with _lock():
         state = _read(user)
+        if not state or state.get("scheduled"):
+            from . import desktop_schedule
+            result = desktop_schedule.authenticate(user, password)
+            if result is not None:
+                return result
+            if not state:
+                return ["", "nvu"]
         if not state or state["status"] != "Waiting for Web Connector" or not hmac.compare_digest(state["password_hash"], _digest(password)):
             return ["", "nvu"]
         ticket = secrets.token_hex(32)
@@ -186,11 +196,17 @@ def _callback(operation, params):
         state = _read(user)
         if not state or not hmac.compare_digest(state["ticket"], ticket):
             return _invalid(operation)
+        if state.get("scheduled"):
+            from . import desktop_schedule
+            if not desktop_schedule.session_valid(state, user):
+                return _invalid(operation)
         if operation == "getLastError":
             return state["error"] or "No diagnostic error."
         if operation == "closeConnection":
             if state["status"] not in ("Preview complete", "Snapshot complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
+            if state.get("scheduled"):
+                desktop_schedule.finish(user, state)
             state["ticket"] = ""
             _write(user, state)
             _cache().delete_value(_key("ticket", ticket))
@@ -258,6 +274,14 @@ def _callback(operation, params):
                 _write(user, state)
                 return -1
             state["status"] = "Snapshot complete" if result["done"] else "Ready for snapshot"
+            if result["done"] and state.get("scheduled"):
+                try:
+                    desktop_schedule.complete(user, state)
+                except Exception:
+                    frappe.db.rollback()
+                    state.update(status="Failed", error="Snapshot could not be saved; no provider writes sent.")
+                    _write(user, state)
+                    return -1
             _write(user, state)
             return 100 if result["done"] else min(95, 10 + 80 * result["index"] // len(result["kinds"]))
         if operation == "sendRequestXML" and state["status"] == "Ready for preview":
@@ -298,7 +322,9 @@ def _invalid(operation):
 def soap():
     try:
         if not _active():
-            return Response("Diagnostic unavailable", status=403, mimetype="text/plain", headers={"Cache-Control": "no-store"})
+            from . import desktop_schedule
+            if not desktop_schedule.available():
+                return Response("Diagnostic unavailable", status=403, mimetype="text/plain", headers={"Cache-Control": "no-store"})
         if not frappe.request.content_length or frappe.request.content_length > protocol.MAX_XML:
             raise ValueError("Invalid request size")
         ns, operation, params = protocol.parse_soap(frappe.request.get_data(cache=True))

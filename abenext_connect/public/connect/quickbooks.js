@@ -8,6 +8,8 @@
   const endpoint = "/api/method/abenext_connect.finance.setup_api.";
   const probeEndpoint = "/api/method/abenext_connect.finance.desktop_probe.";
   let current = null, busy = false, dirty = false, probe = null, completeSnapshot = false, offset = 0, snapshotTotal = 0;
+  let scheduledQwc = null;
+  const scheduleEndpoint = "/api/method/abenext_connect.finance.desktop_schedule.";
   const snapshotEndpoint = "/api/method/abenext_connect.finance.snapshot_api.";
   function message(value, blockers = []) {
     el("qb-message").textContent = value;
@@ -28,6 +30,9 @@
     el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop" || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
     el("probe-consent").disabled = busy;
     el("stop-probe").disabled = busy;
+    el("schedule-enable").disabled = busy || dirty || !current || current.provider !== "Desktop" || !["15 minutes","30 minutes","Hourly"].includes(current.frequency) || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
+    el("schedule-disable").disabled = busy;
+    el("schedule-refresh").disabled = busy;
     el("download-qwc").disabled = busy || dirty || !probe;
     el("probe-status").disabled = busy || dirty || !probe;
   }
@@ -58,7 +63,7 @@
   }
   function populate(doc) {
     clearProbe();
-    resetSnapshots();
+    resetSnapshots(); clearScheduleCredentials();
     el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
@@ -200,5 +205,33 @@
   el("saved-snapshot").addEventListener("change", () => perform(() => loadSnapshot(0)));
   el("snapshot-prev").addEventListener("click", () => perform(() => loadSnapshot(Math.max(0, offset-50))));
   el("snapshot-next").addEventListener("click", () => perform(() => loadSnapshot(offset+50)));
-  providerHelp(); perform(async () => { await refresh(); await refreshWindow(); });
+  function clearScheduleCredentials() {
+    scheduledQwc = null; el("schedule-password").value = ""; el("schedule-credentials").hidden = true;
+  }
+  async function refreshSchedule() {
+    const data = await request("status", {}, false, scheduleEndpoint);
+    el("schedule-status").textContent = data.enabled ? "Enabled · " + data.interval_minutes + " min · " + data.status : "Disabled or expired · " + data.status;
+    if (!data.enabled) clearScheduleCredentials();
+  }
+  el("schedule-enable").addEventListener("click", () => perform(async () => {
+    if (!current || dirty || !el("probe-consent").checked) return;
+    if (!window.confirm("Authorize up to 24 hours of scheduled read-only snapshots for this company? This replaces the previous test.")) return;
+    clearScheduleCredentials(); clearProbe();
+    const data = await request("enable", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "SCHEDULED_READ_ONLY_TEST"}, true, scheduleEndpoint);
+    scheduledQwc = data.qwc; el("schedule-password").value = data.password; el("schedule-credentials").hidden = false;
+    await refreshSchedule();
+  }));
+  el("schedule-download").addEventListener("click", () => {
+    if (!scheduledQwc) return;
+    const url = URL.createObjectURL(new Blob([scheduledQwc], {type:"application/xml"}));
+    const link = document.createElement("a"); link.href = url; link.download = "Abenext-Connect-Scheduled-Read.qwc";
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  el("schedule-disable").addEventListener("click", () => perform(async () => {
+    await request("disable", {}, true, scheduleEndpoint); clearScheduleCredentials(); await refreshSchedule();
+  }));
+  el("schedule-refresh").addEventListener("click", () => perform(async () => {
+    await refreshSchedule(); await refreshWindow(); if (current && !dirty) await refreshSnapshots();
+  }));
+  providerHelp(); perform(async () => { await refresh(); await refreshWindow(); await refreshSchedule(); });
 })();

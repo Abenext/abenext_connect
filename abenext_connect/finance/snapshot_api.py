@@ -37,30 +37,41 @@ def save_snapshot(name, username):
                 or state["status"] != "Snapshot complete"
                 or not state.get("company_verified")):
             frappe.throw("No complete authorized snapshot is available.", frappe.ValidationError)
-        payload = state["import_state"]
-        result = importer.summary(payload)
-        scope = _scope(state)
-        key = hashlib.sha256((scope + ":" + username).encode()).hexdigest()
-        # Immutable capture key prevents repeat save from duplicating data.
-        if frappe.db.exists(DOCTYPE, key):
-            return _metadata(frappe.get_doc(DOCTYPE, key))
-        previous = frappe.get_all(DOCTYPE, filters={"scope_key": scope},
-                                  fields=["name"], order_by="creation desc", limit_page_length=1)
-        old = json.loads(frappe.get_doc(DOCTYPE, previous[0].name).rows_json) if previous else []
-        changes = importer.compare(old, payload["rows"])
-        row = frappe.get_doc({
-            "doctype": DOCTYPE, "name": key, "configuration": doc.name,
-            "scope_key": scope, "configuration_modified": str(doc.modified),
-            "captured_at": now_datetime(), "content_digest": result["digest"],
-            "row_count": result["total"], "counts_json": json.dumps(result["counts"]),
-            "changes_json": json.dumps(changes),
-            "rows_json": importer.canonical_rows(payload["rows"]).decode("utf-8"),
-        })
-        row.insert(ignore_permissions=True, set_name=key)
-        # Commit only this scoped Administrator API transaction before releasing
-        # its lock, so repeated/concurrent saves see the same immutable key.
+        result = persist_completed(state, username)
         frappe.db.commit()
-        return _metadata(row)
+        return result
+
+
+def persist_completed(state, run_id):
+    """Internal only; caller holds window lock and verifies authorized state.
+    Caller commits the snapshot and any run status atomically.
+    """
+    if state["status"] != "Snapshot complete" or not state.get("company_verified"):
+        raise ValueError("Verified complete snapshot required")
+    doc = frappe.get_doc(probe.DOCTYPE, state["configuration"])
+    if str(doc.modified) != state["configuration_modified"]:
+        raise ValueError("Configuration changed")
+    payload = state["import_state"]
+    result = importer.summary(payload)
+    scope = _scope(state)
+    key = hashlib.sha256((scope + ":" + run_id).encode()).hexdigest()
+    # Immutable capture key prevents repeat save from duplicating data.
+    if frappe.db.exists(DOCTYPE, key):
+        return _metadata(frappe.get_doc(DOCTYPE, key))
+    previous = frappe.get_all(DOCTYPE, filters={"scope_key": scope},
+                              fields=["name"], order_by="creation desc", limit_page_length=1)
+    old = json.loads(frappe.get_doc(DOCTYPE, previous[0].name).rows_json) if previous else []
+    changes = importer.compare(old, payload["rows"])
+    row = frappe.get_doc({
+        "doctype": DOCTYPE, "name": key, "configuration": doc.name,
+        "scope_key": scope, "configuration_modified": str(doc.modified),
+        "captured_at": now_datetime(), "content_digest": result["digest"],
+        "row_count": result["total"], "counts_json": json.dumps(result["counts"]),
+        "changes_json": json.dumps(changes),
+        "rows_json": importer.canonical_rows(payload["rows"]).decode("utf-8"),
+    })
+    row.insert(ignore_permissions=True, set_name=key)
+    return _metadata(row)
 
 
 def _metadata(row):

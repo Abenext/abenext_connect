@@ -76,7 +76,7 @@ def soap_response(ns, operation, value):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def qwc(base_url, username, owner_id, file_id, app_name):
+def qwc(base_url, username, owner_id, file_id, app_name, *, interval_minutes=None):
     url = urlsplit(base_url)
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
         raise ValueError("HTTPS site origin required")
@@ -94,6 +94,10 @@ def qwc(base_url, username, owner_id, file_id, app_name):
     }
     for key, val in fields.items():
         ET.SubElement(root, key).text = val
+    if interval_minutes is not None:
+        if type(interval_minutes) is not int or interval_minutes not in (15, 30, 60):
+            raise ValueError("Unsupported scheduled test interval")
+        ET.SubElement(ET.SubElement(root, "Scheduler"), "RunEveryNMinutes").text = str(interval_minutes)
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
 
 
