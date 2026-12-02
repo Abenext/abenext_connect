@@ -10,7 +10,7 @@
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
-    "doc-refresh", "doc-remove", "doc-download", "review-text", "review-submit",
+    "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
     "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
@@ -56,7 +56,7 @@
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = "";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null; el("doc-preview").replaceChildren();
-    el("doc-workspace").hidden = true; el("review-text").value = "";
+    el("doc-workspace").hidden = true; el("review-text").value = "";el("review-use-type").checked=false;
     el("review-notice").textContent = ""; el("review-classification").textContent = "";
     el("doc-save-status").textContent = ""; el("approval-status").textContent = ""; el("statement-summary").textContent=""; el("statement-results").replaceChildren(); el("statement-register").value=""; el("statement-account").value=""; el("statement-history").replaceChildren(new Option("Select comparison",""));
   }
@@ -172,7 +172,7 @@
   el("review-submit").addEventListener("click", () => perform(async () => {
     if (!active || !el("review-text").value.trim()) throw Error("Paste readable extracted text first.");
     if (!window.confirm("Replace current editable fields with OCR text suggestions?")) return;
-    const result=await rpc("suggest",{name:active.name,text:el("review-text").value},true);
+    const result=await rpc("suggest",{name:active.name,text:el("review-text").value,selected_kind:el("review-use-type").checked?el("accounting-type").value:""},true);
     render(result.suggested_type,result.field_candidates,result.row_candidates?.rows || []);
     el("review-classification").textContent=result.classification.category+" · "+result.classification.reason;
     el("review-notice").textContent="Suggestions ready. " + (result.row_candidates?.rows.length || 0) + " candidate rows; " + (result.row_candidates?.skipped || 0) + " skipped. Confirm against original.";

@@ -78,6 +78,10 @@ def classify_text(text: str) -> Classification:
             r"\b(?:amount due|balance due|grand total|invoice total|subtotal|total amount|bill to|billed to)\b"
         ):
             match(accounting, None, "Invoice direction needs review")
+        elif has(r"\b(?:merchant settlement report|merchant settlement summary)\b") and has(r"\b(?:settlement|payout)\b") and has(r"\b(?:gross|net|fees)\b"):
+            match(accounting, None, "Merchant settlement; review required")
+        elif has(r"\b(?:POS sales summary|point of sale sales summary|POS sales report)\b") and has(r"\b(?:cash|card|payment method)\b") and has(r"\b(?:sales|total)\b"):
+            match(accounting, None, "POS sales summary; review required")
         elif has(r"\b(?:summary by date|daily sales (?:summary|report)|sales by day)\b") and has(
             r"\b(?:cash|card|credit|visa|mastercard)\b"
         ) and has(r"\b(?:sales|total|revenue)\b"):

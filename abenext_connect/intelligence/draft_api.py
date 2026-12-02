@@ -121,11 +121,11 @@ def _original_response(doc):
 
 
 @frappe.whitelist(methods=["POST"])
-def suggest(name, text):
+def suggest(name, text, selected_kind=None):
     doc = _doc(name)
     # No original parser invoked in the web worker. Explicitly provided text
     # is processed by the existing review pipeline, never saved automatically.
-    result = _validate(review_text, text)
+    result = _validate(review_text, text, selected_kind)
     result["name"] = doc.name
     return result
 

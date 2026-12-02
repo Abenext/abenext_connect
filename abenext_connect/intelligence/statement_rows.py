@@ -22,6 +22,11 @@ ALIASES = {
     "Quantity": ("quantity", "qty"),
     "Rate": ("rate", "unit price"),
     "Amount": ("amount", "line total"),
+    "Payment Method": ("payment method", "tender type", "tender"),
+    "Gross Amount": ("gross amount", "gross sales"),
+    "Tax": ("tax", "sales tax"),
+    "Refund": ("refund", "refunds"),
+    "Net Amount": ("net amount", "net sales"),
 }
 SUPPORTED = {
     "Bank Statement": ("Date", "Description", "Withdrawal", "Deposit"),
@@ -30,8 +35,12 @@ SUPPORTED = {
     "Vendor Bill": ("Description", "Quantity", "Rate", "Amount"),
     "Invoice (direction unverified)": ("Description", "Quantity", "Rate", "Amount"),
     "Sales Receipt": ("Description", "Quantity", "Rate", "Amount"),
+    "Utility Bill": ("Description", "Quantity", "Rate", "Amount"),
+    "Daily Sales Report": ("Date", "Payment Method", "Gross Amount", "Tax", "Refund", "Net Amount"),
+    "POS Sales Summary": ("Date", "Payment Method", "Gross Amount", "Tax", "Refund", "Net Amount"),
+    "Merchant Settlement Report": ("Date", "Payment Method", "Gross Amount", "Tax", "Refund", "Net Amount"),
 }
-NUMBERS = {"Withdrawal", "Deposit", "Balance", "Charge", "Credit/Payment", "Quantity", "Rate", "Amount"}
+NUMBERS = {"Withdrawal", "Deposit", "Balance", "Charge", "Credit/Payment", "Quantity", "Rate", "Amount", "Gross Amount", "Tax", "Refund", "Net Amount"}
 
 
 def _split(line):
@@ -78,6 +87,14 @@ def _row(cells, header, kind):
         if field in NUMBERS:
             value = _number(value, field)
         row[field] = value
+    if kind in ("Daily Sales Report","POS Sales Summary","Merchant Settlement Report"):
+        if not row["Payment Method"] or re.match(r"(?i)^(?:sub\s*total|total|grand total)\b",row["Payment Method"]):
+            raise ValueError("Summary or missing tender")
+        if any(not row[k] for k in ("Gross Amount","Tax","Refund","Net Amount")):
+            raise ValueError("Explicit tender amounts required; no assumed zero")
+        # Preserve explicitly labelled amounts even when tax or fees change
+        # their relationship. A separate reviewer checks the report basis.
+        return row
     if not row["Description"] or re.match(r"(?i)^(?:sub\s*total|total|balance forward|opening balance|closing balance)\b", row["Description"]):
         raise ValueError("Summary rather than transaction")
     if kind == "Bank Statement":
@@ -102,14 +119,21 @@ def suggest_rows(text, kind):
     required = set(SUPPORTED[kind])
     allowed = set(CATALOG[kind][1]) & set(ALIASES)
     header = None
+    found = False
     rows, skipped = [], 0
-    for line in text.splitlines():
+    for line in text.split("\n"):
+        # Page/form-feed boundaries must not carry a prior page header into
+        # an unrelated table. Require a repeated header after page breaks.
+        if "\f" in line:
+            header = None
+            line=line.rsplit("\f",1)[-1]
         if not line.strip():
             continue
         cells = _split(line)
         candidate = _header(cells, allowed)
         if candidate and required <= set(candidate):
             header = candidate
+            found = True
             continue
         if not header:
             continue
@@ -126,4 +150,4 @@ def suggest_rows(text, kind):
             skipped += 1
             continue
         rows.append(row)
-    return {"rows": rows, "skipped": skipped, "header_found": header is not None}
+    return {"rows": rows, "skipped": skipped, "header_found": found}

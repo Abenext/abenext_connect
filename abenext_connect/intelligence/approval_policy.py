@@ -56,6 +56,14 @@ def validate(payload, configuration, source_digest, requester, snapshot_records=
         return {"mode":"Statement balance validation", "posting_enabled":False,
                 "duplicate_key":"", "statement_summary":{k:v for k,v in result.items() if k!="movements"},
                 "warnings":["Arithmetic reconciles; existing QuickBooks register transactions have not been independently verified."]}
+    if kind in ("Daily Sales Report","POS Sales Summary","Merchant Settlement Report"):
+        from abenext_connect.finance.sales_review import check
+        result=check(clean)
+        if not result["all_compared_totals_match"]:
+            raise ValueError("Tender totals differ from reported gross, tax, refunds or net amounts; reconcile manually before approval.")
+        return {"mode":"Sales report tender-total comparison","posting_enabled":False,
+                "duplicate_key":"","sales_summary":result,
+                "warnings":["Explicit gross, tax, refund and net row sums match reported totals. Report tax/discount basis, fees, underlying sales and settlement are not independently verified."]}
     if kind not in ("Sales Invoice", "Vendor Bill"):
         if not any(fields.values()) and not rows:
             raise ValueError("Enter document review data.")

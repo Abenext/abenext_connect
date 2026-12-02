@@ -58,6 +58,10 @@ def suggested_type(classification):
         return "Payroll Summary"
     if reason == "Invoice direction needs review":
         return "Invoice (direction unverified)"
+    if reason == "POS sales summary; review required":
+        return "POS Sales Summary"
+    if reason == "Merchant settlement; review required":
+        return "Merchant Settlement Report"
     if reason.startswith("Daily sales summary"):
         return "Daily Sales Report"
     return "Other Documents"
@@ -66,8 +70,10 @@ def suggested_type(classification):
 # Only exact, explicitly labelled values. Ambiguous or conflicting values
 # remain blank. No inferred currency, party direction or statement balances.
 ALIASES = {
-    "Reference": ("invoice number", "invoice no", "bill number", "bill no", "reference"),
-    "Date": ("invoice date", "bill date", "date"),
+    "Reference": ("invoice number", "invoice no", "bill number", "bill no", "reference", "report reference", "receipt number"),
+    "Institution": ("institution", "bank name", "card issuer"),
+    "Account Last Four": ("account last four", "last four digits", "card last four"),
+    "Date": ("invoice date", "bill date", "date", "report date", "sales date"),
     "Due Date": ("due date", "payment due date"),
     "Currency": ("currency",),
     "Subtotal": ("subtotal", "sub total"),
@@ -92,6 +98,10 @@ def _candidate(field, value):
             return str(Decimal(value).quantize(Decimal("0.01")))
         except InvalidOperation:
             return None
+    if field == "Account Last Four":
+        return value if re.fullmatch(r"[0-9]{4}",value) else None
+    if field == "Institution":
+        return value if 1<=len(value)<=100 and all(ord(c)>=32 and ord(c)!=127 for c in value) else None
     if field == "Currency":
         return value if re.fullmatch(r"[A-Z]{3}", value) else None
     if field in ("Date", "Due Date", "Period Start", "Period End"):

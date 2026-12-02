@@ -7,7 +7,7 @@ from .document_types import catalog, review_fields, suggested_type
 from .statement_rows import suggest_rows
 
 
-def review_text(text):
+def review_text(text, selected_kind=None):
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT_CHARS:
         raise ValueError(f"Enter 1–{MAX_TEXT_CHARS} readable characters.")
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -18,9 +18,11 @@ def review_text(text):
     # currency or transaction direction, and never turn OCR text into posting.
     refs = re.findall(r"(?im)^\s*(?:invoice|bill)\s*(?:no\.?|number|#)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9._/-]{0,59})\s*$", normalized)
     dates = re.findall(r"(?im)^\s*(?:invoice date|bill date|date)\s*[:#]?\s*(\d{4}-\d{2}-\d{2})\s*$", normalized)
-    kind = suggested_type(result)
+    kind = suggested_type(result) if selected_kind is None or selected_kind=="" else selected_kind
+    if kind not in catalog():
+        raise ValueError("Choose a supported document type.")
     return {"classification": result,
-            "suggested_type": kind, "review_catalog": catalog(),
+            "suggested_type": kind, "type_selected_by_operator": bool(selected_kind), "review_catalog": catalog(),
             "field_candidates": review_fields(normalized, kind),
             "row_candidates": suggest_rows(normalized, kind),
             "text_digest": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),

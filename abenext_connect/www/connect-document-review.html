@@ -29,7 +29,7 @@
 <p id="ocr-status" role="status" aria-live="polite">Not run</p><p>Preview covers at most three PDF pages. Full mode requires a verified local scanner and worker, rejects documents exceeding 12 pages or 28,000 extracted characters, and reports pages with insufficient text. Compare suggestions against original; no automatic approval.</p>
 <label for="review-text">Optional manually extracted text</label><textarea id="review-text" maxlength="28000" placeholder="Paste text from the local OCR utility or readable PDF"></textarea>
 <p>Text is used to suggest fields. Raw extracted text is not saved.</p>
-<button type="button" class="cta" id="review-submit">Classify &amp; suggest fields</button>
+<label><input type="checkbox" id="review-use-type"> Extract using the document type selected in Accounting review instead of automatic classification</label><button type="button" class="cta" id="review-submit">Classify &amp; suggest fields</button>
 <p id="review-notice" class="notice" role="status" aria-live="polite"></p></article>
 <article id="accounting-review" class="accounting-review">
 <h2>3. Accounting review</h2><span class="status-label" id="review-state">Draft</span>
@@ -37,7 +37,7 @@
 <label for="accounting-type">Document type</label><select id="accounting-type"></select>
 <p id="accounting-route"></p>
 <div id="accounting-fields" class="accounting-fields"></div>
-<h3>Transaction / statement rows</h3><p>Review suggested rows and enter missing rows manually. QuickBooks live account verification is pending.</p>
+<h3>Transaction / statement rows</h3><p>Review suggested rows and enter missing rows manually. Daily/POS/merchant reports require explicit gross, tax, refunds, net and discounts (including zero) and same-date tender rows with matching reported totals. This does not verify settlement or tax basis. QuickBooks live account verification is pending.</p>
 <div class="accounting-table-wrap"><table class="accounting-table"><thead id="accounting-head"></thead><tbody id="accounting-rows"></tbody></table></div>
 <h3>QuickBooks master lookup</h3><p>Read-only suggestions from a saved company snapshot. Select a matching master manually; this is not live validation.</p>
 <div class="accounting-fields"><label>Saved snapshot<select id="master-snapshot"><option value="">Select snapshot</option></select></label><label>Master type<select id="master-kind"><option>Customer</option><option>Vendor</option><option>Account</option><option>Item</option></select></label><label>Search name<input id="master-query" maxlength="140" autocomplete="off"></label></div>
