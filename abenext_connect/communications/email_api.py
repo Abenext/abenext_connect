@@ -52,8 +52,8 @@ def _import_current(ch,owner,company,cfg,communication,actor):
     digest=rules.fingerprint(values)
     if frappe.db.exists(DOCTYPE,name):
         row=c._get(DOCTYPE,name)
-        api._bound(row,company_scope)
-        if row.digest!=digest:
+        api._bound(row,company.name)
+        if row.digest!=digest or row.channel!=ch.name or int(row.channel_revision)!=int(ch.revision):
             frappe.throw("Message ID already exists with different content.",frappe.ValidationError)
         return _view(row)
     if frappe.db.count(DOCTYPE,{"customer":owner.name})>=1000:
