@@ -19,7 +19,8 @@
     el("save").disabled = busy;
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
-    el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop";
+    el("probe-company-file").disabled = busy;
+    el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop" || !el("probe-company-file").value.trim();
     el("download-qwc").disabled = busy || dirty || !probe;
     el("probe-status").disabled = busy || dirty || !probe;
   }
@@ -46,10 +47,11 @@
       : "Enter a recognizable company name. Intuit OAuth company verification is pending.";
   }
   function clearProbe() {
-    probe = null; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = "";
+    probe = null; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
   }
   function populate(doc) {
     clearProbe();
+    el("probe-company-file").value = "";
     el("qb-form").reset();
     current = doc;
     if (doc) for (const field of fields) {
@@ -106,10 +108,11 @@
     const result = await request("check_configuration", {name: current.name});
     message(result.configuration_valid ? "Configuration valid. Live connection unavailable." : "Configuration invalid.", result.blockers || []);
   }));
+  el("probe-company-file").addEventListener("input", () => { clearProbe(); controls(); });
   el("prepare-probe").addEventListener("click", () => perform(async () => {
     clearProbe();
     if (!current || dirty || current.provider !== "Desktop") return;
-    const result = await request("prepare", {name: current.name}, true, probeEndpoint);
+    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim()}, true, probeEndpoint);
     probe = {username: result.username, qwc: result.qwc};
     el("probe-password").value = result.password;
     el("probe-credentials").hidden = false;
@@ -125,6 +128,17 @@
     if (!probe || !current || dirty) return;
     const result = await request("status", {name: current.name, username: probe.username}, false, probeEndpoint);
     el("probe-message").textContent = result.status + (result.error ? " — " + result.error : "");
+    const output = el("master-preview");
+    output.replaceChildren();
+    for (const group of result.preview || []) {
+      const heading = document.createElement("h3");
+      heading.textContent = group.kind + ": " + group.count + " previewed, " + group.remaining + " remaining";
+      const list = document.createElement("ul");
+      for (const name of group.names) {
+        const li = document.createElement("li"); li.textContent = name; list.append(li);
+      }
+      output.append(heading, list);
+    }
     if (result.connection_verified || result.status === "Failed" || result.status === "Expired or unavailable") {
       el("probe-password").value = ""; el("probe-credentials").hidden = true;
     }

@@ -1,7 +1,7 @@
 """Private-development, expiring read-only QBWC diagnostic.
 
 No commercial entitlement bypass: this endpoint only verifies a company name,
-does not enable features, sync records, persist provider data or accept QBXML
+does not enable features, sync records, persist master records in the database or accept QBXML
 from administrators. Must be deployed only to an isolated test site.
 """
 import hashlib
@@ -17,6 +17,7 @@ from werkzeug.wrappers import Response
 
 from abenext_connect.api import foundation_access
 from . import desktop_probe_protocol as protocol
+from . import master_preview as preview
 
 TTL = 900
 DOCTYPE = "Abenext Connect QB Configuration"
@@ -69,7 +70,7 @@ def _test_site():
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare(name):
+def prepare(name, company_file=None):
     _admin()
     if not _test_site():
         frappe.throw("Diagnostic requires an isolated developer-mode site.", frappe.PermissionError)
@@ -77,6 +78,13 @@ def prepare(name):
     doc.check_permission("read")
     if doc.provider != "Desktop":
         frappe.throw("Choose QuickBooks Desktop first.", frappe.ValidationError)
+    try:
+        expected_path = preview.canonical_file(company_file)
+    except ValueError as exc:
+        frappe.throw(str(exc), frappe.ValidationError)
+    kinds = preview.selected_kinds(doc)
+    if not kinds:
+        frappe.throw("Select at least one master type.", frappe.ValidationError)
     username, password = secrets.token_hex(16), secrets.token_hex(24)
     site_url = get_url().rstrip("/")
     owner = uuid5(NAMESPACE_URL, "abenext-connect:desktop-diagnostic")
@@ -85,6 +93,8 @@ def prepare(name):
                        "Abenext Connect diagnostic " + doc.name[:12])
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
+             "expected_path": expected_path, "kinds": kinds, "preview": [],
+             "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
              "error": ""}
     _write(username, state)
@@ -100,11 +110,12 @@ def status(name, username):
     doc = frappe.get_doc(DOCTYPE, name)
     doc.check_permission("read")
     state = _read(username)
-    if not state or state["configuration"] != doc.name:
+    if not state or state["configuration"] != doc.name or state.get("configuration_modified") != str(doc.modified):
         return {"status": "Expired or unavailable", "connection_verified": False}
     return {"status": state["status"],
-            "connection_verified": state["status"] == "Company name verified",
-            "error": state["error"]}
+            "connection_verified": state["status"] == "Preview complete",
+            "error": state["error"],
+            "preview": state.get("preview", []) if state["status"] == "Preview complete" else []}
 
 
 def _authenticate(params):
@@ -120,7 +131,7 @@ def _authenticate(params):
         _write(user, state)
         _cache().set_value(_key("ticket", ticket), user, expires_in_sec=TTL)
         # Empty company path instructs QBWC to use the open company.
-        # Only a CompanyQuery is sent, never customer or financial records.
+        # Only fixed CompanyQuery and bounded master read queries are sent.
         return [ticket, ""]
 
 
@@ -138,7 +149,7 @@ def _callback(operation, params):
         if operation == "getLastError":
             return state["error"] or "No diagnostic error."
         if operation == "closeConnection":
-            if state["status"] not in ("Company name verified", "Failed"):
+            if state["status"] not in ("Preview complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
             _write(user, state)
             _cache().delete_value(_key("ticket", ticket))
@@ -147,6 +158,18 @@ def _callback(operation, params):
             state.update(status="Failed", error="QuickBooks could not open the connection.")
             _write(user, state)
             return "done"
+        if operation == "sendRequestXML":
+            # Verify the reported Windows path before every query.
+            try:
+                correct_path = preview.canonical_file(params["strCompanyFileName"]) == state["expected_path"]
+                current_modified = frappe.db.get_value(DOCTYPE, state["configuration"], "modified")
+                correct_path = correct_path and str(current_modified) == state["configuration_modified"]
+            except (ValueError, KeyError):
+                correct_path = False
+            if not correct_path:
+                state.update(status="Failed", error="Company file or configuration changed.")
+                _write(user, state)
+                return ""
         if operation == "sendRequestXML" and state["status"] == "Authenticated":
             ref = secrets.token_hex(16)
             try:
@@ -164,10 +187,36 @@ def _callback(operation, params):
                     params["response"], state["ref"], state["expected"])
             except (ValueError, UnicodeError):
                 matched = False
-            state.update(status="Company name verified" if matched else "Failed",
+            state.update(status="Ready for preview" if matched else "Failed",
+                         company_verified=matched,
                          error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
             _write(user, state)
-            return 100 if matched else -1
+            return 10 if matched else -1
+        if operation == "sendRequestXML" and state["status"] == "Ready for preview":
+            if not state["company_verified"] or not params["qbXMLMajorVers"].isdigit() or int(params["qbXMLMajorVers"]) < 13:
+                state.update(status="Failed", error="Preview requires verified company and QBXML 13 or later.")
+                _write(user, state)
+                return ""
+            ref = secrets.token_hex(16)
+            kind = state["kinds"][len(state["preview"])]
+            xml = preview.start(kind, ref)
+            state.update(status="Reading master preview", ref=ref, current_kind=kind)
+            _write(user, state)
+            return xml
+        if operation == "receiveResponseXML" and state["status"] == "Reading master preview":
+            try:
+                if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
+                    raise ValueError("Provider error")
+                row = preview.summarize(params["response"], state["current_kind"], state["ref"])
+                state["preview"].append(row)
+            except (ValueError, UnicodeError):
+                state.update(status="Failed", error="Master preview failed; no records were imported.")
+                _write(user, state)
+                return -1
+            done = len(state["preview"]) == len(state["kinds"])
+            state["status"] = "Preview complete" if done else "Ready for preview"
+            _write(user, state)
+            return 100 if done else 10 + 80 * len(state["preview"]) // len(state["kinds"])
         return _invalid(operation)
 
 
