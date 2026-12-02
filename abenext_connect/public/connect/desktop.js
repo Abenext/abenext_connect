@@ -2,6 +2,7 @@
   "use strict";
   const app=document.getElementById("desktop-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.desktop_registration.";
+  const writeBase="/api/method/abenext_connect.finance.desktop_write_api.",checkBase="/api/method/abenext_connect.finance.transaction_check_api.";
   let busy=false,current=null;
   const cfg=()=>el("desktop-company").value;
   async function rpc(method,data={},post=false,endpoint=base){
@@ -17,6 +18,8 @@
     el("desktop-register").disabled=busy||!cfg();
     el("desktop-download").disabled=busy||!current?.current;
     el("desktop-revoke").disabled=busy||!current?.configured;
+    el("desktop-write-refresh").disabled=busy||!cfg();
+    el("desktop-write-reserve").disabled=busy||!cfg()||!current?.current||!el("desktop-write-review").value;
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("desktop-status").textContent=e.message;}finally{busy=false;controls();}}
   function clear(){el("desktop-credentials").hidden=true;el("desktop-password").value="";el("desktop-user").value="";}
@@ -31,7 +34,24 @@
     const blob=new Blob([qwc],{type:"application/xml"}),url=URL.createObjectURL(blob),a=document.createElement("a");
     a.href=url;a.download="Abenext-Connect-"+cfg().slice(0,12)+".qwc";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  el("desktop-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));}));
+  async function loadPlans(){
+    el("desktop-write-review").replaceChildren(new Option("Select approved review",""));
+    el("desktop-write-list").replaceChildren();el("desktop-write-status").textContent="";
+    if(!cfg())return;
+    const rows=await rpc("available",{configuration:cfg()},false,checkBase);
+    for(const row of rows)el("desktop-write-review").add(new Option(row.kind+" · "+row.reference,row.name));
+    const result=await rpc("history",{configuration:cfg()},false,writeBase);
+    el("desktop-write-status").textContent=result.reason;
+    for(const row of result.plans){const p=document.createElement("p");p.textContent=row.reference+" · "+row.operation+" · "+row.journal_state+" · "+row.prepared_at;el("desktop-write-list").append(p);}
+  }
+  el("desktop-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));await loadPlans();}));
+  el("desktop-write-review").addEventListener("change",controls);
+  el("desktop-write-refresh").addEventListener("click",()=>perform(loadPlans));
+  el("desktop-write-reserve").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Reserve one posting plan only? No QuickBooks transaction will be sent."))return;
+    await rpc("reserve",{configuration:cfg(),review:el("desktop-write-review").value,confirmation:"RESERVE_DESKTOP_CREATE_ONLY"},true,writeBase);
+    await loadPlans();
+  }));
   el("desktop-register").addEventListener("click",()=>perform(async()=>{
     if(!window.confirm("Generate or rotate read-only registration credentials? Prior password will stop working."))return;
     const data=await rpc("register",{configuration:cfg(),company_file:el("desktop-file").value,requested:el("desktop-requested").checked,confirmation:"REGISTER_PERSISTENT_READ_ONLY"},true);

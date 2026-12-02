@@ -1,0 +1,142 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Desktop Write Plan",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "review",
+    "review_digest",
+    "preview",
+    "registration",
+    "registration_generation",
+    "company_file",
+    "operation_key",
+    "reference",
+    "operation",
+    "request_digest",
+    "prepared_at",
+    "prepared_by"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "review",
+      "label": "Approved review",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Accounting Review",
+      "reqd": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Frozen review digest",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "preview",
+      "label": "Prepared preview",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Export Preview",
+      "reqd": 1
+    },
+    {
+      "fieldname": "registration",
+      "label": "Read-only registration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Desktop Registration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "registration_generation",
+      "label": "Registration generation",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "company_file",
+      "label": "Windows company file",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "operation_key",
+      "label": "Operation journal",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Sync Operation",
+      "reqd": 1
+    },
+    {
+      "fieldname": "reference",
+      "label": "Document reference",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "operation",
+      "label": "Operation",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_digest",
+      "label": "Request digest",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "prepared_at",
+      "label": "Prepared at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "prepared_by",
+      "label": "Prepared by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User",
+      "reqd": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
