@@ -116,7 +116,10 @@ def prepare(name, company_file=None, confirmation=None):
         frappe.throw("Select at least one master type.", frappe.ValidationError)
     username, password = secrets.token_hex(16), secrets.token_hex(24)
     # Trust configured site origin, never request Host or client-supplied URL.
-    site_url = protocol.site_origin(frappe.conf.get("host_name"), frappe.local.site)
+    try:
+        site_url = protocol.site_origin(frappe.conf.get("host_name"), frappe.local.site)
+    except ValueError as exc:
+        frappe.throw(str(exc), frappe.ValidationError)
     owner = uuid5(NAMESPACE_URL, "abenext-connect:desktop-diagnostic")
     file_id = uuid5(owner, str(frappe.local.site) + ":" + doc.name)
     qwc = protocol.qwc(site_url, username, owner, file_id,
@@ -173,7 +176,7 @@ def _callback(operation, params):
     user = _cache().get_value(_key("ticket", ticket))
     if not _valid(user, 32):
         return _invalid(operation)
-    with _lock(user):
+    with _lock():
         state = _read(user)
         if not state or not hmac.compare_digest(state["ticket"], ticket):
             return _invalid(operation)
@@ -182,6 +185,7 @@ def _callback(operation, params):
         if operation == "closeConnection":
             if state["status"] not in ("Preview complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
+            state["ticket"] = ""
             _write(user, state)
             _cache().delete_value(_key("ticket", ticket))
             return "Diagnostic closed"
@@ -226,7 +230,7 @@ def _callback(operation, params):
             _write(user, state)
             return 10 if matched else -1
         if operation == "sendRequestXML" and state["status"] == "Ready for preview":
-            if not state["company_verified"] or not params["qbXMLMajorVers"].isdigit() or int(params["qbXMLMajorVers"]) < 13:
+            if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
                 state.update(status="Failed", error="Preview requires verified company and QBXML 13 or later.")
                 _write(user, state)
                 return ""
@@ -261,9 +265,9 @@ def _invalid(operation):
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def soap():
-    if not _active():
-        return Response("Diagnostic unavailable", status=403, mimetype="text/plain", headers={"Cache-Control": "no-store"})
     try:
+        if not _active():
+            return Response("Diagnostic unavailable", status=403, mimetype="text/plain", headers={"Cache-Control": "no-store"})
         if not frappe.request.content_length or frappe.request.content_length > protocol.MAX_XML:
             raise ValueError("Invalid request size")
         ns, operation, params = protocol.parse_soap(frappe.request.get_data(cache=True))

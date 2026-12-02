@@ -1,0 +1,122 @@
+"""Offline callback lifecycle with fake Frappe/Redis, not a runtime test."""
+import importlib.util
+import sys
+import time
+import types
+import unittest
+from contextlib import nullcontext
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+
+
+class Cache:
+    def __init__(self):
+        self.values = {}
+
+    def get_value(self, key):
+        return deepcopy(self.values.get(key))
+
+    def set_value(self, key, value, expires_in_sec=None):
+        self.values[key] = deepcopy(value)
+
+    def delete_value(self, key):
+        self.values.pop(key, None)
+
+
+def load_probe(cache):
+    frappe = types.ModuleType("frappe")
+    frappe.whitelist = lambda **kw: lambda fn: fn
+    frappe.cache = lambda: cache
+    frappe.local = types.SimpleNamespace(site="test.example")
+    frappe.session = types.SimpleNamespace(user="Administrator")
+    frappe.db = types.SimpleNamespace(get_value=lambda *args: "revision1")
+    api = types.ModuleType("abenext_connect.api")
+    api.foundation_access = lambda user: user == "Administrator"
+    werkzeug = types.ModuleType("werkzeug")
+    wrappers = types.ModuleType("werkzeug.wrappers")
+    wrappers.Response = lambda *args, **kw: (args, kw)
+    path = Path(__file__).resolve().parents[1] / "abenext_connect/finance/desktop_probe.py"
+    spec = importlib.util.spec_from_file_location("abenext_connect.finance._probe_test", path)
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, {"frappe": frappe, "abenext_connect.api": api,
+                                  "werkzeug": werkzeug, "werkzeug.wrappers": wrappers}):
+        spec.loader.exec_module(module)
+    module._lock = nullcontext
+    return module
+
+
+class WindowTests(unittest.TestCase):
+    user = "a" * 32
+    password = "b" * 48
+
+    def setUp(self):
+        self.cache = Cache()
+        self.p = load_probe(self.cache)
+        self.state = {"expires": time.time() + 900,
+                      "password_hash": self.p._digest(self.password),
+                      "status": "Waiting for Web Connector", "ticket": "",
+                      "configuration": "config1", "configuration_modified": "revision1",
+                      "expected_path": r"c:\books\test.qbw", "expected": "Example",
+                      "company_verified": False, "ref": "", "error": "",
+                      "kinds": ["Customer"], "preview": []}
+        self.p._write(self.user, self.state)
+        self.cache.set_value(self.p.ACTIVE, self.user)
+
+    def auth(self):
+        return self.p._authenticate({"strUserName": self.user, "strPassword": self.password})
+
+    def send(self, ticket, path=r"C:\Books\Test.QBW"):
+        return self.p._callback("sendRequestXML", {
+            "ticket": ticket, "strCompanyFileName": path, "qbXMLMajorVers": "13",
+            "qbXMLMinorVers": "0"})
+
+    def receive(self, ticket, xml):
+        return self.p._callback("receiveResponseXML", {
+            "ticket": ticket, "response": xml, "hresult": "0"})
+
+    def test_full_read_only_preview(self):
+        ticket, company = self.auth()
+        self.assertTrue(ticket)
+        self.assertEqual(company, "")
+        self.assertEqual(self.auth(), ["", "nvu"])
+        req = ET.fromstring(self.send(ticket))[0][0]
+        self.assertEqual(req.tag, "CompanyQueryRq")
+        ref = req.attrib["requestID"]
+        xml = f'<QBXML><QBXMLMsgsRs><CompanyQueryRs requestID="{ref}" statusCode="0"><CompanyRet><CompanyName>Example</CompanyName></CompanyRet></CompanyQueryRs></QBXMLMsgsRs></QBXML>'
+        self.assertEqual(self.receive(ticket, xml), 10)
+        req = ET.fromstring(self.send(ticket))[0][0]
+        self.assertEqual(req.tag, "CustomerQueryRq")
+        ref = req.attrib["requestID"]
+        xml = f'<QBXML><QBXMLMsgsRs><CustomerQueryRs requestID="{ref}" statusCode="0"><CustomerRet><ListID>80000-1</ListID><Name>Example Customer</Name></CustomerRet></CustomerQueryRs></QBXMLMsgsRs></QBXML>'
+        self.assertEqual(self.receive(ticket, xml), 100)
+        state = self.p._read(self.user)
+        self.assertEqual(state["status"], "Preview complete")
+        self.assertEqual(state["preview"][0]["names"], ["Example Customer"])
+        self.p._callback("closeConnection", {"ticket": ticket})
+        self.assertEqual(self.p._read(self.user)["ticket"], "")
+        self.assertEqual(self.send(ticket), "")
+
+    def test_wrong_company_path(self):
+        ticket, _ = self.auth()
+        self.assertEqual(self.send(ticket, r"C:\Books\Other.QBW"), "")
+        self.assertEqual(self.p._read(self.user)["status"], "Failed")
+
+    def test_stop_revokes_active_ticket(self):
+        ticket, _ = self.auth()
+        self.p.stop()
+        self.assertEqual(self.send(ticket), "")
+        self.assertIsNone(self.p._read(self.user))
+        self.assertEqual(self.auth(), ["", "nvu"])
+
+    def test_expiry_and_closed_default(self):
+        self.state["expires"] = time.time() - 1
+        self.cache.set_value(self.p._key("user", self.user), self.state)
+        self.assertEqual(self.auth(), ["", "nvu"])
+        self.assertIsNone(self.p._active())
+        self.assertEqual(self.p.soap()[1]["status"], 403)
+
+    def test_old_window_replaced(self):
+        self.cache.set_value(self.p.ACTIVE, "c" * 32)
+        self.assertEqual(self.auth(), ["", "nvu"])
