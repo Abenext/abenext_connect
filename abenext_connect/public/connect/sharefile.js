@@ -2,6 +2,7 @@
   "use strict";
   const app=document.getElementById("sf-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.files.sharefile_api.";
+  const sync="/api/method/abenext_connect.files.sharefile_sync_api.";
   const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
   async function rpc(method,data={},post=false,endpoint=base){
@@ -22,13 +23,16 @@
     el("sf-preview").disabled=busy||!current?.connected||!current?.folder_id;
     el("sf-import").disabled=busy||!current?.connected||!current?.folder_id||!el("sf-import-id").value;
     el("sf-history").disabled=busy||!current?.connected||!current?.folder_id;
+    const blocked=busy||!current?.connected||!current?.folder_id;
+    for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
+    el("sf-upload-prepare").disabled=blocked||!el("sf-upload-draft").value;
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("sf-status").textContent=e.message;}finally{busy=false;controls();}}
   function show(data){
     current=data;el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
-    el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";
+    el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
   async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
   el("sf-company").addEventListener("change",()=>perform(load));
@@ -65,5 +69,27 @@
     const row=await rpc("import_file",{configuration:el("sf-company").value,remote_id:el("sf-import-id").value.trim(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports);showImports([row]);
   }));
   el("sf-history").addEventListener("click",()=>perform(async()=>showImports(await rpc("history",{configuration:el("sf-company").value},false,imports))));
+  const cfg=()=>el("sf-company").value;
+  function showUploads(rows){
+    const box=el("sf-upload-results");box.replaceChildren();
+    if(!rows.length){box.textContent="No prepared uploads.";return;}
+    for(const row of rows){const p=document.createElement("p");p.textContent=row.filename+" · "+row.state+" · "+row.size+" bytes";box.append(p);}
+  }
+  el("sf-upload-draft").addEventListener("change",controls);
+  el("sf-upload-refresh").addEventListener("click",()=>perform(async()=>{
+    const rows=await rpc("approved_originals",{configuration:cfg()},false,sync);
+    el("sf-upload-draft").replaceChildren(new Option("Select original",""),...rows.map(r=>new Option(r.original_name,r.name)));
+  }));
+  el("sf-upload-prepare").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Prepare this approved original for future upload? No remote write."))return;
+    showUploads([await rpc("prepare_upload",{configuration:cfg(),draft:el("sf-upload-draft").value,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync)]);
+  }));
+  el("sf-upload-history").addEventListener("click",()=>perform(async()=>showUploads(await rpc("upload_history",{configuration:cfg()},false,sync))));
+  function showSettings(data){
+    el("sf-sync-direction").value=data.direction;el("sf-sync-frequency").value=data.frequency;el("sf-sync-requested").checked=data.requested;
+    el("sf-sync-status").textContent=data.status+". "+data.blockers.join(" ");
+  }
+  el("sf-sync-load").addEventListener("click",()=>perform(async()=>showSettings(await rpc("sync_settings",{configuration:cfg()},false,sync))));
+  el("sf-sync-save").addEventListener("click",()=>perform(async()=>showSettings(await rpc("save_sync_settings",{configuration:cfg(),direction:el("sf-sync-direction").value,frequency:el("sf-sync-frequency").value,requested:el("sf-sync-requested").checked},true,sync))));
   perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
 })();

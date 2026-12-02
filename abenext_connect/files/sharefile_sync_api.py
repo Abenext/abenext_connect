@@ -1,0 +1,150 @@
+"""Scoped upload preparation and requested synchronization settings.
+
+Deliberately does not call the transfer primitive, register a scheduler
+hook, or enable a customer entitlement. No remote write is sent.
+"""
+import json
+import frappe
+from frappe.utils import now_datetime
+from abenext_connect.finance import desktop_probe as probe
+from abenext_connect.intelligence import draft_api as drafts
+from abenext_connect.intelligence import approval_api as approvals
+from abenext_connect.intelligence import approval_policy as rules
+from abenext_connect import customer_api as customers
+from . import sharefile_api as api
+from . import sharefile_import_api as imports
+from . import sharefile_protocol as sf
+from . import sharefile_upload as upload
+from . import sharefile_schedule_policy as schedule
+from . import storage_api as storage
+
+PLAN="Abenext Connect ShareFile Upload Plan"
+POLICY="Abenext Connect ShareFile Sync Policy"
+
+
+def _context(configuration):
+    probe._admin()
+    cfg=api._cfg(configuration)
+    company=customers._active(customers._get(customers.COMPANY,customers.rules.key("company",cfg.name)))
+    customers._active(customers._get(customers.CUSTOMER,company.customer))
+    doc=api._doc(cfg.name)
+    if (company.configuration!=cfg.name or not doc.authorized or not doc.folder_id
+            or doc.configuration_revision!=str(cfg.modified)):
+        frappe.throw("Current customer/company mapping and authorized ShareFile folder required.",frappe.ValidationError)
+    return cfg,company,doc
+
+
+def _view(row):
+    return {"name":row.name,"draft":row.draft,"filename":row.filename,"size":row.byte_count,
+            "state":row.state,"digest":row.content_digest,"prepared_at":str(row.prepared_at),
+            "dispatch_enabled":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def approved_originals(configuration):
+    cfg,company,doc=_context(configuration)
+    return frappe.get_all(drafts.DOCTYPE,filters={"configuration":cfg.name,
+        "configuration_revision":str(cfg.modified),"review_status":"Approved for review",
+        "storage_customer":company.customer,"storage_company":company.name},
+        fields=["name","original_name","byte_count"],order_by="modified desc",limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare_upload(configuration,draft,confirmation):
+    probe._admin()
+    if confirmation!="PREPARE_SHAREFILE_UPLOAD_ONLY":
+        frappe.throw("Confirm preparation only. No remote write.",frappe.ValidationError)
+    with probe._lock():
+        cfg,company,doc=_context(configuration)
+        original=drafts._doc(draft)
+        if (original.configuration!=cfg.name or original.configuration_revision!=str(cfg.modified)
+                or original.review_status!="Approved for review"
+                or original.storage_customer!=company.customer or original.storage_company!=company.name):
+            frappe.throw("Select an approved original in current customer private storage.",frappe.PermissionError)
+        records=frappe.get_all(approvals.REVIEW,filters={"draft":original.name,
+            "draft_revision":int(original.review_revision),"status":"Approved for review"},
+            fields=["name"],limit_page_length=2)
+        if len(records)!=1:
+            frappe.throw("Unique independent review required.",frappe.ValidationError)
+        review=approvals._read(records[0].name)
+        validation=json.loads(review.validation_payload)
+        digest=rules.freeze(json.loads(original.review_payload),cfg.name,int(original.review_revision),
+            original.content_digest,review.snapshot or "",validation)
+        if (review.review_digest!=digest or review.source_digest!=original.content_digest
+                or review.configuration!=cfg.name or review.configuration_revision!=str(cfg.modified)
+                or review.decided_by!=review.reviewer
+                or not rules.independent(review.decided_by,review.submitted_by,review.reviewer)):
+            frappe.throw("Frozen approval evidence differs.",frappe.ValidationError)
+        scope=imports._scope(doc)
+        try:
+            filename,mime,raw,checksum=storage.read_original(original)
+            folder=sf.item_id(doc.folder_id)
+            bearer=api._access(doc)
+            listing=sf.children(sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+
+                "/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+            upload.preflight(filename,listing)
+            upload.request_path(folder,filename,len(raw))
+        except (ValueError,OSError) as exc:
+            frappe.throw(str(exc),frappe.ValidationError)
+        key=rules.fingerprint("sharefile-upload-preview",company.customer,company.name,scope,original.name,digest,checksum)
+        if frappe.db.exists(PLAN,key):
+            return _view(frappe.get_doc(PLAN,key))
+        row=frappe.get_doc({"doctype":PLAN,"name":key,"customer":company.customer,
+            "company_scope":company.name,"configuration":cfg.name,"scope_key":scope,
+            "draft":original.name,"review":review.name,"review_digest":digest,
+            "content_digest":checksum,"filename":filename,"byte_count":len(raw),
+            "state":"Prepared - blocked","prepared_at":now_datetime(),"prepared_by":frappe.session.user})
+        row.insert(ignore_permissions=True,set_name=key)
+        frappe.db.commit()
+        return _view(row)
+
+
+@frappe.whitelist(methods=["GET"])
+def upload_history(configuration):
+    cfg,company,doc=_context(configuration)
+    rows=frappe.get_all(PLAN,filters={"customer":company.customer,"company_scope":company.name,
+        "configuration":cfg.name,"scope_key":imports._scope(doc)},
+        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at"],
+        order_by="creation desc",limit_page_length=100)
+    return [_view(row) for row in rows]
+
+
+def _policy_view(company,doc):
+    row=frappe.db.get_value(POLICY,customers.rules.key("sharefile-sync",company.name),
+        ["scope_key","direction","frequency","requested"],as_dict=True)
+    current=bool(row and row.scope_key==imports._scope(doc))
+    return {"direction":row.direction if current else "Two-way",
+            "frequency":row.frequency if current else "Manual",
+            "requested":bool(current and row.requested),"effective_enabled":False,
+            "status":"Mapping changed; save settings again" if row and not current else
+                     "Requested; activation blocked" if current and row.requested else "Not scheduled",
+            "blockers":["Approved central Connect entitlement contract missing.",
+                        "Durable dispatch and read-back reconciliation not connected.",
+                        "Provider runtime, storage and scheduler tests pending."]}
+
+
+@frappe.whitelist(methods=["GET"])
+def sync_settings(configuration):
+    _,company,doc=_context(configuration)
+    return _policy_view(company,doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def save_sync_settings(configuration,direction,frequency,requested):
+    probe._admin()
+    try:
+        values=schedule.normalize(direction,frequency,requested)
+    except ValueError as exc:
+        frappe.throw(str(exc),frappe.ValidationError)
+    with probe._lock():
+        cfg,company,doc=_context(configuration)
+        name=customers.rules.key("sharefile-sync",company.name)
+        data={"customer":company.customer,"company_scope":company.name,"configuration":cfg.name,
+              "scope_key":imports._scope(doc),"direction":values["direction"],"frequency":values["frequency"],
+              "requested":int(values["requested"]),"changed_at":now_datetime(),"changed_by":frappe.session.user}
+        if frappe.db.exists(POLICY,name):
+            frappe.db.set_value(POLICY,name,data)
+        else:
+            frappe.get_doc({"doctype":POLICY,"name":name,**data}).insert(ignore_permissions=True,set_name=name)
+        frappe.db.commit()
+        return _policy_view(company,doc)

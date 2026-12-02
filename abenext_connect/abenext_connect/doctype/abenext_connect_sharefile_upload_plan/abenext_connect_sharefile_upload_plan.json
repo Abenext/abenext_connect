@@ -1,0 +1,118 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect ShareFile Upload Plan",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "scope_key",
+    "draft",
+    "review",
+    "review_digest",
+    "content_digest",
+    "filename",
+    "byte_count",
+    "state",
+    "prepared_at",
+    "prepared_by"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "scope_key",
+      "label": "Mapping scope",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "draft",
+      "label": "Original draft",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Document Draft",
+      "reqd": 1
+    },
+    {
+      "fieldname": "review",
+      "label": "Approved review",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Accounting Review",
+      "reqd": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Review checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "File checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "filename",
+      "label": "Filename",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "byte_count",
+      "label": "Bytes",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Prepared - blocked",
+      "default": "Prepared - blocked"
+    },
+    {
+      "fieldname": "prepared_at",
+      "label": "Prepared at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "prepared_by",
+      "label": "Prepared by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
