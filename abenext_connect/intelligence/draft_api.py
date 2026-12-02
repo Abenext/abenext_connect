@@ -1,0 +1,153 @@
+"""Administrator-only private accounting draft storage.
+
+Test storage deliberately bounded to 5 MiB/document and 20 originals per site.
+No public file URL, arbitrary file paths, upload of executable formats,
+automatic OCR processing or posting. Signature checks are not malware scanning.
+Use only authorized trusted test documents. All mutating calls are POST.
+"""
+import base64
+import json
+
+import frappe
+from werkzeug.wrappers import Response
+from werkzeug.http import dump_options_header
+
+from abenext_connect.finance import desktop_probe as probe
+from . import draft_policy as policy
+from .document_types import catalog
+from .review import review_text
+
+DOCTYPE = "Abenext Connect Document Draft"
+MAX_DOCUMENTS = 20
+
+
+def _guard():
+    probe._admin()
+
+
+def _config(name):
+    _guard()
+    doc = frappe.get_doc(probe.DOCTYPE, name)
+    doc.check_permission("read")
+    return doc
+
+
+def _doc(name):
+    _guard()
+    if not isinstance(name, str) or not probe._valid(name, 64):
+        frappe.throw("Invalid document reference.", frappe.ValidationError)
+    return frappe.get_doc(DOCTYPE, name)
+
+
+def _view(doc):
+    return {"name": doc.name, "configuration": doc.configuration,
+            "configuration_revision": doc.configuration_revision,
+            "original_name": doc.original_name, "media_type": doc.media_type,
+            "size": doc.byte_count, "digest": doc.content_digest,
+            "revision": int(doc.review_revision or 0), "status": doc.review_status,
+            "review": json.loads(doc.review_payload), "catalog": catalog()}
+
+
+def _validate(fn, *args):
+    try:
+        return fn(*args)
+    except (TypeError, ValueError) as exc:
+        frappe.throw(str(exc), frappe.ValidationError)
+
+
+@frappe.whitelist(methods=["GET"])
+def list_documents(configuration):
+    cfg = _config(configuration)
+    return frappe.get_all(DOCTYPE, filters={"configuration": cfg.name},
+                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count"],
+                          order_by="modified desc", limit_page_length=MAX_DOCUMENTS)
+
+
+@frappe.whitelist(methods=["POST"])
+def upload(configuration, filename, content_base64, confirmation):
+    cfg = _config(configuration)
+    if confirmation != "AUTHORIZED_TEST_DOCUMENT":
+        frappe.throw("Confirm authorized test file before uploading.", frappe.ValidationError)
+    name, mime, raw, digest = _validate(policy.validate_original, filename, content_base64)
+    revision = str(cfg.modified)
+    key = policy.draft_key(cfg.name, revision, digest)
+    with probe._lock():
+        if str(frappe.db.get_value(probe.DOCTYPE, cfg.name, "modified")) != revision:
+            frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
+        if frappe.db.exists(DOCTYPE, key):
+            return _view(_doc(key))
+        if frappe.db.count(DOCTYPE) >= MAX_DOCUMENTS:
+            frappe.throw("Test storage limit reached. Remove an unused draft first.", frappe.ValidationError)
+        doc = frappe.get_doc({"doctype": DOCTYPE, "name": key, "configuration": cfg.name,
+              "configuration_revision": revision, "original_name": name,
+              "media_type": mime, "byte_count": len(raw), "content_digest": digest,
+              "original_base64": base64.b64encode(raw).decode("ascii"),
+              "document_type": policy.DEFAULT_KIND, "review_status": "Draft",
+              "review_revision": 0, "review_payload": json.dumps(policy.empty_review())})
+        doc.insert(ignore_permissions=True, set_name=key)
+        frappe.db.commit()
+        return _view(doc)
+
+
+@frappe.whitelist(methods=["GET"])
+def open_document(name):
+    return _view(_doc(name))
+
+
+@frappe.whitelist(methods=["GET"])
+def original(name):
+    doc = _doc(name)
+    # Reverify stored content on retrieval; no filesystem or provider access.
+    filename, mime, raw, digest = _validate(policy.validate_original, doc.original_name, doc.original_base64)
+    if digest != doc.content_digest or len(raw) != doc.byte_count or mime != doc.media_type:
+        frappe.throw("Stored original failed integrity verification.", frappe.ValidationError)
+    return Response(raw, content_type=mime, headers={
+        "Content-Disposition": dump_options_header("attachment", {"filename": filename}),
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+    })
+
+
+@frappe.whitelist(methods=["POST"])
+def suggest(name, text):
+    doc = _doc(name)
+    # No original parser invoked in the web worker. Explicitly provided text
+    # is processed by the existing review pipeline, never saved automatically.
+    result = _validate(review_text, text)
+    result["name"] = doc.name
+    return result
+
+
+@frappe.whitelist(methods=["POST"])
+def save(name, expected_revision, kind, values, rows, ready=False):
+    _guard()
+    if type(ready) is not bool:
+        frappe.throw("Invalid review state.", frappe.ValidationError)
+    payload = _validate(policy.normalize_review, kind, values, rows)
+    with probe._lock():
+        doc = _doc(name)
+        _validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        if str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision:
+            frappe.throw("Company configuration changed. Upload a new scoped draft.", frappe.ValidationError)
+        if ready and not (any(payload["fields"].values()) or payload["rows"]):
+            frappe.throw("Enter review data before marking ready.", frappe.ValidationError)
+        # Ready for review is not approval; no accounting side effect.
+        frappe.db.set_value(DOCTYPE, doc.name, {
+            "document_type": kind, "review_payload": json.dumps(payload, ensure_ascii=False),
+            "review_revision": expected_revision + 1,
+            "review_status": "Ready for review" if ready else "Draft"})
+        frappe.db.commit()
+        return _view(_doc(name))
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_draft(name, expected_revision, confirmation):
+    _guard()
+    if confirmation != "DELETE_TEST_DRAFT":
+        frappe.throw("Confirm removal of the private test copy.", frappe.ValidationError)
+    with probe._lock():
+        doc = _doc(name)
+        _validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        frappe.delete_doc(DOCTYPE, doc.name, ignore_permissions=True)
+        frappe.db.commit()
+    return {"removed": True}

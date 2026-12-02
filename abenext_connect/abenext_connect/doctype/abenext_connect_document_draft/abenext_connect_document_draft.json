@@ -1,0 +1,112 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Document Draft",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "configuration_revision",
+    "original_name",
+    "media_type",
+    "byte_count",
+    "content_digest",
+    "original_base64",
+    "document_type",
+    "review_payload",
+    "review_revision",
+    "review_status",
+    "text_digest"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Company configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Company revision",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "original_name",
+      "label": "Original filename",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "media_type",
+      "label": "Media type",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "byte_count",
+      "label": "Original size",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "Original SHA-256",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "original_base64",
+      "label": "Private original (test storage)",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "document_type",
+      "label": "Document type",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_payload",
+      "label": "Accounting review data",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "review_revision",
+      "label": "Draft revision",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "review_status",
+      "label": "Review status",
+      "fieldtype": "Select",
+      "options": "Draft\nReady for review",
+      "default": "Draft",
+      "read_only": 1
+    },
+    {
+      "fieldname": "text_digest",
+      "label": "Extracted text SHA-256",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

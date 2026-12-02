@@ -3,78 +3,184 @@
   const app = document.getElementById("review-app");
   if (!app) return;
   const el = id => document.getElementById(id);
-  const fields = ["category", "kind", "confidence", "reason", "ref", "date"];
-  let catalog = {}, candidates = {}, suggested = "";
-  const workspace = el("accounting-review");
-  function renderSchema() {
-    const kind = el("accounting-type").value;
-    const schema = catalog[kind];
-    if (!schema) return;
+  const base = "/api/method/abenext_connect.intelligence.draft_api.";
+  let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null;
+  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
+    "doc-refresh", "doc-remove", "doc-download", "review-text", "review-submit",
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready"];
+  function controls() {
+    for (const id of actions) el(id).disabled = busy;
+    el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
+    for (const id of ["doc-remove","doc-download","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
+    for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = busy;
+  }
+  async function rpc(method, data = {}, post = false, endpoint = base) {
+    const options = {method: post ? "POST" : "GET", credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}};
+    let url = endpoint + method;
+    if (post) {
+      options.headers["Content-Type"] = "application/json";
+      options.headers["X-Frappe-CSRF-Token"] = app.dataset.csrf;
+      options.body = JSON.stringify(data);
+    } else url += "?" + new URLSearchParams(data);
+    const response = await fetch(url, options);
+    if (!response.ok) throw Error("Request failed. Check permissions, document limits and server logs.");
+    const result = await response.json();
+    if (!("message" in result)) throw Error("Unexpected server response.");
+    return result.message;
+  }
+  async function perform(fn) {
+    if (busy) return;
+    busy = true; controls();
+    try { await fn(); }
+    catch (error) { el("doc-status").textContent = error.message; }
+    finally { busy = false; controls(); }
+  }
+  function discard() { return !dirty || window.confirm("Discard unsaved accounting changes?"); }
+  function reset() {
+    active = null; dirty = false; originalBlob = null;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null; el("doc-preview").replaceChildren();
+    el("doc-workspace").hidden = true; el("review-text").value = "";
+    el("review-notice").textContent = ""; el("review-classification").textContent = "";
+    el("doc-save-status").textContent = "";
+  }
+  async function companies() {
+    const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
+    el("doc-company").replaceChildren(new Option("Select a saved configuration", ""),
+      ...rows.map(row => new Option(row.business_name + " · " + row.company_hint, row.name)));
+  }
+  async function refresh(selected = "") {
+    const cfg = el("doc-company").value;
+    const rows = cfg ? await rpc("list_documents", {configuration:cfg}) : [];
+    el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
+      ...rows.map(row => new Option(row.original_name + " · " + row.review_status, row.name)));
+    el("doc-saved").value = selected;
+  }
+  function appendRow(schema, rowData = {}) {
+    const body = el("accounting-rows");
+    if (body.children.length >= 200) return;
+    const row = document.createElement("tr");
+    for (const column of schema.columns) {
+      const td = document.createElement("td"), input = document.createElement("input");
+      input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
+      input.setAttribute("aria-label", column); input.value = rowData[column] || "";
+      td.append(input); row.append(td);
+    }
+    const td = document.createElement("td"), remove = document.createElement("button");
+    remove.type = "button"; remove.textContent = "Remove";
+    remove.addEventListener("click", () => { row.remove(); dirty = true; });
+    td.append(remove); row.append(td); body.append(row);
+  }
+  function render(kind, values = {}, rows = []) {
+    const schema = active.catalog[kind];
+    el("accounting-type").value = kind;
+    el("accounting-type").dataset.current = kind;
     el("accounting-route").textContent = "QuickBooks review: " + schema.quickbooks_review;
-    const inputs = schema.fields.map((field, index) => {
+    el("accounting-fields").replaceChildren(...schema.fields.map((field,i) => {
       const label = document.createElement("label"), input = document.createElement("input");
-      input.id = "accounting-field-" + index; input.type = "text"; input.maxLength = 256;
-      input.autocomplete = "off"; label.htmlFor = input.id; label.textContent = field;
-      if (kind === suggested) input.value = candidates[field] || "";
-      label.append(input); return label;
-    });
-    el("accounting-fields").replaceChildren(...inputs);
+      input.id = "accounting-field-" + i; input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
+      input.value = values[field] || ""; label.htmlFor = input.id; label.textContent = field; label.append(input); return label;
+    }));
     const row = document.createElement("tr");
     for (const column of [...schema.columns, "Action"]) {
       const th = document.createElement("th"); th.scope = "col"; th.textContent = column; row.append(th);
     }
-    el("accounting-head").replaceChildren(row);
-    el("accounting-rows").replaceChildren();
+    el("accounting-head").replaceChildren(row); el("accounting-rows").replaceChildren();
+    for (const item of rows) appendRow(schema, item);
   }
-  el("accounting-type").addEventListener("change", () => {
-    if (!window.confirm("Changing document type clears temporary field and row edits. Continue?")) {
-      el("accounting-type").value = el("accounting-type").dataset.current; return;
+  async function show(doc) {
+    reset(); active = doc; el("doc-filename").textContent = doc.original_name;
+    el("review-state").textContent = doc.status;
+    el("accounting-type").replaceChildren(...Object.keys(doc.catalog).map(kind => new Option(kind,kind)));
+    render(doc.review.kind, doc.review.fields, doc.review.rows);
+    el("doc-workspace").hidden = false;
+    const response = await fetch(base+"original?"+new URLSearchParams({name:doc.name}), {credentials:"same-origin",cache:"no-store"});
+    if (!response.ok) throw Error("Original could not be opened.");
+    originalBlob = await response.blob();
+    previewUrl = URL.createObjectURL(originalBlob);
+    const holder = el("doc-preview");
+    if (doc.media_type === "application/pdf") {
+      const frame = document.createElement("iframe");
+      frame.title = "Original PDF (sandboxed viewer)";
+      frame.setAttribute("sandbox", "");
+      frame.referrerPolicy = "no-referrer";
+      frame.src = previewUrl; holder.append(frame);
+      const note = document.createElement("p"); note.textContent = "If your browser blocks the sandboxed PDF viewer, use Download original."; holder.append(note);
+    } else {
+      const img = document.createElement("img"); img.alt = "Original document"; img.src = previewUrl; holder.append(img);
     }
-    el("accounting-type").dataset.current = el("accounting-type").value; renderSchema();
+    el("doc-status").textContent = "Private document opened.";
+  }
+  function encoded(file) {
+    return new Promise((resolve,reject) => {
+      const reader = new FileReader(); reader.onerror = () => reject(Error("File could not be read."));
+      reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.readAsDataURL(file);
+    });
+  }
+  el("doc-company").addEventListener("change", () => {
+    if (!discard()) { el("doc-company").value = active ? active.configuration : ""; return; }
+    perform(async () => { reset(); await refresh(); });
+  });
+  el("doc-saved").addEventListener("change", () => {
+    if (!discard()) { el("doc-saved").value = active ? active.name : ""; return; }
+    perform(async () => { const name = el("doc-saved").value; if (name) await show(await rpc("open_document", {name})); else reset(); });
+  });
+  for (const id of ["doc-file","doc-consent"]) el(id).addEventListener("change", controls);
+  el("doc-refresh").addEventListener("click", () => perform(() => refresh(active ? active.name : "")));
+  el("doc-upload").addEventListener("click", () => perform(async () => {
+    if (!discard()) return;
+    const file = el("doc-file").files[0];
+    if (!file || file.size > 5*1024*1024 || !file.size || !el("doc-consent").checked) throw Error("Select an authorized file up to 5 MiB.");
+    const doc = await rpc("upload", {configuration:el("doc-company").value,filename:file.name,
+      content_base64:await encoded(file),confirmation:"AUTHORIZED_TEST_DOCUMENT"}, true);
+    await refresh(doc.name); await show(doc); el("doc-file").value = ""; el("doc-consent").checked = false;
+  }));
+  el("doc-download").addEventListener("click", () => {
+    if (!active || !originalBlob) return;
+    const url = URL.createObjectURL(originalBlob); const link = document.createElement("a");
+    link.href=url; link.download=active.original_name; document.body.append(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  el("accounting-type").addEventListener("change", () => {
+    if (!window.confirm("Changing document type clears editable fields and rows. Continue?")) {
+      el("accounting-type").value=el("accounting-type").dataset.current; return;
+    }
+    render(el("accounting-type").value); dirty=true;
   });
   el("accounting-add-row").addEventListener("click", () => {
-    const schema = catalog[el("accounting-type").value];
-    const body = el("accounting-rows");
-    if (!schema || body.children.length >= 200) return;
-    const row = document.createElement("tr");
-    for (const column of schema.columns) {
-      const td = document.createElement("td"), input = document.createElement("input");
-      input.type = "text"; input.maxLength = 256; input.autocomplete = "off"; input.setAttribute("aria-label", column);
-      td.append(input); row.append(td);
-    }
-    const td = document.createElement("td"), remove = document.createElement("button");
-    remove.type = "button"; remove.textContent = "Remove"; remove.addEventListener("click", () => row.remove());
-    td.append(remove); row.append(td); body.append(row);
+    if (!active) return;
+    appendRow(active.catalog[el("accounting-type").value]); dirty=true;
   });
-  el("review-form").addEventListener("submit", async event => {
-    event.preventDefault();
-    const button = el("review-submit");
-    if (button.disabled) return;
-    if (!workspace.hidden && !window.confirm("Reclassifying clears temporary accounting edits. Continue?")) return;
-    button.disabled = true; workspace.hidden = true;
-    for (const field of fields) el("review-" + field).textContent = "—";
-    el("review-notice").textContent = "Checking sample text…";
-    try {
-      const response = await fetch("/api/method/abenext_connect.intelligence.review_api.classify_sample", {
-        method: "POST", credentials: "same-origin", cache: "no-store",
-        headers: {"Content-Type": "application/json", "X-Frappe-CSRF-Token": app.dataset.csrf},
-        body: JSON.stringify({text: el("review-text").value})
-      });
-      if (!response.ok) throw new Error("Classification failed. Check the sample or your session.");
-      const result = (await response.json()).message;
-      const cls = result.classification;
-      el("review-category").textContent = cls.category;
-      el("review-kind").textContent = cls.document_type || "Needs review";
-      el("review-confidence").textContent = cls.confidence;
-      el("review-reason").textContent = cls.reason;
-      el("review-ref").textContent = result.reference_candidates.join(", ") || "None";
-      el("review-date").textContent = result.date_candidates.join(", ") || "None";
-      catalog = result.review_catalog || {}; candidates = result.field_candidates || {}; suggested = result.suggested_type;
-      el("accounting-type").replaceChildren(...Object.keys(catalog).map(kind => new Option(kind, kind)));
-      el("accounting-type").value = suggested; el("accounting-type").dataset.current = suggested;
-      renderSchema(); workspace.hidden = false;
-      el("review-notice").textContent = "Suggestions ready. No transaction posted.";
-    } catch (error) { el("review-notice").textContent = error.message; }
-    finally { button.disabled = false; }
-  });
+  el("accounting-review").addEventListener("input", () => {dirty=true;});
+  el("review-submit").addEventListener("click", () => perform(async () => {
+    if (!active || !el("review-text").value.trim()) throw Error("Paste readable extracted text first.");
+    if (!window.confirm("Replace current editable fields with OCR text suggestions?")) return;
+    const result=await rpc("suggest",{name:active.name,text:el("review-text").value},true);
+    render(result.suggested_type,result.field_candidates);
+    el("review-classification").textContent=result.classification.category+" · "+result.classification.reason;
+    el("review-notice").textContent="Suggestions ready. Confirm against original.";
+    dirty=true;
+  }));
+  function payload() {
+    const kind=el("accounting-type").value, schema=active.catalog[kind];
+    const values=Object.fromEntries(schema.fields.map((field,i)=>[field,el("accounting-field-"+i).value]));
+    const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map((column,i)=>[column,row.cells[i].querySelector("input").value])));
+    return {kind,values,rows};
+  }
+  async function save(ready) {
+    if (!active) return;
+    const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...payload(),ready},true);
+    active=doc; dirty=false; el("review-state").textContent=doc.status;
+    el("doc-save-status").textContent="Saved revision "+doc.revision+". No transaction posted.";
+    await refresh(doc.name);
+  }
+  el("doc-save").addEventListener("click",()=>perform(()=>save(false)));
+  el("doc-ready").addEventListener("click",()=>perform(()=>save(true)));
+  el("doc-remove").addEventListener("click",()=>perform(async()=>{
+    if (!active || !window.confirm("Remove this private test copy and review draft? Your external original is not affected.")) return;
+    await rpc("remove_draft",{name:active.name,expected_revision:active.revision,confirmation:"DELETE_TEST_DRAFT"},true);
+    reset(); await refresh(); el("doc-status").textContent="Test draft removed.";
+  }));
+  window.addEventListener("beforeunload", event=>{if(dirty){event.preventDefault();event.returnValue="";}});
+  perform(companies);
 })();
