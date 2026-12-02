@@ -4,6 +4,9 @@ Stable identity and journal reservation prevent separate plans for one
 company/document number from becoming unrelated future operations.
 """
 import json
+from abenext_connect import entitlements
+from abenext_connect.sync import dispatch
+from . import online_write
 import frappe
 from frappe.utils import now_datetime
 from . import desktop_probe as probe
@@ -102,3 +105,63 @@ def history(configuration):
     rows=frappe.get_all(DOCTYPE,filters={"configuration":cfg.name,"company_scope":company.name,
         "customer":owner.name},fields=["name"],order_by="creation desc",limit_page_length=50)
     return [_view(frappe.get_doc(DOCTYPE,r.name)) for r in rows]
+
+
+@frappe.whitelist(methods=["POST"])
+def dispatch_sandbox(plan,confirmation):
+    """Explicit one-off sandbox write only; central adapter currently denies."""
+    probe._admin()
+    if confirmation!="AUTHORIZE_ONE_SANDBOX_ACCOUNTING_POST":
+        frappe.throw("Confirm one sandbox posting.",frappe.ValidationError)
+    initial=frappe.get_doc(DOCTYPE,plan)
+    cfg,company,owner=online._context(initial.configuration)
+    entitlements.require_scoped("connect.finance",owner.name,company.name)
+    if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
+        frappe.throw("Sandbox write infrastructure not verified.",frappe.PermissionError)
+    # Re-run existing independent approval and duplicate preflight.
+    prepared=prepare(initial.review,"PREPARE_ONLINE_BLOCKED_ONLY")
+    if prepared["name"]!=initial.name:frappe.throw("Plan identity changed.",frappe.ValidationError)
+    with probe._lock():
+        row=frappe.get_doc(DOCTYPE,plan)
+        candidate=json.loads(row.candidate_json)
+        connection=online._doc(cfg,company,owner)
+        generation=connection.connection_generation
+        mapping=rules.fingerprint(connection.environment,connection.realm_id)
+        logical=rules.fingerprint(candidate["entity"],candidate["reference"].casefold())
+        scope=Scope(owner.name,"quickbooks_online",mapping,candidate["entity"],logical)
+        expected=rules.fingerprint("online-create-v1",store.scope_key(scope))
+        if row.operation_key!=expected:raise ValueError("Operation differs")
+        bearer=online._access(connection)
+        def authorize():
+            current,co,ow=online._context(row.configuration)
+            live=online._doc(current,co,ow)
+            entitlements.require_scoped("connect.finance",ow.name,co.name)
+            review=approvals._read(row.review)
+            doc=drafts._doc(review.draft)
+            validation=json.loads(review.validation_payload)
+            payload=json.loads(review.review_payload)
+            if (frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True
+                or live.environment!="Sandbox" or not live.authorized or live.connection_generation!=generation
+                or live.realm_id!=connection.realm_id or co.name!=company.name or ow.name!=owner.name
+                or str(current.modified)!=str(cfg.modified) or review.review_digest!=row.review_digest
+                or review.status!="Approved for review" or doc.review_status!=review.status
+                or doc.content_digest!=review.source_digest or int(doc.review_revision)!=review.draft_revision
+                or not approvals._assigned(current.name,str(current.modified),review.reviewer)
+                or not rules.independent(review.decided_by,review.submitted_by,review.reviewer)
+                or rules.freeze(payload,current.name,review.draft_revision,review.source_digest,"",validation)!=row.review_digest
+                or rules.freeze(json.loads(doc.review_payload),current.name,review.draft_revision,review.source_digest,"",validation)!=row.review_digest):
+                raise ValueError("Current sandbox approval required")
+            snapshot,records=snapshots.load(doc,validation["online_snapshot"])
+            if engine.prepare(payload,current.name,review.source_digest,review.submitted_by,records)!=candidate:
+                raise ValueError("Frozen candidate changed")
+        def preflight():
+            from . import online_protocol as q
+            q.company_info("Sandbox",connection.realm_id,bearer,cfg.company_hint)
+            if engine.check_duplicate("Sandbox",connection.realm_id,bearer,candidate)["matches"]:raise ValueError("Possible duplicate")
+            online_write.wire(candidate)
+            return candidate
+        result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=expected,scope=scope,
+            authorize=authorize,preflight=preflight,
+            transmit=lambda evidence:online_write.create("Sandbox",connection.realm_id,bearer,evidence,expected),
+            read_back=lambda evidence,ack:online_write.read_back("Sandbox",connection.realm_id,bearer,evidence,ack)["verified"])
+        return result

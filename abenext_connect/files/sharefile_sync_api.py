@@ -4,6 +4,9 @@ Deliberately does not call the transfer primitive, register a scheduler
 hook, or enable a customer entitlement. No remote write is sent.
 """
 import json
+from abenext_connect import entitlements
+from abenext_connect.sync import dispatch
+from . import sharefile_write
 import frappe
 from frappe.utils import now_datetime
 from abenext_connect.finance import desktop_probe as probe
@@ -163,3 +166,56 @@ def save_sync_settings(configuration,direction,frequency,requested):
             frappe.get_doc({"doctype":POLICY,"name":name,**data}).insert(ignore_permissions=True,set_name=name)
         frappe.db.commit()
         return _policy_view(company,doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def dispatch_test_upload(plan,confirmation):
+    """One authorized test-folder upload; no overwrite or scheduled write."""
+    probe._admin()
+    if confirmation!="AUTHORIZE_ONE_TEST_FOLDER_UPLOAD":
+        frappe.throw("Confirm one test-folder upload.",frappe.ValidationError)
+    initial=frappe.get_doc(PLAN,plan)
+    cfg,company,connection=_context(initial.configuration)
+    entitlements.require_scoped("connect.files",company.customer,company.name)
+    if frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True:
+        frappe.throw("Test upload infrastructure not verified.",frappe.PermissionError)
+    if prepare_upload(cfg.name,initial.draft,"PREPARE_SHAREFILE_UPLOAD_ONLY")["name"]!=plan:
+        frappe.throw("Plan identity changed.",frappe.ValidationError)
+    with probe._lock():
+        row=frappe.get_doc(PLAN,plan)
+        scope=Scope(company.customer,"sharefile",imports._scope(connection),"File",rules.fingerprint(row.filename.casefold()))
+        operation=rules.fingerprint("sharefile-upload-v1",store.scope_key(scope))
+        if operation!=row.operation_key:raise ValueError("Operation differs")
+        bearer=api._access(connection)
+        origin=sf.origin(connection.subdomain,connection.control_plane)
+        folder=sf.item_id(connection.folder_id)
+        hosts=frappe.conf.get("abenext_connect_sharefile_storage_hosts")
+        def authorize():
+            current,co,live=_context(row.configuration)
+            entitlements.require_scoped("connect.files",co.customer,co.name)
+            original=drafts._doc(row.draft)
+            review=approvals._read(row.review)
+            validation=json.loads(review.validation_payload)
+            if (frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True
+                or co.name!=company.name or co.customer!=company.customer or imports._scope(live)!=row.scope_key
+                or original.configuration!=current.name or original.configuration_revision!=str(current.modified)
+                or original.storage_customer!=co.customer or original.storage_company!=co.name
+                or original.review_status!="Approved for review" or review.status!=original.review_status
+                or review.source_digest!=row.content_digest or original.content_digest!=row.content_digest
+                or int(original.review_revision)!=review.draft_revision or review.review_digest!=row.review_digest
+                or not approvals._assigned(current.name,str(current.modified),review.reviewer)
+                or not rules.independent(review.decided_by,review.submitted_by,review.reviewer)
+                or rules.freeze(json.loads(original.review_payload),current.name,int(original.review_revision),original.content_digest,review.snapshot or "",validation)!=row.review_digest):
+                raise ValueError("Upload approval changed")
+        def preflight():
+            name,mime,raw,digest=storage.read_original(drafts._doc(row.draft))
+            if name!=row.filename or digest!=row.content_digest or len(raw)!=row.byte_count:raise ValueError("Original changed")
+            upload.preflight(name,sharefile_write.listing(origin,folder,bearer))
+            return (name,mime,raw,digest)
+        def send(evidence):
+            return sharefile_write.create(origin,folder,bearer,hosts,*evidence)
+        def verify(evidence,ack):
+            name,mime,raw,digest=evidence
+            return sharefile_write.read_back(origin,folder,bearer,hosts,name,raw,digest)["verified"]
+        return dispatch.execute(journal=dispatch.FrappeJournal(),operation=operation,scope=scope,
+            authorize=authorize,preflight=preflight,transmit=send,read_back=verify)
