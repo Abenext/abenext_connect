@@ -10,6 +10,7 @@
  const aiBase="/api/method/abenext_connect.communications.bot_ai_api.",consentBase="/api/method/abenext_connect.communications.consent_api.",sendBase="/api/method/abenext_connect.communications.send_api.";
  const extraBase="/api/method/abenext_connect.communications.provider_connection_api.";
  let extraGeneration=null,extraConfigured=false;
+ const interactiveBase="/api/method/abenext_connect.communications.interactive_api.",conversationBase="/api/method/abenext_connect.communications.bot_conversation.";
  let knowledgeRevision=null;
  let busy=false,channels=[],botRevision=null,botState={opted_out:false,handed_over:false};
  async function rpc(method,data={},post=false,endpoint=base){
@@ -41,6 +42,8 @@
    el("comm-extra-save").disabled=busy||!extra||extraGeneration===null;
    el("comm-extra-secret").disabled=busy||!extra||extraGeneration===null;
    el("comm-extra-test").disabled=busy||!extra||!extraConfigured;
+   el("comm-template-check").disabled=busy||!selected||selected.provider!=="Meta WhatsApp";
+   el("comm-interactive-preview").disabled=busy||!selected||selected.provider==="Frappe Email";
    const botSelected=!!selected&&selected.provider!=="Frappe Email";
    el("comm-bot-load").disabled=busy||!botSelected;
    el("comm-ai-load").disabled=busy||!botSelected;
@@ -55,8 +58,9 @@
  async function loadInbox(){
    const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
    el("comm-attachment-history").replaceChildren();el("comm-delivery-history").replaceChildren();options("comm-attachment-source",[],r=>r.subject);
-   clearExtended();
+   clearExtended();el("comm-bot-turn-history").replaceChildren();
    if(!v("comm-company"))return;
+   for(const row of await rpc("history",{company_scope:v("comm-company")},false,conversationBase)){const p=document.createElement("p");p.textContent=row.action+" · "+row.state+" · "+row.reply;el("comm-bot-turn-history").append(p);}
    for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,webhookBase)){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
      heading.textContent=row.sender+" · "+row.provider;meta.textContent=row.status+" · "+row.source;text.textContent=row.text;
@@ -73,7 +77,7 @@
        await rpc("update",{company_scope:v("comm-company"),channel:row.channel,recipient:row.sender,granted,evidence:note.value,confirmation:"CONFIRM_DOCUMENTED_RECIPIENT_CONSENT_STATE"},true,consentBase);
        el("comm-status").textContent=granted?"Consent recorded for up to 24 hours.":"Consent revoked.";
      }));return b;}
-     article.append(reply,note,button,consentButton(true),consentButton(false));live.append(article);
+     const botButton=document.createElement("button");botButton.textContent="Prepare bot review draft";botButton.addEventListener("click",()=>perform(async()=>{await rpc("prepare",{company_scope:v("comm-company"),inbound:row.name,confirmation:"PREPARE_LOCAL_BOT_TURN_ONLY"},true,conversationBase);await loadInbox();}));article.append(reply,note,button,consentButton(true),consentButton(false),botButton);live.append(article);
    }
    for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
      const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body+(row.provider_status?" · Provider: "+row.provider_status:"");
@@ -251,6 +255,15 @@
  el("comm-extra-test").addEventListener("click",()=>perform(async()=>{
    if(!window.confirm("Authorize one read-only API access check? No message will be sent."))return;
    showExtra(await rpc("test_connection",{...selection(),confirmation:"AUTHORIZE_READ_ONLY_PROVIDER_CHECK"},true,extraBase));
+ }));
+ el("comm-interactive-preview").addEventListener("click",()=>perform(async()=>{
+   const r=await rpc("preview_buttons",{...selection(),body:v("comm-interactive-body"),options:JSON.parse(v("comm-interactive-options"))},true,interactiveBase);
+   el("comm-interactive-result").textContent=JSON.stringify(r,null,2);
+ }));
+ el("comm-template-check").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Check one provider template? No message sent."))return;
+   const r=await rpc("check_template",{...selection(),name:v("comm-template-name"),language:v("comm-template-language"),confirmation:"AUTHORIZE_META_TEMPLATE_LOOKUP"},true,interactiveBase);
+   el("comm-interactive-result").textContent=JSON.stringify(r,null,2);
  }));
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});
