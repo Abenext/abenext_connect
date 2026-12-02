@@ -1,0 +1,73 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Sync Operation",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "scope_key",
+    "integration",
+    "state",
+    "attempt",
+    "version",
+    "lease",
+    "lease_until"
+  ],
+  "fields": [
+    {
+      "fieldname": "scope_key",
+      "label": "Scope fingerprint",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "integration",
+      "label": "Integration",
+      "fieldtype": "Select",
+      "options": "quickbooks_desktop\nquickbooks_online\nsharefile",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "options": "Pending\nClaimed\nDispatched\nUnknown outcome\nConfirmed failed\nSucceeded\nConflict",
+      "reqd": 1,
+      "default": "Pending",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "attempt",
+      "label": "Attempt",
+      "fieldtype": "Int",
+      "default": "0",
+      "read_only": 1
+    },
+    {
+      "fieldname": "version",
+      "label": "Revision",
+      "fieldtype": "Int",
+      "default": "0",
+      "read_only": 1
+    },
+    {
+      "fieldname": "lease",
+      "label": "Lease token",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "lease_until",
+      "label": "Lease until UTC",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

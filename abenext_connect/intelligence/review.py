@@ -1,0 +1,23 @@
+"""Single review-first document-text pipeline; no external AI or file posting."""
+from dataclasses import asdict
+import hashlib
+import re
+from .classifier import MAX_TEXT_CHARS, classify_text
+
+
+def review_text(text):
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT_CHARS:
+        raise ValueError(f"Enter 1–{MAX_TEXT_CHARS} readable characters.")
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    if "\x00" in normalized:
+        raise ValueError("Binary data is not readable document text.")
+    result = asdict(classify_text(normalized))
+    # Only explicitly labelled reference/date candidates. Never infer party,
+    # currency or transaction direction, and never turn OCR text into posting.
+    refs = re.findall(r"(?im)^\s*(?:invoice|bill)\s*(?:no\.?|number|#)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9._/-]{0,59})\s*$", normalized)
+    dates = re.findall(r"(?im)^\s*(?:invoice date|bill date|date)\s*[:#]?\s*(\d{4}-\d{2}-\d{2})\s*$", normalized)
+    return {"classification": result,
+            "text_digest": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
+            "reference_candidates": sorted(set(refs))[:10],
+            "date_candidates": sorted(set(dates))[:10],
+            "review_required": True, "posting_enabled": False}
