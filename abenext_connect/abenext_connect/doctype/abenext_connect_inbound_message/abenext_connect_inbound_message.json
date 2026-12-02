@@ -20,7 +20,8 @@
     "status",
     "received_at",
     "reviewed_by",
-    "reviewed_at"
+    "reviewed_at",
+    "provider_epoch"
   ],
   "fields": [
     {
@@ -122,6 +123,12 @@
       "fieldname": "reviewed_at",
       "label": "Reviewed at",
       "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider_epoch",
+      "label": "Signed provider epoch",
+      "fieldtype": "Data",
       "read_only": 1
     }
   ],

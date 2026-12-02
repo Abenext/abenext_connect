@@ -14,7 +14,7 @@ DOCTYPE="Abenext Connect Reply Draft"
 def _view(row):
     return {"name":row.name,"inbound":row.inbound,"recipient":row.recipient,
         "body":row.body,"status":row.status,"operation_key":row.operation_key,
-        "dispatch_enabled":False,"provider_timestamp_verified":False}
+        "dispatch_enabled":False,"provider_timestamp_verified":False,"remote_id":row.remote_id or "","provider_status":row.provider_status or ""}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -28,6 +28,7 @@ def prepare(company_scope,inbound,body,consent_note,consent):
         if source.provider!=ch.provider or int(source.channel_revision)!=int(ch.revision) or source.provider not in ("Meta WhatsApp","Twilio WhatsApp"):
             frappe.throw("Original channel differs.",frappe.PermissionError)
         original={k:source.get(k) for k in ("provider_message_id","sender_address","message_text")}
+        if source.get("provider_epoch"):original["provider_epoch"]=source.provider_epoch
         if rules.fingerprint(original)!=source.digest:
             frappe.throw("Original message integrity differs.",frappe.ValidationError)
         values=drafts._validate(policy.prepare,source.sender_address,body,consent_note,consent)

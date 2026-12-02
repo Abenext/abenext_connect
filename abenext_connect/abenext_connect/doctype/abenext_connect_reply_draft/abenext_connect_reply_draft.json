@@ -20,7 +20,10 @@
     "operation_key",
     "status",
     "prepared_by",
-    "prepared_at"
+    "prepared_at",
+    "remote_id",
+    "provider_status",
+    "webhook_generation"
   ],
   "fields": [
     {
@@ -111,7 +114,7 @@
       "label": "Status",
       "fieldtype": "Select",
       "read_only": 1,
-      "options": "Prepared - blocked\nCancelled"
+      "options": "Prepared - blocked\nCancelled\nAccepted - delivery pending\nSent\nDelivered\nRead\nUnknown outcome\nProvider failed"
     },
     {
       "fieldname": "prepared_by",
@@ -124,6 +127,24 @@
       "fieldname": "prepared_at",
       "label": "Prepared at",
       "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Provider message ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider_status",
+      "label": "Provider status",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "webhook_generation",
+      "label": "Webhook generation",
+      "fieldtype": "Data",
       "read_only": 1
     }
   ],

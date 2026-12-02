@@ -130,6 +130,8 @@ def _persist(messages,ch,owner,company,cfg):
                     or old.configuration!=cfg.name or old.digest!=digest):
                 raise ValueError("Conflicting provider message")
             continue
+        from . import consent_api
+        consent_api.stop(event,ch,owner,company,cfg)
         pending.append((name,digest,event))
     # Hard bound until usage meters and retention are commissioned.
     if pending and frappe.db.count(MESSAGE,{"customer":owner.name})+len(pending)>1000:
@@ -170,7 +172,7 @@ def receive(**kwargs):
             provider=ch.provider;account=row.provider_account;identity=ch.identity
         raw=req.get_data(cache=True)
         if provider=="Meta WhatsApp" and req.mimetype=="application/json":
-            messages=policy.meta(raw,req.headers.get("X-Hub-Signature-256"),secret,account,identity,include_media=True)
+            messages=policy.meta(raw,req.headers.get("X-Hub-Signature-256"),secret,account,identity,include_media=True,include_evidence=True)
         elif provider=="Twilio WhatsApp" and req.mimetype=="application/x-www-form-urlencoded":
             if req.headers.get("X-Twilio-Signature-Algorithm") or req.headers.get("X-Twilio-Signing-Key-Sid"):
                 raise ValueError("Shared-key signature configuration not supported")
@@ -180,9 +182,10 @@ def receive(**kwargs):
             row,ch,owner,company,cfg=_resolve(channel)
             if int(row.generation)!=generation or ch.provider!=provider or row.provider_account!=account or ch.identity!=identity:
                 raise PermissionError("Channel changed")
-            from . import media_api
+            from . import media_api,send_api
+            send_api.meta_status([m for m in messages if "status_event" in m],row,ch,owner,company,cfg)
             media_api.persist_receipts([m for m in messages if "media_id" in m],row,ch,owner,company,cfg)
-            _persist([m for m in messages if "media_id" not in m],ch,owner,company,cfg)
+            _persist([m for m in messages if "media_id" not in m and "status_event" not in m],ch,owner,company,cfg)
         return _response("<Response/>",mimetype="text/xml") if provider=="Twilio WhatsApp" else _response("OK")
     except PermissionError:
         frappe.db.rollback()

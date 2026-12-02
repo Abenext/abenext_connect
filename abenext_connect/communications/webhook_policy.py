@@ -65,7 +65,7 @@ def message(provider_id,sender,text):
     return {"provider_message_id":provider_id,"sender_address":sender,"message_text":text}
 
 
-def meta(raw,signature,signing_secret,waba,phone_id,include_media=False):
+def meta(raw,signature,signing_secret,waba,phone_id,include_media=False,include_evidence=False):
     meta_signature(raw,signature,signing_secret)
     payload=json.loads(raw.decode("utf-8"),object_pairs_hook=_unique)
     if not isinstance(payload,dict) or payload.get("object")!="whatsapp_business_account":
@@ -82,6 +82,16 @@ def meta(raw,signature,signing_secret,waba,phone_id,include_media=False):
             value=change.get("value")
             if not isinstance(value,dict) or value.get("messaging_product")!="whatsapp" or not isinstance(value.get("metadata"),dict) or value["metadata"].get("phone_number_id")!=phone_id:
                 raise PermissionError("Channel differs")
+            if include_evidence:
+                statuses=value.get("statuses",[])
+                if not isinstance(statuses,list) or len(statuses)>MAX_MESSAGES:raise ValueError("Invalid statuses")
+                for st in statuses:
+                    if not isinstance(st,dict):raise ValueError("Invalid status")
+                    if st.get("status") not in ("sent","delivered","read","failed"):continue
+                    ident=st.get("id");recipient=st.get("recipient_id")
+                    if not isinstance(ident,str) or not re.fullmatch(r"wamid\.[A-Za-z0-9_.=+-]{1,234}",ident) or not isinstance(recipient,str) or not re.fullmatch(r"[1-9][0-9]{7,14}",recipient):raise ValueError("Invalid status identity")
+                    rows.append({"status_event":st["status"],"provider_message_id":ident,"recipient":"+"+recipient})
+                    if len(rows)>MAX_MESSAGES:raise ValueError("Too many events")
             messages=value.get("messages",[])
             if not isinstance(messages,list) or len(messages)>MAX_MESSAGES:raise ValueError("Invalid messages")
             for msg in messages:
@@ -95,7 +105,11 @@ def meta(raw,signature,signing_secret,waba,phone_id,include_media=False):
                             if len(rows)>MAX_MESSAGES:raise ValueError("Too many messages")
                     continue
                 if not isinstance(msg.get("text"),dict) or not isinstance(msg.get("from"),str):raise ValueError("Invalid text")
-                rows.append(message(msg.get("id"),"+"+msg["from"],msg["text"].get("body")))
+                event=message(msg.get("id"),"+"+msg["from"],msg["text"].get("body"))
+                if include_evidence:
+                    epoch=msg.get("timestamp")
+                    if isinstance(epoch,str) and re.fullmatch(r"[0-9]{10}",epoch):event["provider_epoch"]=epoch
+                rows.append(event)
                 if len(rows)>MAX_MESSAGES:raise ValueError("Too many text messages")
     return rows
 
