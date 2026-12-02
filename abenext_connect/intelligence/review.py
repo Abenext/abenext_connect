@@ -4,6 +4,7 @@ import hashlib
 import re
 from .classifier import MAX_TEXT_CHARS, classify_text
 from .document_types import catalog, review_fields, suggested_type
+from .statement_rows import suggest_rows
 
 
 def review_text(text):
@@ -21,6 +22,7 @@ def review_text(text):
     return {"classification": result,
             "suggested_type": kind, "review_catalog": catalog(),
             "field_candidates": review_fields(normalized, kind),
+            "row_candidates": suggest_rows(normalized, kind),
             "text_digest": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
             "reference_candidates": sorted(set(refs))[:10],
             "date_candidates": sorted(set(dates))[:10],

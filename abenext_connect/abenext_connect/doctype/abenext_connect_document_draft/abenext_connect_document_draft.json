@@ -17,7 +17,11 @@
     "review_payload",
     "review_revision",
     "review_status",
-    "text_digest"
+    "text_digest",
+    "ocr_status",
+    "ocr_token",
+    "ocr_started",
+    "ocr_result"
   ],
   "fields": [
     {
@@ -105,6 +109,36 @@
       "label": "Extracted text SHA-256",
       "fieldtype": "Data",
       "read_only": 1
+    },
+    {
+      "fieldname": "ocr_status",
+      "label": "OCR status",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "default": "Not run"
+    },
+    {
+      "fieldname": "ocr_token",
+      "label": "OCR job token",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "ocr_started",
+      "label": "OCR start epoch",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "ocr_result",
+      "label": "OCR suggestions",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
     }
   ],
   "permissions": [],

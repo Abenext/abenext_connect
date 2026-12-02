@@ -1,0 +1,57 @@
+"""Linux-only fail-closed OCR subprocess sandbox.
+
+Requires operator-installed bubblewrap, prlimit, Poppler and Tesseract,
+unprivileged user namespace support, and an isolated non-root worker.
+Never falls back to unsandboxed execution. Read-only OS runtime mounts,
+one temporary work directory, scrubbed environment, no network, bounded
+CPU/address space/file size and timeout. Not a malware scanner.
+"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+PROGRAMS = {"pdftotext", "pdftoppm", "tesseract"}
+
+
+def sandbox_runner(program, args, directory):
+    if program not in PROGRAMS or os.geteuid() == 0:
+        raise RuntimeError("Non-root isolated OCR runtime required")
+    required = {name: shutil.which(name, path="/usr/bin:/bin")
+                for name in (program, "bwrap", "prlimit")}
+    if not all(required.values()):
+        raise RuntimeError("Isolated OCR dependencies unavailable")
+    root = Path(directory).resolve()
+    if not root.is_dir() or not root.name.startswith("connect-ocr-"):
+        raise RuntimeError("Invalid isolated OCR directory")
+    translated = []
+    for arg in args:
+        if arg.startswith(str(root) + "/"):
+            path = Path(arg).resolve()
+            if path.parent != root:
+                raise RuntimeError("Invalid OCR path")
+            translated.append("/work/" + path.name)
+        elif arg.startswith("/") or ".." in arg:
+            raise RuntimeError("Invalid OCR argument")
+        else:
+            translated.append(arg)
+    cmd = [required["bwrap"], "--unshare-all", "--die-with-parent", "--new-session",
+           "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+           "--setenv", "HOME", "/work", "--setenv", "LANG", "C.UTF-8",
+           "--setenv", "OMP_THREAD_LIMIT", "1", "--setenv", "TMPDIR", "/work"]
+    # Only system runtime files, no Frappe bench, database, home, /etc secrets
+    # or host /tmp. Symlinked distro directories are resolved by bwrap mount.
+    for path in ("/usr", "/lib", "/lib64", "/bin", "/etc/fonts"):
+        if Path(path).exists():
+            cmd += ["--ro-bind", path, path]
+    cmd += ["--dev", "/dev", "--proc", "/proc",
+            "--bind", str(root), "/work", "--chdir", "/work",
+            required["prlimit"], "--as=1073741824", "--cpu=25",
+            "--fsize=33554432", "--nofile=64", "--core=0", "--",
+            required[program], *translated]
+    try:
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=30, check=True,
+                       env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
+        raise RuntimeError("Isolated OCR failed or sandbox unavailable") from exc

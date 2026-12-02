@@ -1,0 +1,129 @@
+"""Conservative table candidates from layout-preserving extracted text.
+
+Only explicit column headers and unambiguous ISO dates/decimal values.
+No inferred debit/credit direction, no deduplication of legitimate equal rows.
+All candidates require review against original; not a full statement parser.
+"""
+from datetime import date
+from decimal import Decimal
+import re
+
+from .document_types import CATALOG
+
+ALIASES = {
+    "Date": ("date", "transaction date"),
+    "Description": ("description", "details", "transaction description", "merchant"),
+    "Reference": ("reference", "ref", "reference number"),
+    "Withdrawal": ("withdrawal", "withdrawals", "debit", "debits"),
+    "Deposit": ("deposit", "deposits", "credit", "credits"),
+    "Balance": ("balance", "running balance"),
+    "Charge": ("charge", "charges", "purchases"),
+    "Credit/Payment": ("credit/payment", "credits/payments", "payments/credits", "credit", "payments"),
+    "Quantity": ("quantity", "qty"),
+    "Rate": ("rate", "unit price"),
+    "Amount": ("amount", "line total"),
+}
+SUPPORTED = {
+    "Bank Statement": ("Date", "Description", "Withdrawal", "Deposit"),
+    "Credit Card Statement": ("Date", "Description", "Charge", "Credit/Payment"),
+    "Sales Invoice": ("Description", "Quantity", "Rate", "Amount"),
+    "Vendor Bill": ("Description", "Quantity", "Rate", "Amount"),
+    "Invoice (direction unverified)": ("Description", "Quantity", "Rate", "Amount"),
+    "Sales Receipt": ("Description", "Quantity", "Rate", "Amount"),
+}
+NUMBERS = {"Withdrawal", "Deposit", "Balance", "Charge", "Credit/Payment", "Quantity", "Rate", "Amount"}
+
+
+def _split(line):
+    # Explicit pipes/tabs preserve empty columns. Space layout cannot
+    # preserve omitted middle cells, so unmatched column counts are skipped.
+    if "|" in line:
+        return [x.strip() for x in line.strip().strip("|").split("|")]
+    if "\t" in line:
+        return [x.strip() for x in line.split("\t")]
+    return re.split(r" {2,}", line.strip())
+
+
+def _header(cells, allowed):
+    result = []
+    for cell in cells:
+        name = " ".join(cell.casefold().split())
+        matches = [field for field in allowed if name in ALIASES.get(field, ())]
+        if len(matches) != 1:
+            return None
+        result.append(matches[0])
+    return result if len(result) == len(set(result)) else None
+
+
+def _number(value, field):
+    if value in ("", "-", "—"):
+        return ""
+    if not re.fullmatch(r"-?(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?", value):
+        raise ValueError("Ambiguous numeric cell")
+    number = Decimal(value.replace(",", ""))
+    if field != "Balance" and number < 0:
+        raise ValueError("Negative amount needs manual interpretation")
+    return str(number.quantize(Decimal("0.01")))
+
+
+def _row(cells, header, kind):
+    columns = CATALOG[kind][1]
+    row = dict.fromkeys(columns, "")
+    for field, value in zip(header, cells):
+        if len(value) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError("Invalid cell")
+        if field == "Date":
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError("Ambiguous date")
+        if field in NUMBERS:
+            value = _number(value, field)
+        row[field] = value
+    if not row["Description"] or re.match(r"(?i)^(?:sub\s*total|total|balance forward|opening balance|closing balance)\b", row["Description"]):
+        raise ValueError("Summary rather than transaction")
+    if kind == "Bank Statement":
+        a,b = row["Withdrawal"],row["Deposit"]
+        if bool(a and Decimal(a)) == bool(b and Decimal(b)):
+            raise ValueError("Unclear bank direction")
+    elif kind == "Credit Card Statement":
+        a,b = row["Charge"],row["Credit/Payment"]
+        if bool(a and Decimal(a)) == bool(b and Decimal(b)):
+            raise ValueError("Unclear card direction")
+    else:
+        if not all(row[k] for k in ("Quantity","Rate","Amount")):
+            raise ValueError("Incomplete invoice row")
+        if Decimal(row["Quantity"]) * Decimal(row["Rate"]) != Decimal(row["Amount"]):
+            raise ValueError("Line amount mismatch")
+    return row
+
+
+def suggest_rows(text, kind):
+    if kind not in SUPPORTED:
+        return {"rows": [], "skipped": 0, "header_found": False}
+    required = set(SUPPORTED[kind])
+    allowed = set(CATALOG[kind][1]) & set(ALIASES)
+    header = None
+    rows, skipped = [], 0
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        cells = _split(line)
+        candidate = _header(cells, allowed)
+        if candidate and required <= set(candidate):
+            header = candidate
+            continue
+        if not header:
+            continue
+        if len(cells) != len(header):
+            if len(cells) > 1:
+                skipped += 1
+            continue
+        try:
+            row = _row(cells, header, kind)
+        except (ValueError, ArithmeticError):
+            skipped += 1
+            continue
+        if len(rows) >= 200:
+            skipped += 1
+            continue
+        rows.append(row)
+    return {"rows": rows, "skipped": skipped, "header_found": header is not None}

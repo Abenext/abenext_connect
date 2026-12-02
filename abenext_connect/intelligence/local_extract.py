@@ -36,7 +36,8 @@ def _read_text(path):
     return raw.decode("utf-8", errors="replace")[:MAX_TEXT_CHARS]
 
 
-def extract_preview(data, *, language="eng"):
+def extract_preview(data, *, language="eng", runner=None):
+    run = runner or _run
     if not isinstance(data, bytes) or not 0 < len(data) <= MAX_INPUT:
         raise ValueError("Expected bounded document bytes")
     if language not in ("eng", "eng+urd"):
@@ -53,7 +54,7 @@ def extract_preview(data, *, language="eng"):
         if pdf:
             # Extract page by page, so mixed text/scanned PDFs get OCR only
             # on the pages with insufficient embedded text.
-            _run("pdftotext", ["-f", "1", "-l", str(PAGES), "-layout", str(source), str(root/"embedded.txt")], directory)
+            run("pdftotext", ["-f", "1", "-l", str(PAGES), "-layout", str(source), str(root/"embedded.txt")], directory)
             pages = _read_text(root/"embedded.txt").split("\f")
             pages = pages[:-1] if pages and not pages[-1].strip() else pages
             if not pages:
@@ -64,15 +65,15 @@ def extract_preview(data, *, language="eng"):
                     text_pages.append(text)
                     continue
                 prefix = root / f"page-{index}"
-                _run("pdftoppm", ["-f", str(index), "-l", str(index), "-scale-to", "1600", "-singlefile", "-png", str(source), str(prefix)], directory)
-                _run("tesseract", [str(prefix)+".png", str(prefix), "-l", language], directory)
+                run("pdftoppm", ["-f", str(index), "-l", str(index), "-scale-to", "1600", "-singlefile", "-png", str(source), str(prefix)], directory)
+                run("tesseract", [str(prefix)+".png", str(prefix), "-l", language], directory)
                 text_pages.append(_read_text(prefix.with_suffix(".txt")))
                 ocr_used = True
             text = "\n".join(text_pages)[:MAX_TEXT_CHARS]
             mode = "PDF text + local OCR" if ocr_used else "PDF text"
         else:
             out = root/"recognized"
-            _run("tesseract", [str(source), str(out), "-l", language], directory)
+            run("tesseract", [str(source), str(out), "-l", language], directory)
             text = _read_text(out.with_suffix(".txt"))
             mode = "Local OCR"
         return {"mode": mode, "preview_only": True, "pdf_page_limit": PAGES if pdf else None,
