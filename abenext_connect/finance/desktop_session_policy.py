@@ -15,15 +15,15 @@ def _ref(value):
     if not isinstance(value,str) or not re.fullmatch(r"[a-f0-9]{32}",value):raise ValueError("Invalid request")
     return value
 
-def query(kind,ref,identity=None):
-    if kind not in ("Preferences","Customer","ItemService","Account"):raise ValueError("Unsupported query")
+def query(kind,ref,identity=None,*,bill=False):
+    if kind not in ("Preferences","Customer","Vendor","ItemService","Account"):raise ValueError("Unsupported query")
     root=ET.Element("QBXML");block=ET.SubElement(root,"QBXMLMsgsRq",onError="stopOnError")
     req=ET.SubElement(block,kind+"QueryRq",requestID=_ref(ref))
     if identity is not None:
         if kind=="Preferences":raise ValueError("Invalid identity")
         ET.SubElement(req,"ListID").text=_id(identity)
     elif kind=="Account":
-        ET.SubElement(req,"AccountType").text="AccountsReceivable"
+        ET.SubElement(req,"AccountType").text="AccountsPayable" if bill else "AccountsReceivable"
     elif kind!="Preferences":raise ValueError("Exact identity required")
     return '<?xml version="1.0"?>\n<?qbxml version="13.0"?>\n'+ET.tostring(root,encoding="unicode")
 
@@ -50,39 +50,39 @@ def active(kind,ref,xml,identity):
         raise ValueError("Active exact master required")
     return row
 
-def customer(ref,xml,identity):
-    row=active("Customer",ref,xml,identity)
+def customer(ref,xml,identity,*,bill=False):
+    row=active("Vendor" if bill else "Customer",ref,xml,identity)
     if row.findtext("CurrencyRef/FullName") not in (None,"","US Dollar","USD"):
         raise ValueError("Customer currency differs")
     return True
 
-def item(ref,xml,identity):
+def item(ref,xml,identity,*,bill=False):
     row=active("ItemService",ref,xml,identity)
     single=row.find("SalesOrPurchase")
     dual=row.find("SalesAndPurchase")
     if (single is None)==(dual is None):raise ValueError("Unsupported service item")
-    account=single.findtext("AccountRef/ListID") if single is not None else dual.findtext("IncomeAccountRef/ListID")
+    account=single.findtext("AccountRef/ListID") if single is not None else dual.findtext(("ExpenseAccountRef" if bill else "IncomeAccountRef")+"/ListID")
     return _id(account)
 
-def income(ref,xml,identity):
+def income(ref,xml,identity,*,bill=False):
     row=active("Account",ref,xml,identity)
-    if row.findtext("AccountType")!="Income":raise ValueError("Income account required")
+    if row.findtext("AccountType")!=("Expense" if bill else "Income"):raise ValueError("Expected income or expense account required")
     return True
 
-def receivable(ref,xml):
+def receivable(ref,xml,*,bill=False):
     row=response("Account",ref,xml)
-    if row.findtext("AccountType")!="AccountsReceivable" or row.findtext("IsActive")!="true":raise ValueError("Unique active receivable required")
+    if row.findtext("AccountType")!=("AccountsPayable" if bill else "AccountsReceivable") or row.findtext("IsActive")!="true":raise ValueError("Unique active payable or receivable required")
     return _id(row.findtext("ListID"))
 
 def identities(candidate):
-    if candidate.get("operation")!="InvoiceAdd" or candidate.get("currency")!="USD":
-        raise ValueError("Only simple USD service invoice test supported")
+    if candidate.get("operation") not in ("InvoiceAdd","BillAdd") or candidate.get("currency")!="USD":
+        raise ValueError("Only simple USD service invoice/bill test supported")
     row=safe_xml(candidate["xml"])[0][0][0]
-    ids=list(dict.fromkeys(_id(x.findtext("ItemRef/ListID")) for x in row.findall("InvoiceLineAdd")))
+    ids=list(dict.fromkeys(_id(x.findtext("ItemRef/ListID")) for x in row.findall("ItemLineAdd" if candidate["operation"]=="BillAdd" else "InvoiceLineAdd")))
     if not 1<=len(ids)<=5:raise ValueError("One to five distinct service items supported")
     return ids
 
 def duplicate(candidate,ref,xml):
-    target={"kind":"Sales Invoice","reference":candidate["reference"],"party":candidate["party"]}
+    target={"kind":"Vendor Bill" if candidate["operation"]=="BillAdd" else "Sales Invoice","reference":candidate["reference"],"party":candidate["party"]}
     if not exporter.no_match(lookup.parse(target,xml,ref)):raise ValueError("Possible duplicate")
     return True

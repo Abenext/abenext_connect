@@ -15,4 +15,14 @@ class DesktopSessionPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):p.item(self.ref,xml,"80000-3")
         self.assertIn("<ListID>80000-1</ListID>",p.query("Customer",self.ref,"80000-1"))
     def test_unsupported(self):
-        with self.assertRaises(ValueError):p.identities({"operation":"BillAdd","currency":"USD"})
+        with self.assertRaises(ValueError):p.identities({"operation":"BillAdd","currency":"PKR"})
+
+    def test_vendor_bill_preflight(self):
+        xml=self.wrap("Vendor","<VendorRet><ListID>80000-1</ListID><IsActive>true</IsActive></VendorRet>")
+        self.assertTrue(p.customer(self.ref,xml,"80000-1",bill=True))
+        self.assertIn("<AccountType>AccountsPayable</AccountType>",p.query("Account",self.ref,bill=True))
+        item=self.wrap("ItemService","<ItemServiceRet><ListID>80000-1</ListID><IsActive>true</IsActive><SalesAndPurchase><IncomeAccountRef><ListID>80000-2</ListID></IncomeAccountRef><ExpenseAccountRef><ListID>80000-3</ListID></ExpenseAccountRef></SalesAndPurchase></ItemServiceRet>")
+        self.assertEqual(p.item(self.ref,item,"80000-1",bill=True),"80000-3")
+        expense=self.wrap("Account","<AccountRet><ListID>80000-3</ListID><IsActive>true</IsActive><AccountType>Expense</AccountType></AccountRet>")
+        self.assertTrue(p.income(self.ref,expense,"80000-3",bill=True))
+        with self.assertRaises(ValueError):p.income(self.ref,expense,"80000-3")

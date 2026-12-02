@@ -63,19 +63,20 @@ def _qwc(user,plan):
     root=protocol.safe_xml(protocol.qwc(protocol.site_origin(frappe.conf.get("host_name"),frappe.local.site),
         user,owner,uuid5(owner,str(frappe.local.site)+":"+plan),"Abenext isolated test write"))
     root.find("AppURL").text=protocol.site_origin(frappe.conf.get("host_name"),frappe.local.site)+"/api/method/abenext_connect.finance.desktop_write_session.soap"
-    root.find("AppDescription").text="One approved isolated test invoice only"
+    root.find("AppDescription").text="One approved isolated test invoice or bill only"
     root.find("IsReadOnly").text="false"
     return ET.tostring(root,encoding="unicode",xml_declaration=True)
 
 @frappe.whitelist(methods=["POST"])
 def prepare(plan,confirmation):
     probe._admin()
-    if confirmation!="AUTHORIZE_ONE_ISOLATED_DESKTOP_TEST_INVOICE":raise ValueError("Explicit test posting confirmation required")
+    if confirmation not in ("AUTHORIZE_ONE_ISOLATED_DESKTOP_TEST_INVOICE","AUTHORIZE_ONE_ISOLATED_DESKTOP_TEST_BILL"):raise ValueError("Explicit test posting confirmation required")
     with probe._lock():
         if probe._active():raise ValueError("Close current connector window first")
         from . import desktop_schedule
         if desktop_schedule.available():raise ValueError("Disable scheduled diagnostic first")
         row,cfg,scope,candidate,items=_context(plan)
+        if confirmation!=("AUTHORIZE_ONE_ISOLATED_DESKTOP_TEST_BILL" if candidate["operation"]=="BillAdd" else "AUTHORIZE_ONE_ISOLATED_DESKTOP_TEST_INVOICE"):raise ValueError("Confirmation does not match transaction type")
         op=store.ensure(row.operation_key,scope)
         if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
         user=secrets.token_hex(16);password=secrets.token_hex(24)
@@ -114,6 +115,7 @@ def _step(operation,params,state):
     if row.operation_key!=state["operation_key"] or list(state["scope"])!=[scope.business,scope.integration,scope.mapping,scope.kind,scope.logical_id]:
         raise ValueError("Operation changed")
     status=state["status"]
+    bill=candidate["operation"]=="BillAdd"
     if operation=="sendRequestXML":
         from .master_preview import canonical_file
         if (canonical_file(params["strCompanyFileName"])!=row.company_file or params["qbXMLCountry"].upper()!="US"
@@ -125,10 +127,10 @@ def _step(operation,params,state):
         if status=="Ready preflight":
             kind,identity=state["queue"].pop(0)
             state.update(status="Reading preflight",kind=kind,identity=identity)
-            return preflight.query(kind,ref,identity)
+            return preflight.query(kind,ref,identity,bill=bill)
         if status=="Ready duplicate":
             state["status"]="Reading duplicate"
-            return lookup.query({"kind":"Sales Invoice","reference":candidate["reference"],"party":candidate["party"]},ref)
+            return lookup.query({"kind":"Vendor Bill" if bill else "Sales Invoice","reference":candidate["reference"],"party":candidate["party"]},ref)
         if status=="Ready add":
             if not state.get("verified_defaults") or not state.get("duplicate_clear"):raise ValueError("Missing live preflight")
             op=store.ensure(row.operation_key,scope)
@@ -147,19 +149,19 @@ def _step(operation,params,state):
     xml=params["response"];ref=state["ref"]
     if status=="Reading company":
         if not protocol.company_matches(xml,ref,cfg.company_hint):raise ValueError("Company differs")
-        state.update(status="Ready preflight",queue=[["Preferences",None],["Customer",candidate["party"]]]+[["ItemService",x] for x in items]+[["Account",None]])
+        state.update(status="Ready preflight",queue=[["Preferences",None],["Vendor" if bill else "Customer",candidate["party"]]]+[["ItemService",x] for x in items]+[["Account",None]])
         return 10
     if status=="Reading preflight":
         kind,identity=state["kind"],state["identity"]
         if kind=="Preferences":preflight.preferences(ref,xml)
-        elif kind=="Customer":preflight.customer(ref,xml,identity)
+        elif kind in ("Customer","Vendor"):preflight.customer(ref,xml,identity,bill=bill)
         elif kind=="ItemService":
-            account=preflight.item(ref,xml,identity)
+            account=preflight.item(ref,xml,identity,bill=bill)
             if account not in state["accounts"]:
                 state["accounts"].append(account);state["queue"].append(["Account",account])
         elif kind=="Account":
-            if identity is None:preflight.receivable(ref,xml)
-            else:preflight.income(ref,xml,identity)
+            if identity is None:preflight.receivable(ref,xml,bill=bill)
+            else:preflight.income(ref,xml,identity,bill=bill)
         if state["queue"]:state["status"]="Ready preflight"
         else:state.update(status="Ready duplicate",verified_defaults=True)
         return 40
