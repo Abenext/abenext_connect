@@ -21,7 +21,11 @@
     "prepared_by",
     "operation_key",
     "remote_id",
-    "remote_revision"
+    "remote_revision",
+    "auto_state",
+    "auto_due",
+    "auto_actor",
+    "auto_policy_digest"
   ],
   "fields": [
     {
@@ -131,6 +135,32 @@
     {
       "fieldname": "remote_revision",
       "label": "Verified remote revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "auto_state",
+      "label": "Scheduled export",
+      "fieldtype": "Select",
+      "options": "\nRequested\nRunning\nComplete\nInterrupted - review\nCancelled",
+      "read_only": 1
+    },
+    {
+      "fieldname": "auto_due",
+      "label": "Due UTC epoch",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "auto_actor",
+      "label": "Schedule requester",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "auto_policy_digest",
+      "label": "Schedule policy digest",
       "fieldtype": "Data",
       "read_only": 1
     }

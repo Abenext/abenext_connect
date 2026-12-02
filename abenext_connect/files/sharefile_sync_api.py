@@ -174,6 +174,11 @@ def dispatch_test_upload(plan,confirmation):
     probe._admin()
     if confirmation!="AUTHORIZE_ONE_TEST_FOLDER_UPLOAD":
         frappe.throw("Confirm one test-folder upload.",frappe.ValidationError)
+    return _dispatch_test_upload(plan)
+
+
+def _dispatch_test_upload(plan,extra_authorize=None):
+    probe._admin()
     initial=frappe.get_doc(PLAN,plan)
     cfg,company,connection=_context(initial.configuration)
     entitlements.require_scoped("connect.files",company.customer,company.name)
@@ -192,6 +197,7 @@ def dispatch_test_upload(plan,confirmation):
         folder=sf.item_id(connection.folder_id)
         hosts=frappe.conf.get("abenext_connect_sharefile_storage_hosts")
         def authorize():
+            if extra_authorize:extra_authorize()
             current,co,live=_context(row.configuration)
             entitlements.require_scoped("connect.files",co.customer,co.name)
             original=drafts._doc(row.draft)
