@@ -21,7 +21,9 @@
     "operation",
     "request_digest",
     "prepared_at",
-    "prepared_by"
+    "prepared_by",
+    "remote_id",
+    "remote_revision"
   ],
   "fields": [
     {
@@ -135,6 +137,18 @@
       "read_only": 1,
       "options": "User",
       "reqd": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Verified transaction ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_revision",
+      "label": "Verified edit sequence",
+      "fieldtype": "Data",
+      "read_only": 1
     }
   ],
   "permissions": [],

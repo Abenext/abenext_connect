@@ -151,7 +151,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         from . import desktop_schedule
         if desktop_schedule.available():
             frappe.throw("Disable the scheduled test before starting a manual test.", frappe.ValidationError)
-        if _active() and (_read(_active()) or {}).get("persistent_registration"):
+        if _active() and ((_read(_active()) or {}).get("persistent_registration") or (_read(_active()) or {}).get("mode")=="desktop_test_write"):
             frappe.throw("Persistent Desktop session is active.",frappe.ValidationError)
         _clear_active()
         _write(username, state)
@@ -183,6 +183,7 @@ def _authenticate(params):
         return ["", "nvu"]
     with _lock():
         state = _read(user)
+        if state and state.get("mode")=="desktop_test_write":return ["","nvu"]
         if not state or state.get("scheduled"):
             from . import desktop_schedule, desktop_registration
             result = desktop_registration.authenticate(user, password)
@@ -213,7 +214,7 @@ def _callback(operation, params):
         return _invalid(operation)
     with _lock():
         state = _read(user)
-        if not state or not hmac.compare_digest(state["ticket"], ticket):
+        if not state or state.get("mode")=="desktop_test_write" or not hmac.compare_digest(state["ticket"], ticket):
             return _invalid(operation)
         if state.get("scheduled"):
             from . import desktop_schedule, desktop_registration

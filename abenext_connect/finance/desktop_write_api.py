@@ -14,7 +14,7 @@ DOCTYPE="Abenext Connect Desktop Write Plan"
 def _view(row):
     return {"name":row.name,"reference":row.reference,"operation":row.operation,
             "journal_state":frappe.db.get_value(store.DOCTYPE,row.operation_key,"state"),
-            "prepared_at":str(row.prepared_at),"dispatch_enabled":False}
+            "prepared_at":str(row.prepared_at),"remote_id":row.remote_id or "","remote_revision":row.remote_revision or "","dispatch_enabled":False}
 
 @frappe.whitelist(methods=["POST"])
 def reserve(configuration,review,confirmation):

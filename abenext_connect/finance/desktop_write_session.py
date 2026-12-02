@@ -1,0 +1,214 @@
+"""Separate expiring one-shot QBWC test write session.
+
+Central entitlements currently deny all. No production company session.
+The shared site window lock and committed operation journal fence dispatch.
+"""
+import hmac
+import json
+import secrets
+import time
+from uuid import NAMESPACE_URL,uuid5
+from xml.etree import ElementTree as ET
+import frappe
+from werkzeug.wrappers import Response
+from abenext_connect import entitlements,customer_api as c
+from abenext_connect.intelligence import approval_policy as rules
+from abenext_connect.sync import store
+from abenext_connect.sync.reconcile import Scope
+from . import desktop_probe as probe,desktop_probe_protocol as protocol
+from . import desktop_write_api as plans,desktop_registration as registration
+from . import transaction_check_api as checks,export_preview_api as previews
+from . import transaction_export as exporter,transaction_lookup as lookup
+from . import desktop_session_policy as preflight,desktop_write_policy as verify
+
+TTL=600
+MODE="desktop_test_write"
+
+def _context(plan):
+    row=c._get(plans.DOCTYPE,plan)
+    cfg,company,owner=registration._scope(row.configuration)
+    reg=c._get(registration.DOCTYPE,row.registration)
+    if (not registration._current(reg) or reg.configuration!=cfg.name or row.customer!=owner.name or row.company_scope!=company.name
+        or row.configuration_revision!=str(cfg.modified) or row.company_file!=reg.company_file or row.registration_generation!=reg.generation):
+        raise ValueError("Posting plan scope changed")
+    entitlements.require_scoped("connect.finance",owner.name,company.name)
+    # Exact operator-designated isolated copy; no global switch alone.
+    allowed=frappe.conf.get("abenext_connect_desktop_test_write_scopes")
+    mapping=rules.fingerprint(company.name,reg.company_file,cfg.company_hint.casefold())
+    if frappe.conf.get("abenext_connect_desktop_test_write_verified") is not True or not isinstance(allowed,list) or mapping not in allowed:
+        raise ValueError("Isolated test company not verified")
+    checked=checks.check_review(row.review,cfg,reg.company_file)
+    review=frappe.get_doc(checks.approvals.REVIEW,row.review)
+    draft=frappe.get_doc("Abenext Connect Document Draft",review.draft)
+    validation=json.loads(review.validation_payload)
+    if (checked["digest"]!=row.review_digest or draft.configuration!=cfg.name or draft.configuration_revision!=str(cfg.modified)
+        or draft.review_status!=review.status or int(draft.review_revision)!=review.draft_revision
+        or draft.content_digest!=review.source_digest
+        or rules.freeze(json.loads(draft.review_payload),cfg.name,review.draft_revision,review.source_digest,review.snapshot or "",validation)!=row.review_digest):
+        raise ValueError("Frozen approval changed")
+    saved=c._get(previews.DOCTYPE,row.preview)
+    candidate=exporter.prepare(json.loads(review.review_payload),cfg.name,review.source_digest,review.submitted_by,saved.request_ref)
+    if (saved.review!=review.name or saved.configuration!=cfg.name or saved.review_digest!=row.review_digest
+        or candidate!=json.loads(saved.candidate_json) or candidate["xml_digest"]!=row.request_digest
+        or candidate["transaction_digest"]!=validation.get("transaction_digest")):
+        raise ValueError("Frozen candidate changed")
+    items=preflight.identities(candidate)
+    scope=Scope(owner.name,"quickbooks_desktop",mapping,candidate["operation"],rules.fingerprint(candidate["operation"],candidate["reference"].casefold()))
+    if row.operation_key!=rules.fingerprint("desktop-create-v1",store.scope_key(scope)):raise ValueError("Operation identity changed")
+    return row,cfg,scope,candidate,items
+
+def _qwc(user,plan):
+    # Separate application identity and endpoint; existing read-only files unchanged.
+    owner=uuid5(NAMESPACE_URL,"abenext-connect:desktop-test-write")
+    root=protocol.safe_xml(protocol.qwc(protocol.site_origin(frappe.conf.get("host_name"),frappe.local.site),
+        user,owner,uuid5(owner,str(frappe.local.site)+":"+plan),"Abenext isolated test write"))
+    root.find("AppURL").text=protocol.site_origin(frappe.conf.get("host_name"),frappe.local.site)+"/api/method/abenext_connect.finance.desktop_write_session.soap"
+    root.find("AppDescription").text="One approved isolated test invoice only"
+    root.find("IsReadOnly").text="false"
+    return ET.tostring(root,encoding="unicode",xml_declaration=True)
+
+@frappe.whitelist(methods=["POST"])
+def prepare(plan,confirmation):
+    probe._admin()
+    if confirmation!="AUTHORIZE_ONE_ISOLATED_DESKTOP_TEST_INVOICE":raise ValueError("Explicit test posting confirmation required")
+    with probe._lock():
+        if probe._active():raise ValueError("Close current connector window first")
+        from . import desktop_schedule
+        if desktop_schedule.available():raise ValueError("Disable scheduled diagnostic first")
+        row,cfg,scope,candidate,items=_context(plan)
+        op=store.ensure(row.operation_key,scope)
+        if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
+        user=secrets.token_hex(16);password=secrets.token_hex(24)
+        qwc=_qwc(user,row.name)
+        state={"mode":MODE,"plan":row.name,"configuration":cfg.name,"configuration_modified":str(cfg.modified),
+            "expected_path":row.company_file,"expected":cfg.company_hint,"expires":time.time()+TTL,
+            "password_hash":probe._digest(password),"ticket":"","status":"Waiting","ref":"","error":"",
+            "items":items,"accounts":[],"queue":[],"operation_key":row.operation_key,"scope":[scope.business,scope.integration,scope.mapping,scope.kind,scope.logical_id]}
+        frappe.db.commit()
+        probe._write(user,state);probe._cache().set_value(probe.ACTIVE,user,expires_in_sec=TTL)
+        return {"username":user,"password":password,"qwc":qwc,"expires_in":TTL}
+
+def _authenticate(params):
+    user=params["strUserName"];password=params["strPassword"]
+    if not probe._valid(user,32) or not probe._valid(password,48):return ["","nvu"]
+    state=probe._read(user)
+    if not state or state.get("mode")!=MODE or state["status"]!="Waiting" or not hmac.compare_digest(state["password_hash"],probe._digest(password)):
+        return ["","nvu"]
+    _context(state["plan"])
+    ticket=secrets.token_hex(32)
+    state.update(ticket=ticket,password_hash="",status="Ready company")
+    probe._write(user,state);probe._cache().set_value(probe._key("ticket",ticket),user,expires_in_sec=TTL)
+    return [ticket,""]
+
+def _unknown(state):
+    # The database is authoritative even if cache was lost after dispatch.
+    lease=state.get("lease")
+    if not lease:return
+    try:
+        store.advance(state["operation_key"],Scope(*state["scope"]),lease,state["version"],"timeout")
+        frappe.db.commit()
+    except Exception:frappe.db.rollback()
+
+def _step(operation,params,state):
+    row,cfg,scope,candidate,items=_context(state["plan"])
+    if row.operation_key!=state["operation_key"] or list(state["scope"])!=[scope.business,scope.integration,scope.mapping,scope.kind,scope.logical_id]:
+        raise ValueError("Operation changed")
+    status=state["status"]
+    if operation=="sendRequestXML":
+        from .master_preview import canonical_file
+        if (canonical_file(params["strCompanyFileName"])!=row.company_file or params["qbXMLCountry"].upper()!="US"
+            or not params["qbXMLMajorVers"].isdigit() or int(params["qbXMLMajorVers"])<13):
+            raise ValueError("Exact US test company and QBXML 13 required")
+        ref=secrets.token_hex(16);state["ref"]=ref
+        if status=="Ready company":
+            state["status"]="Reading company";return protocol.company_query(ref,params["qbXMLMajorVers"],params["qbXMLMinorVers"])
+        if status=="Ready preflight":
+            kind,identity=state["queue"].pop(0)
+            state.update(status="Reading preflight",kind=kind,identity=identity)
+            return preflight.query(kind,ref,identity)
+        if status=="Ready duplicate":
+            state["status"]="Reading duplicate"
+            return lookup.query({"kind":"Sales Invoice","reference":candidate["reference"],"party":candidate["party"]},ref)
+        if status=="Ready add":
+            if not state.get("verified_defaults") or not state.get("duplicate_clear"):raise ValueError("Missing live preflight")
+            op=store.ensure(row.operation_key,scope)
+            if op.state!="Pending":raise ValueError("Never repeat dispatch")
+            op=store.acquire(row.operation_key,scope,op.version)
+            # Claim and dispatch in one durable DB transaction before any Add is returned.
+            op=store.advance(row.operation_key,scope,op.lease,op.version,"dispatch")
+            frappe.db.commit()
+            state.update(status="Reading add",lease=op.lease,version=op.version,ref=candidate["request_ref"])
+            return candidate["xml"]
+        if status=="Ready readback":
+            state["status"]="Reading readback";return verify.request(candidate,state["ack"]["txn_id"],ref)
+        return ""
+    if operation!="receiveResponseXML":return probe._invalid(operation)
+    if params["hresult"].strip().lower() not in ("","0","0x00000000"):raise ValueError("Provider error")
+    xml=params["response"];ref=state["ref"]
+    if status=="Reading company":
+        if not protocol.company_matches(xml,ref,cfg.company_hint):raise ValueError("Company differs")
+        state.update(status="Ready preflight",queue=[["Preferences",None],["Customer",candidate["party"]]]+[["ItemService",x] for x in items]+[["Account",None]])
+        return 10
+    if status=="Reading preflight":
+        kind,identity=state["kind"],state["identity"]
+        if kind=="Preferences":preflight.preferences(ref,xml)
+        elif kind=="Customer":preflight.customer(ref,xml,identity)
+        elif kind=="ItemService":
+            account=preflight.item(ref,xml,identity)
+            if account not in state["accounts"]:
+                state["accounts"].append(account);state["queue"].append(["Account",account])
+        elif kind=="Account":
+            if identity is None:preflight.receivable(ref,xml)
+            else:preflight.income(ref,xml,identity)
+        if state["queue"]:state["status"]="Ready preflight"
+        else:state.update(status="Ready duplicate",verified_defaults=True)
+        return 40
+    if status=="Reading duplicate":
+        preflight.duplicate(candidate,ref,xml);state.update(status="Ready add",duplicate_clear=True);return 60
+    if status=="Reading add":
+        state["ack"]=exporter.inspect_acknowledgement(xml,candidate)
+        state["status"]="Ready readback";return 80
+    if status=="Reading readback":
+        proof=verify.verify(candidate,state["ack"],xml,ref,verified_currency="USD")
+        frappe.db.set_value(plans.DOCTYPE,row.name,{"remote_id":proof["txn_id"],"remote_revision":proof["edit_sequence"]})
+        store.advance(row.operation_key,scope,state["lease"],state["version"],"acknowledge")
+        frappe.db.commit();state["status"]="Complete";return 100
+    return -1
+
+def _callback(operation,params):
+    ticket=params.get("ticket","")
+    if not probe._valid(ticket,64):return probe._invalid(operation)
+    user=probe._cache().get_value(probe._key("ticket",ticket))
+    state=probe._read(user)
+    if not state or state.get("mode")!=MODE or not hmac.compare_digest(state["ticket"],ticket):return probe._invalid(operation)
+    if operation=="getLastError":return state["error"] or "No test write error"
+    if operation in ("closeConnection","connectionError"):
+        if state["status"]!="Complete":_unknown(state)
+        probe._clear_active()
+        return "Test session closed" if operation=="closeConnection" else "done"
+    try:
+        result=_step(operation,params,state)
+        probe._write(user,state)
+        return result
+    except Exception:
+        frappe.db.rollback();_unknown(state)
+        state.update(status="Failed",error="Test posting blocked or outcome requires reconciliation.")
+        probe._write(user,state)
+        return probe._invalid(operation)
+
+@frappe.whitelist(allow_guest=True,methods=["POST"])
+def soap():
+    if not frappe.conf.get("abenext_connect_desktop_test_write_verified") is True:
+        return Response("Test write unavailable",status=403)
+    try:
+        if not frappe.request.content_length or frappe.request.content_length>protocol.MAX_XML:raise ValueError("Invalid size")
+        ns,operation,params=protocol.parse_soap(frappe.request.get_data(cache=True))
+        with probe._lock():
+            state=probe._read(probe._active())
+            if not state or state.get("mode")!=MODE:return Response("Test write unavailable",status=403)
+            if operation in ("serverVersion","clientVersion"):value="1.0" if operation=="serverVersion" else ""
+            elif operation=="authenticate":value=_authenticate(params)
+            else:value=_callback(operation,params)
+        return Response(protocol.soap_response(ns,operation,value),content_type=("application/soap+xml" if ns==protocol.SOAP12 else "text/xml")+"; charset=utf-8",headers={"Cache-Control":"no-store"})
+    except Exception:
+        frappe.db.rollback();return Response("Test write unavailable",status=503)
