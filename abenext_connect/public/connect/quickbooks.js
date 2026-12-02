@@ -10,6 +10,7 @@
   let current = null, busy = false, dirty = false, probe = null, completeSnapshot = false, offset = 0, snapshotTotal = 0;
   let scheduledQwc = null;
   const scheduleEndpoint = "/api/method/abenext_connect.finance.desktop_schedule.";
+  const checkEndpoint = "/api/method/abenext_connect.finance.transaction_check_api.";
   const snapshotEndpoint = "/api/method/abenext_connect.finance.snapshot_api.";
   function message(value, blockers = []) {
     el("qb-message").textContent = value;
@@ -29,6 +30,11 @@
     el("snapshot-next").disabled = busy || dirty || !el("saved-snapshot").value || offset + 50 >= snapshotTotal;
     el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop" || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
     el("probe-consent").disabled = busy;
+    el("check-review-holder").hidden = el("probe-mode").value !== "transaction_check";
+    el("check-review").disabled = busy || dirty || !current;
+    el("check-review-refresh").disabled = busy || dirty || !current;
+    el("check-history").disabled = busy || dirty || !el("check-review").value;
+    if (el("probe-mode").value === "transaction_check" && !el("check-review").value) el("prepare-probe").disabled = true;
     el("stop-probe").disabled = busy;
     el("schedule-enable").disabled = busy || dirty || !current || current.provider !== "Desktop" || !["15 minutes","30 minutes","Hourly"].includes(current.frequency) || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
     el("schedule-disable").disabled = busy;
@@ -64,6 +70,7 @@
   function populate(doc) {
     clearProbe();
     resetSnapshots(); clearScheduleCredentials();
+    el("check-review").replaceChildren(new Option("Select approved review","")); el("check-history-results").replaceChildren();
     el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
@@ -134,7 +141,7 @@
   el("prepare-probe").addEventListener("click", () => perform(async () => {
     clearProbe();
     if (!current || dirty || current.provider !== "Desktop" || !el("probe-consent").checked) return;
-    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value}, true, probeEndpoint);
+    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value, review: el("check-review").value || null}, true, probeEndpoint);
     probe = {username: result.username, qwc: result.qwc};
     el("probe-password").value = result.password;
     el("probe-credentials").hidden = false;
@@ -162,6 +169,9 @@
         const li = document.createElement("li"); li.textContent = name; list.append(li);
       }
       output.append(heading, list);
+    }
+    if (result.transaction_result) {
+      const p = document.createElement("p"); p.textContent = result.transaction_result.outcome + " · " + result.transaction_result.matches.length + " same-party matches · " + result.transaction_result.other_party_count + " other-party matches. No posting authorized."; output.append(p);
     }
     if (result.snapshot) {
       const p = document.createElement("p");
@@ -232,6 +242,22 @@
   }));
   el("schedule-refresh").addEventListener("click", () => perform(async () => {
     await refreshSchedule(); await refreshWindow(); if (current && !dirty) await refreshSnapshots();
+  }));
+  el("check-review").addEventListener("change",()=>{clearProbe();controls();});
+  el("check-review-refresh").addEventListener("click",()=>perform(async()=>{
+    if (!current || dirty) return;
+    const rows=await request("available",{configuration:current.name},false,checkEndpoint);
+    el("check-review").replaceChildren(new Option("Select approved review",""),...rows.map(row=>new Option(row.kind+" · "+row.reference,row.name)));
+    clearProbe();
+  }));
+  el("check-history").addEventListener("click",()=>perform(async()=>{
+    const rows=await request("history",{review:el("check-review").value},false,checkEndpoint);
+    const output=el("check-history-results"); output.replaceChildren();
+    for (const row of rows) {
+      const p=document.createElement("p");p.textContent=row.checked_at+" · "+row.result.outcome+" · "+row.result.matches.length+" same-party matches";
+      output.append(p);
+    }
+    if (!rows.length) output.textContent="No saved checks.";
   }));
   providerHelp(); perform(async () => { await refresh(); await refreshWindow(); await refreshSchedule(); });
 })();

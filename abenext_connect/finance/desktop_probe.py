@@ -100,7 +100,7 @@ def window_status():
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare(name, company_file=None, confirmation=None, mode='preview'):
+def prepare(name, company_file=None, confirmation=None, mode='preview', review=None):
     _admin()
     if confirmation != CONFIRMATION:
         frappe.throw("Confirm the read-only diagnostic scope first.", frappe.ValidationError)
@@ -112,8 +112,15 @@ def prepare(name, company_file=None, confirmation=None, mode='preview'):
         expected_path = preview.canonical_file(company_file)
     except ValueError as exc:
         frappe.throw(str(exc), frappe.ValidationError)
-    if mode not in ("preview", "snapshot"):
+    if mode not in ("preview", "snapshot", "transaction_check"):
         frappe.throw("Invalid test mode.", frappe.ValidationError)
+    transaction_check = None
+    if mode == "transaction_check":
+        from . import transaction_check_api
+        try:
+            transaction_check = transaction_check_api.check_review(review, doc, expected_path)
+        except ValueError as exc:
+            frappe.throw(str(exc), frappe.ValidationError)
     kinds = preview.selected_kinds(doc)
     if not kinds:
         frappe.throw("Select at least one master type.", frappe.ValidationError)
@@ -130,7 +137,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview'):
                        "Abenext Connect diagnostic " + doc.name[:12])
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
-             "mode": mode, "import_state": import_state,
+             "mode": mode, "import_state": import_state, "transaction_check": transaction_check,
              "expected_path": expected_path, "kinds": kinds, "preview": [],
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
@@ -155,8 +162,9 @@ def status(name, username):
     if not state or state["configuration"] != doc.name or state.get("configuration_modified") != str(doc.modified):
         return {"status": "Expired or unavailable", "connection_verified": False}
     return {"status": state["status"],
-            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete"),
+            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete"),
             "snapshot": importer.summary(state["import_state"]) if state["status"] == "Snapshot complete" else None,
+            "transaction_result": state.get("transaction_result") if state["status"] == "Transaction check complete" else None,
             "error": state["error"],
             "preview": state.get("preview", []) if state["status"] == "Preview complete" else []}
 
@@ -203,7 +211,7 @@ def _callback(operation, params):
         if operation == "getLastError":
             return state["error"] or "No diagnostic error."
         if operation == "closeConnection":
-            if state["status"] not in ("Preview complete", "Snapshot complete", "Failed"):
+            if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
             if state.get("scheduled"):
                 desktop_schedule.finish(user, state)
@@ -212,7 +220,7 @@ def _callback(operation, params):
             _cache().delete_value(_key("ticket", ticket))
             return "Diagnostic closed"
         if operation == "connectionError":
-            if state["status"] in ("Preview complete", "Snapshot complete"):
+            if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete"):
                 return "done"
             state.update(status="Failed", error="QuickBooks could not open the connection.")
             _write(user, state)
@@ -246,11 +254,44 @@ def _callback(operation, params):
                     params["response"], state["ref"], state["expected"])
             except (ValueError, UnicodeError):
                 matched = False
-            state.update(status=("Ready for snapshot" if state.get("mode") == "snapshot" else "Ready for preview") if matched else "Failed",
+            state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
                          company_verified=matched,
                          error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
             _write(user, state)
             return 10 if matched else -1
+        if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
+            from . import transaction_check_api as checks
+            from . import transaction_lookup as lookup
+            try:
+                if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
+                    raise ValueError("Verified company and QBXML 13 required")
+                selection=checks.validate_session(state)["target"]
+                ref=secrets.token_hex(16)
+                xml=lookup.query(selection,ref)
+            except ValueError:
+                state.update(status="Failed",error="Transaction check could not be prepared.")
+                _write(user,state)
+                return ""
+            state.update(status="Reading transaction check",ref=ref)
+            _write(user,state)
+            return xml
+        if operation == "receiveResponseXML" and state["status"] == "Reading transaction check":
+            from . import transaction_check_api as checks
+            from . import transaction_lookup as lookup
+            try:
+                if params["hresult"].strip().lower() not in ("","0","0x00000000"):
+                    raise ValueError("Provider error")
+                selection=checks.validate_session(state)["target"]
+                result=lookup.parse(selection,params["response"],state["ref"])
+                checks.persist(state,result)
+            except Exception:
+                frappe.db.rollback()
+                state.update(status="Failed",error="Transaction lookup failed; no write was sent.")
+                _write(user,state)
+                return -1
+            state.update(status="Transaction check complete",transaction_result=result)
+            _write(user,state)
+            return 100
         if operation == "sendRequestXML" and state["status"] == "Ready for snapshot":
             try:
                 if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:

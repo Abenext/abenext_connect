@@ -1,0 +1,54 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect QB Transaction Check",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "fields": [
+    {
+      "fieldname": "review",
+      "label": "Review",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Accounting Review",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Frozen review digest",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "checked_at",
+      "label": "Checked at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "result_json",
+      "label": "Lookup evidence",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1
+    }
+  ],
+  "field_order": [
+    "review",
+    "configuration",
+    "review_digest",
+    "checked_at",
+    "result_json"
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

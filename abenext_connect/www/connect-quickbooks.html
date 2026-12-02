@@ -43,7 +43,8 @@
 <ul id="qb-blockers"></ul>
 <h2>Desktop diagnostic</h2>
 <p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. Snapshot mode can save private master identity metadata after all selected queries finish. No accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
-<label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option></select>
+<label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option><option value="transaction_check">Approved Invoice/Bill duplicate check</option></select>
+<div id="check-review-holder" hidden><label for="check-review">Approved review</label><select id="check-review"><option value="">Select approved review</option></select><button type="button" id="check-review-refresh">Refresh approved reviews</button><button type="button" id="check-history">View check history</button><div id="check-history-results"></div></div>
 <label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file">
 <label class="qb-check"><input type="checkbox" id="probe-consent">I am authorized to read this company file and have a current backup. This test will not post accounting data.</label>
 <div class="qb-actions"><button type="button" id="prepare-probe" disabled>Start read-only test</button><button type="button" id="download-qwc" disabled>Download .qwc</button><button type="button" id="stop-probe">End test window</button></div>
