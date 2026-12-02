@@ -11,7 +11,7 @@
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-submit",
-    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
@@ -205,12 +205,12 @@
     workerEnabled=Boolean(data.worker_enabled);
     ocrResult=data.result?.review || null;
     const counts=ocrResult?.row_candidates;
-    el("ocr-status").textContent=data.status+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Isolated worker disabled");
+    el("ocr-status").textContent=data.status+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Isolated worker disabled");
   }
   el("ocr-run").addEventListener("click",()=>perform(async()=>{
     if (!active || !workerEnabled) return;
     if (!window.confirm("Run isolated OCR preview on this trusted test document?")) return;
-    await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
+    await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,mode:el("ocr-mode").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
     await refreshOCR();
   }));
   el("ocr-check").addEventListener("click",()=>perform(refreshOCR));

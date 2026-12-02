@@ -10,8 +10,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
-PROGRAMS = {"pdftotext", "pdftoppm", "tesseract"}
+PROGRAMS = {"pdftotext", "pdftoppm", "tesseract", "pdfinfo", "clamscan"}
+
+
+class ScreeningRejected(RuntimeError):
+    """Scanner reported a threat or configured scan limit."""
+
 
 
 def sandbox_runner(program, args, directory):
@@ -44,14 +50,28 @@ def sandbox_runner(program, args, directory):
     for path in ("/usr", "/lib", "/lib64", "/bin", "/etc/fonts"):
         if Path(path).exists():
             cmd += ["--ro-bind", path, path]
+    if program == "clamscan":
+        definitions=Path("/var/lib/clamav")
+        daily=[p for p in (definitions/"daily.cvd",definitions/"daily.cld") if p.is_file() and not p.is_symlink()]
+        if not definitions.is_dir() or definitions.is_symlink() or not daily or not any(0 <= time.time()-p.stat().st_mtime <= 72*3600 for p in daily):
+            raise RuntimeError("Local scanner definitions unavailable or stale")
+        cmd += ["--ro-bind",str(definitions),"/defs"]
     cmd += ["--dev", "/dev", "--proc", "/proc",
             "--bind", str(root), "/work", "--chdir", "/work",
             required["prlimit"], "--as=1073741824", "--cpu=25",
             "--fsize=33554432", "--nofile=64", "--core=0", "--",
             required[program], *translated]
     try:
-        subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, timeout=30, check=True,
-                       env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
-    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
-        raise RuntimeError("Isolated OCR failed or sandbox unavailable") from exc
+        if program=="pdfinfo":
+            with (root/"pdfinfo.txt").open("xb") as output:
+                result=subprocess.run(cmd,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.DEVNULL,
+                    timeout=30,check=False,env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8"})
+        else:
+            result=subprocess.run(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                timeout=30,check=False,env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8"})
+        if program=="clamscan" and result.returncode==1:
+            raise ScreeningRejected("Local screening rejected document")
+        if result.returncode!=0:
+            raise RuntimeError("Isolated processing failed")
+    except (subprocess.TimeoutExpired,OSError) as exc:
+        raise RuntimeError("Isolated processing failed or sandbox unavailable") from exc

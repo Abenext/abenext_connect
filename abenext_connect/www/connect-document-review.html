@@ -24,9 +24,9 @@
 <div class="doc-workspace" id="doc-workspace" hidden>
 <article class="doc-source"><h2>2. Original document</h2><p id="doc-filename"></p>
 <div id="doc-preview" class="doc-preview"></div><div class="doc-actions"><button id="doc-download" type="button">Download original</button></div>
-<h3>OCR extraction</h3><label for="ocr-language">OCR language</label><select id="ocr-language"><option value="eng">English</option><option value="eng+urd">English + Urdu</option></select>
-<div class="doc-actions"><button id="ocr-run" type="button" class="cta">Run OCR preview</button><button id="ocr-check" type="button">Refresh OCR status</button><button id="ocr-apply" type="button" disabled>Apply suggestions</button></div>
-<p id="ocr-status" role="status" aria-live="polite">Not run</p><p>Preview covers at most three PDF pages. Compare every suggested row with the original; missing or ambiguous rows need manual entry.</p>
+<h3>OCR extraction</h3><label for="ocr-mode">Processing mode</label><select id="ocr-mode"><option value="preview">Preview (up to 3 pages)</option><option value="full">Screened full document (up to 12 pages)</option></select><label for="ocr-language">OCR language</label><select id="ocr-language"><option value="eng">English</option><option value="eng+urd">English + Urdu</option></select>
+<div class="doc-actions"><button id="ocr-run" type="button" class="cta">Run OCR</button><button id="ocr-check" type="button">Refresh OCR status</button><button id="ocr-apply" type="button" disabled>Apply suggestions</button></div>
+<p id="ocr-status" role="status" aria-live="polite">Not run</p><p>Preview covers at most three PDF pages. Full mode requires a verified local scanner and worker, rejects documents exceeding 12 pages or 28,000 extracted characters, and reports pages with insufficient text. Compare suggestions against original; no automatic approval.</p>
 <label for="review-text">Optional manually extracted text</label><textarea id="review-text" maxlength="28000" placeholder="Paste text from the local OCR utility or readable PDF"></textarea>
 <p>Text is used to suggest fields. Raw extracted text is not saved.</p>
 <button type="button" class="cta" id="review-submit">Classify &amp; suggest fields</button>

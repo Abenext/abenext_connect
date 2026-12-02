@@ -15,7 +15,8 @@ from . import draft_api as drafts
 from . import draft_policy as policy
 from abenext_connect.files import storage_api as storage
 from .local_extract import extract_preview
-from .ocr_sandbox import sandbox_runner
+from .ocr_sandbox import sandbox_runner, ScreeningRejected
+from .full_extract import extract_full
 
 JOB_TTL = 900
 
@@ -37,10 +38,14 @@ def _recent(doc):
 
 
 @frappe.whitelist(methods=["POST"])
-def start(name, expected_revision, language="eng", confirmation=None):
+def start(name, expected_revision, language="eng", confirmation=None, mode="preview"):
     drafts._guard()
     if confirmation != "TRUSTED_LOCAL_OCR_TEST" or language not in ("eng", "eng+urd"):
         frappe.throw("Confirm authorized local OCR test and supported language.", frappe.ValidationError)
+    if mode not in ("preview","full"):
+        frappe.throw("Invalid OCR mode.",frappe.ValidationError)
+    if mode=="full" and frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
+        frappe.throw("Full-document scanner and worker are not verified.",frappe.ValidationError)
     # Infrastructure opt-in is not a customer setting or commercial license.
     # Operator must first smoke-test the sandbox on the actual worker.
     if frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True:
@@ -62,8 +67,8 @@ def start(name, expected_revision, language="eng", confirmation=None):
         frappe.db.commit()
     try:
         frappe.enqueue("abenext_connect.intelligence.ocr_jobs.run_job", queue="long",
-                       timeout=360, draft_name=name, token=token,
-                       revision=expected_revision, language=language)
+                       timeout=720 if mode=="full" else 360, draft_name=name, token=token,
+                       revision=expected_revision, language=language, mode=mode)
     except Exception:
         with probe._lock():
             doc = frappe.get_doc(drafts.DOCTYPE, name)
@@ -74,7 +79,7 @@ def start(name, expected_revision, language="eng", confirmation=None):
     return {"status": "Queued"}
 
 
-def run_job(draft_name, token, revision, language):
+def run_job(draft_name, token, revision, language, mode="preview"):
     # Internal worker only. No whitelist.
     if not frappe.conf.get("abenext_connect_ocr_worker_enabled") is True:
         return
@@ -88,18 +93,28 @@ def run_job(draft_name, token, revision, language):
         frappe.db.commit()
     try:
         _, mime, raw, digest = storage.read_original(doc)
-        result = extract_preview(raw, language=language, runner=sandbox_runner)
+        if mode=="full":
+            if frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
+                raise ValueError("Full processing disabled")
+            result=extract_full(raw,language=language,runner=sandbox_runner)
+        elif mode=="preview":
+            result=extract_preview(raw,language=language,runner=sandbox_runner)
+        else:raise ValueError("Invalid OCR mode")
         review = result["review"]
         if review:
             # Persist only structured suggestions, not raw OCR text.
             review.pop("review_catalog", None)
-        payload = {"mode": result["mode"], "preview_only": True,
+        payload = {"mode": result["mode"], "preview_only": result["preview_only"],
                    "pdf_page_limit": result["pdf_page_limit"], "revision": revision,
                    "source_digest": digest, "review": review}
+        if mode=="full":
+            payload.update({k:result[k] for k in ("page_count","processed_pages","pages","screening","all_pages_readable")})
         encoded = json.dumps(payload, ensure_ascii=False)
         if len(encoded.encode()) > policy.MAX_PAYLOAD:
             raise ValueError("OCR result exceeds limit")
         status = "Suggestions ready" if review else "No readable text"
+    except ScreeningRejected:
+        status, encoded = "Screening rejected", ""
     except Exception:
         status, encoded = "Failed", ""
     with probe._lock():
@@ -124,4 +139,5 @@ def status(name):
                     or str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision):
         state, payload = "Draft changed; rerun OCR", None
     return {"status":state, "result":payload,
-            "worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True}
+            "worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True,
+            "full_enabled":frappe.conf.get("abenext_connect_full_ocr_verified") is True}
