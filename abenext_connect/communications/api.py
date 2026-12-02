@@ -28,7 +28,8 @@ def _bound(row,company_scope):
 def _view(row):
     return {"name":row.name,"provider":row.provider,"identity":row.identity,
             "email_account":row.email_account or "","revision":int(row.revision),
-            "dispatch_enabled":False,"provider_verified":False}
+            "dispatch_enabled":False,"provider_verified":False,
+            "adapter_status":policy.provider_status(row.provider)}
 
 
 @frappe.whitelist(methods=["GET"])

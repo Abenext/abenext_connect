@@ -5,7 +5,16 @@ No credentials, webhook authentication, provider reads or message sends.
 import re
 import unicodedata
 
-PROVIDERS=("Meta WhatsApp","Twilio WhatsApp","Frappe Email")
+SIGNED_PROVIDERS=("Meta WhatsApp","Twilio WhatsApp")
+PLANNED_PROVIDERS=("360dialog WhatsApp","Gupshup WhatsApp","Infobip WhatsApp","Vonage WhatsApp","Sinch WhatsApp")
+WHATSAPP_PROVIDERS=SIGNED_PROVIDERS+PLANNED_PROVIDERS
+PROVIDERS=WHATSAPP_PROVIDERS+("Frappe Email",)
+
+
+def provider_status(provider):
+    if provider in SIGNED_PROVIDERS:return "Signed receive adapter prepared; live verification pending"
+    if provider in PLANNED_PROVIDERS:return "Registration only; provider adapter pending"
+    return "Frappe mailbox mapping; activation gated"
 
 
 def clean(value,maximum):
@@ -24,7 +33,7 @@ def channel(provider,identity,email_account=""):
     if provider=="Meta WhatsApp":
         if not re.fullmatch(r"[0-9]{5,32}",identity) or email_account:
             raise ValueError("Use the Meta phone number ID")
-    elif provider=="Twilio WhatsApp":
+    elif provider in ("Twilio WhatsApp",)+PLANNED_PROVIDERS:
         if not re.fullmatch(r"\+[1-9][0-9]{7,14}",identity) or email_account:
             raise ValueError("Use an E.164 WhatsApp number")
     else:

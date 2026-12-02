@@ -22,7 +22,7 @@ WORKSPACES = {
     "C02": ("Review workspace", "/connect-document-review", "Private test originals and accounting review. Storage infrastructure must be verified."),
     "C03": ("Setup required", "/connect-document-review", "Bounded OCR and mapping suggestions. Isolated scanner and worker verification required; central AI pending."),
     "C04": ("Diagnostic workspace", "/connect-sharefile", "Authorized folder read and import; upload preparation. Automatic transfers require further verification and licensing."),
-    "C05": ("Setup rehearsal", "/connect-communications", "Signed text receive and Meta document/media download preparation; live delivery and outbound transport gated."),
+    "C05": ("Setup rehearsal", "/connect-communications", "Seven WhatsApp provider selections, signed Meta/Twilio receive preparation and configurable local bot; additional transport adapters and live delivery gated."),
     "C06": ("Setup rehearsal", "/connect-communications", "Mapped Frappe Email Account and prospective received-text scheduler; live intake remains gated."),
     "C07": ("Local test workspace", "/connect-communications", "Scoped communication history, provider text, attachments and local review. Live delivery remains gated."),
     "C08": ("Handoff preparation", "/connect-communications", "Consent-based local Engage handoff; actual call routing requires an approved cross-product contract."),

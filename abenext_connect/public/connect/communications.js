@@ -6,7 +6,8 @@
  const replyBase="/api/method/abenext_connect.communications.reply_api.",emailBase="/api/method/abenext_connect.communications.email_api.";
  const attachmentBase="/api/method/abenext_connect.communications.attachment_api.",deliveryBase="/api/method/abenext_connect.communications.delivery_api.";
  const autoBase="/api/method/abenext_connect.communications.email_schedule.",mediaBase="/api/method/abenext_connect.communications.media_api.",callBase="/api/method/abenext_connect.communications.call_handoff.",controlBase="/api/method/abenext_connect.communications.control_api.";
- let busy=false,channels=[];
+ const botBase="/api/method/abenext_connect.communications.bot_api.";
+ let busy=false,channels=[],botRevision=null,botState={opted_out:false,handed_over:false};
  async function rpc(method,data={},post=false,endpoint=base){
    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
    let url=endpoint+method;
@@ -21,7 +22,7 @@
    el("comm-save").disabled=busy||!v("comm-company");
    el("comm-add").disabled=busy||!v("comm-company")||!v("comm-channel");
    el("comm-refresh").disabled=busy||!v("comm-company");
-   const whatsapp=channels.some(r=>r.name===v("comm-channel")&&r.provider!=="Frappe Email");
+   const whatsapp=channels.some(r=>r.name===v("comm-channel")&&["Meta WhatsApp","Twilio WhatsApp"].includes(r.provider));
    for(const id of ["comm-webhook-load","comm-webhook-save","comm-webhook-disable","comm-webhook-account","comm-webhook-secret","comm-webhook-token","comm-webhook-requested"])el(id).disabled=busy||!whatsapp;
    el("comm-attachment-submit").disabled=busy||!v("comm-company")||!v("comm-attachment-source");
    el("comm-delivery-prepare").disabled=busy||!v("comm-company");
@@ -30,6 +31,11 @@
    for(const id of ["comm-media-version","comm-media-token","comm-media-configure"])el(id).disabled=busy||!selected||selected.provider!=="Meta WhatsApp";
    el("comm-call-prepare").disabled=busy||!v("comm-company")||!v("comm-call-member");
    el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
+   const botSelected=!!selected&&selected.provider!=="Frappe Email";
+   el("comm-bot-load").disabled=busy||!botSelected;
+   for(const id of ["comm-bot-save","comm-bot-add","comm-bot-test","comm-bot-reset","comm-bot-name","comm-bot-language","comm-bot-welcome","comm-bot-fallback","comm-bot-handover","comm-bot-input"])el(id).disabled=busy||!botSelected||botRevision===null;
+   el("comm-provider-status").textContent=["Meta WhatsApp","Twilio WhatsApp"].includes(v("comm-provider"))?"Signed receive adapter prepared; live verification pending.":v("comm-provider")==="Frappe Email"?"Frappe Email Account mapping.":"Registration only; provider transport and webhook pending.";
+   el("comm-identity-caption").textContent=v("comm-provider")==="Meta WhatsApp"?"Meta phone number ID":"WhatsApp number (E.164)";
    el("comm-email-label").hidden=v("comm-provider")!=="Frappe Email";
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
  }
@@ -77,7 +83,7 @@
  }
  async function loadChannels(){
    const rows=v("comm-company")?await rpc("channels",{company_scope:v("comm-company")}):[];
-   channels=rows;options("comm-channel",rows,r=>r.provider+" · "+r.identity);clearWebhook();clearChannelDetails();
+   channels=rows;options("comm-channel",rows,r=>r.provider+" · "+r.identity+" · "+r.adapter_status);clearWebhook();clearChannelDetails();
    el("comm-channels").textContent=rows.length+" saved diagnostic channels; none connected.";
    await loadInbox();
  }
@@ -124,7 +130,7 @@
  }
  function clearChannelDetails(){
    el("comm-email-auto-request").checked=false;el("comm-email-auto-result").textContent="";
-   el("comm-media-token").value="";el("comm-media-version").value="";
+   el("comm-media-token").value="";el("comm-media-version").value="";clearBot();
  }
  function cells(container,values){const tr=document.createElement("tr");for(const value of values){const td=document.createElement("td");td.textContent=value;tr.append(td);}el(container).append(tr);}
  async function loadExtended(){
@@ -163,6 +169,37 @@
    await rpc("prepare",{company_scope:v("comm-company"),membership:v("comm-call-member"),phone:v("comm-call-phone"),purpose:v("comm-call-purpose"),consent_reference:v("comm-call-consent"),confirmation:"CONFIRM_APPROVED_RECIPIENT_CALL_CONSENT"},true,callBase);
    await loadInbox();
  }));
+ function clearBot(){
+   botRevision=null;botState={opted_out:false,handed_over:false};
+   for(const id of ["comm-bot-name","comm-bot-welcome","comm-bot-fallback","comm-bot-handover","comm-bot-input"])el(id).value="";
+   el("comm-bot-language").value="English";el("comm-bot-rules").replaceChildren();el("comm-bot-output").textContent="";el("comm-bot-status").textContent="";
+ }
+ function addRule(rule={keyword:"",label:"",action:"Reply",reply:""}){
+   if(el("comm-bot-rules").children.length>=6)throw Error("Maximum six menu options.");
+   const article=document.createElement("article");article.className="doc-toolbar";
+   function field(name,title,kind,max,value){const label=document.createElement("label");label.textContent=title;const input=document.createElement(kind);input.dataset.botField=name;
+     if(kind==="select"){for(const action of ["Reply","Human handover","Portal guidance"])input.add(new Option(action,action));}else input.maxLength=max;
+     input.value=value;label.append(input);article.append(label);}
+   field("keyword","Keyword","input",80,rule.keyword);field("label","Menu label","input",60,rule.label);field("action","Action","select",0,rule.action);field("reply","Reply text","textarea",500,rule.reply);
+   const remove=document.createElement("button");remove.textContent="Remove option";remove.addEventListener("click",()=>{article.remove();controls();});article.append(remove);el("comm-bot-rules").append(article);
+ }
+ function renderBot(result){botRevision=result.revision;const s=result.settings;
+   for(const key of ["name","language","welcome","fallback","handover"])el("comm-bot-"+key).value=s[key];
+   el("comm-bot-rules").replaceChildren();for(const rule of s.rules)addRule(rule);
+   botState={opted_out:false,handed_over:false};el("comm-bot-status").textContent="Revision "+botRevision+" · Local only; live bot blocked.";
+ }
+ el("comm-bot-load").addEventListener("click",()=>perform(async()=>renderBot(await rpc("load",selection(),false,botBase))));
+ el("comm-bot-add").addEventListener("click",()=>{try{addRule();controls();}catch(e){el("comm-bot-status").textContent=e.message;}});
+ el("comm-bot-save").addEventListener("click",()=>perform(async()=>{
+   const settings={};for(const key of ["name","language","welcome","fallback","handover"])settings[key]=v("comm-bot-"+key);
+   settings.rules=Array.from(el("comm-bot-rules").children,article=>Object.fromEntries(Array.from(article.querySelectorAll("[data-bot-field]"),node=>[node.dataset.botField,node.value])));
+   renderBot(await rpc("save",{...selection(),settings,expected_revision:botRevision},true,botBase));
+ }));
+ el("comm-bot-test").addEventListener("click",()=>perform(async()=>{
+   const result=await rpc("simulate",{...selection(),message:v("comm-bot-input"),...botState},true,botBase);
+   botState={opted_out:result.opted_out,handed_over:result.handed_over};el("comm-bot-output").textContent=result.action+"\n"+result.reply+"\nLocal preview — nothing sent.";
+ }));
+ el("comm-bot-reset").addEventListener("click",()=>{botState={opted_out:false,handed_over:false};el("comm-bot-output").textContent="Local conversation reset.";});
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});
 })();

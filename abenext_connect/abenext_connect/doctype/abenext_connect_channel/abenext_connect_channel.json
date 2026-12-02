@@ -53,7 +53,7 @@
       "label": "Provider",
       "fieldtype": "Select",
       "read_only": 1,
-      "options": "Meta WhatsApp\nTwilio WhatsApp\nFrappe Email"
+      "options": "Meta WhatsApp\nTwilio WhatsApp\n360dialog WhatsApp\nGupshup WhatsApp\nInfobip WhatsApp\nVonage WhatsApp\nSinch WhatsApp\nFrappe Email"
     },
     {
       "fieldname": "identity",
