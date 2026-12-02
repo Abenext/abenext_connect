@@ -3,6 +3,7 @@
  const app=document.getElementById("communications-app");if(!app)return;
  const el=id=>document.getElementById(id),v=id=>el(id).value,base="/api/method/abenext_connect.communications.api.",customerBase="/api/method/abenext_connect.customer_api.";
  const webhookBase="/api/method/abenext_connect.communications.webhook_api.";
+ const replyBase="/api/method/abenext_connect.communications.reply_api.",emailBase="/api/method/abenext_connect.communications.email_api.";
  let busy=false,channels=[];
  async function rpc(method,data={},post=false,endpoint=base){
    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -20,19 +21,32 @@
    el("comm-refresh").disabled=busy||!v("comm-company");
    const whatsapp=channels.some(r=>r.name===v("comm-channel")&&r.provider!=="Frappe Email");
    for(const id of ["comm-webhook-load","comm-webhook-save","comm-webhook-disable","comm-webhook-account","comm-webhook-secret","comm-webhook-token","comm-webhook-requested"])el(id).disabled=busy||!whatsapp;
+   el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
    el("comm-email-label").hidden=v("comm-provider")!=="Frappe Email";
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
  }
  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();el("comm-status").textContent="Local workspace updated. No provider communication.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
  async function loadInbox(){
-   const target=el("comm-inbox"),live=el("comm-live-inbox");target.replaceChildren();live.replaceChildren();
+   const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
    if(!v("comm-company"))return;
    for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,webhookBase)){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
      heading.textContent=row.sender+" · "+row.provider;meta.textContent=row.status+" · "+row.source;text.textContent=row.text;
      article.append(heading,meta,text);
      if(row.status==="New"){const b=document.createElement("button");b.textContent="Mark reviewed";b.addEventListener("click",()=>perform(async()=>{await rpc("mark_reviewed",{company_scope:v("comm-company"),message:row.name},true,webhookBase);await loadInbox();}));article.append(b);}
-     live.append(article);
+     const reply=document.createElement("textarea"),note=document.createElement("input"),button=document.createElement("button");
+     reply.placeholder="Draft reply";reply.maxLength=1600;note.placeholder="Documented consent reference";note.maxLength=240;button.textContent="Prepare blocked reply";
+     button.addEventListener("click",()=>perform(async()=>{
+       if(!window.confirm("Confirm documented recipient consent and local draft only. No send."))return;
+       await rpc("prepare",{company_scope:v("comm-company"),inbound:row.name,body:reply.value,consent_note:note.value,consent:true},true,replyBase);await loadInbox();
+     }));article.append(reply,note,button);live.append(article);
+   }
+   for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
+     const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body;outbox.append(p);
+   }
+   for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,emailBase)){
+     const article=document.createElement("article"),heading=document.createElement("h3"),p=document.createElement("p");
+     heading.textContent=row.subject+" · "+row.sender;p.textContent=row.text;article.append(heading,p);emails.append(article);
    }
    for(const row of await rpc("inbox",{company_scope:v("comm-company")})){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
@@ -69,6 +83,10 @@
    finally{el("comm-webhook-secret").value="";el("comm-webhook-token").value="";}
  }));
  el("comm-webhook-disable").addEventListener("click",()=>perform(async()=>renderWebhook(await rpc("disable",selection(),true,webhookBase))));
+ el("comm-email-import").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm this dedicated mailbox and exact message belong to the selected company. Plain text only."))return;
+   await rpc("import_received",{company_scope:v("comm-company"),channel:v("comm-channel"),communication:v("comm-email-source"),confirmation:"CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP"},true,emailBase);await loadInbox();
+ }));
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});
 })();

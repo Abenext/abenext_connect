@@ -4,7 +4,6 @@ import hmac
 import json
 import re
 from urllib.parse import parse_qsl
-from werkzeug.datastructures import MultiDict
 
 MAX_BODY=65536
 MAX_MESSAGES=20
@@ -101,7 +100,7 @@ def twilio(raw,signature,signing_secret,callback_url,account_sid,recipient,valid
     # Official SDK handles signature computation and all form values.
     # Reject repeated field names instead of ambiguously interpreting them.
     pairs=parse_qsl(raw.decode("utf-8"),keep_blank_values=True,strict_parsing=True,max_num_fields=128,encoding="utf-8",errors="strict")
-    params=MultiDict(pairs)
+    params=dict(pairs)
     if len(params)!=len(pairs):raise ValueError("Repeated form field")
     if validator_factory is None:
         from twilio.request_validator import RequestValidator
