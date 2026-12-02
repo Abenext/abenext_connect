@@ -27,3 +27,9 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: JavaScript syntax
         run: find abenext_connect/public -name '*.js' -print0 | xargs -0 -r -n1 node --check
+      - name: Offline source installation audit
+        run: python tools/check_installation.py
+      - name: Build and inspect installable wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir /tmp/connect-wheel .
+          python tools/check_installation.py --wheel /tmp/connect-wheel/abenext_connect-*.whl
