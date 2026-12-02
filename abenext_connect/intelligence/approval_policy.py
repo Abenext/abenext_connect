@@ -48,6 +48,14 @@ def validate(payload, configuration, source_digest, requester, snapshot_records=
     """
     clean = normalize_review(payload["kind"], payload["fields"], payload["rows"])
     kind, fields, rows = clean["kind"], clean["fields"], clean["rows"]
+    if kind in ("Bank Statement", "Credit Card Statement"):
+        from abenext_connect.finance.statement_reconcile import statement
+        result=statement(clean)
+        if not result["balanced"]:
+            raise ValueError("Statement opening/closing or running balance does not reconcile.")
+        return {"mode":"Statement balance validation", "posting_enabled":False,
+                "duplicate_key":"", "statement_summary":{k:v for k,v in result.items() if k!="movements"},
+                "warnings":["Arithmetic reconciles; existing QuickBooks register transactions have not been independently verified."]}
     if kind not in ("Sales Invoice", "Vendor Bill"):
         if not any(fields.values()) and not rows:
             raise ValueError("Enter document review data.")

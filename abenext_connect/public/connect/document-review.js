@@ -6,11 +6,12 @@
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
+  const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-submit",
-    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit"];
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
@@ -25,6 +26,8 @@
     if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = true;
     el("approval-validate").disabled = busy || !active || dirty || locked;
     el("approval-submit").disabled = busy || !active || dirty || active.status !== "Ready for review";
+    el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
+    for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
   }
   async function rpc(method, data = {}, post = false, endpoint = base) {
     const options = {method: post ? "POST" : "GET", credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}};
@@ -55,7 +58,7 @@
     previewUrl = null; el("doc-preview").replaceChildren();
     el("doc-workspace").hidden = true; el("review-text").value = "";
     el("review-notice").textContent = ""; el("review-classification").textContent = "";
-    el("doc-save-status").textContent = ""; el("approval-status").textContent = "";
+    el("doc-save-status").textContent = ""; el("approval-status").textContent = ""; el("statement-summary").textContent=""; el("statement-results").replaceChildren(); el("statement-register").value=""; el("statement-account").value=""; el("statement-history").replaceChildren(new Option("Select comparison",""));
   }
   async function companies() {
     const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
@@ -243,6 +246,37 @@
     const result=await rpc("submit",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value},true,approvalBase);
     active.status=result.status; el("review-state").textContent=result.status; el("approval-status").textContent="Submitted to "+result.reviewer+". No QuickBooks posting.";
     await refresh(active.name);
+  }));
+  function showBalance(result) {
+    el("statement-summary").textContent=result.currency+" · Opening "+result.opening+" · Increases "+result.increases+" · Decreases "+result.decreases+" · Calculated closing "+result.calculated_closing+" · Statement closing "+result.closing+" · Difference "+result.difference+(result.running_balance_issues.length?" · Running balance mismatch at rows "+result.running_balance_issues.join(", "):"")+(result.balanced?" · Arithmetic balanced":" · Review required");
+  }
+  function renderComparison(result){
+    showBalance(result.balance);
+    const box=el("statement-results"),table=document.createElement("table");table.className="accounting-table";
+    const head=document.createElement("tr");
+    for(const label of ["Row","Date","Description","Amount","Candidate status","Register IDs"]){const th=document.createElement("th");th.textContent=label;head.append(th);}table.append(head);
+    for(const row of result.comparison.rows){const tr=document.createElement("tr");for(const value of [row.row,row.date,row.description,row.amount,row.status,row.candidate_ids.join(", ")]){const td=document.createElement("td");td.textContent=value;tr.append(td);}table.append(tr);}
+    const p=document.createElement("p");p.textContent=result.evidence+" · "+Object.entries(result.comparison.counts).map(([k,v])=>k+": "+v).join(" · ");box.replaceChildren(p,table);
+  }
+  async function refreshStatementHistory(selected=""){
+    const rows=await rpc("history",{name:active.name},false,statementBase);
+    el("statement-history").replaceChildren(new Option("Select comparison",""),...rows.map(r=>new Option(r.checked_at+" · "+r.account_id,r.name)));
+    el("statement-history").value=selected;
+  }
+  el("statement-balance").addEventListener("click",()=>perform(async()=>{
+    if(!active||dirty)return;
+    showBalance(await rpc("balance",{name:active.name},false,statementBase));el("statement-results").replaceChildren();
+  }));
+  el("statement-compare").addEventListener("click",()=>perform(async()=>{
+    if(!active||dirty||!el("master-snapshot").value)throw Error("Save statement and select an account snapshot first.");
+    if(!window.confirm("Confirm CSV belongs to this company, account and currency. Compare only; no posting."))return;
+    const row=await rpc("check",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value.trim(),register_csv:el("statement-register").value,confirmation:"AUTHORIZED_REGISTER_COMPARISON"},true,statementBase);
+    renderComparison(row.result);await refreshStatementHistory(row.name);
+  }));
+  el("statement-refresh").addEventListener("click",()=>perform(()=>refreshStatementHistory()));
+  el("statement-history").addEventListener("change",()=>perform(async()=>{
+    if(!el("statement-history").value)return;
+    const row=await rpc("open_check",{name:active.name,check_name:el("statement-history").value},false,statementBase);renderComparison(row.result);
   }));
   window.addEventListener("beforeunload", event=>{if(dirty){event.preventDefault();event.returnValue="";}});
   perform(companies);

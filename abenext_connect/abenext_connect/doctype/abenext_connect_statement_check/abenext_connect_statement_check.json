@@ -1,0 +1,91 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Statement Check",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "fields": [
+    {
+      "fieldname": "draft",
+      "label": "Draft",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Document Draft",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "draft_revision",
+      "label": "Draft revision",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Master snapshot",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Snapshot",
+      "read_only": 1
+    },
+    {
+      "fieldname": "account_id",
+      "label": "Account ListID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "register_digest",
+      "label": "Register checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Draft checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "checked_at",
+      "label": "Checked at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "checked_by",
+      "label": "Checked by",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "result_json",
+      "label": "Private comparison",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1
+    }
+  ],
+  "field_order": [
+    "draft",
+    "configuration",
+    "draft_revision",
+    "snapshot",
+    "account_id",
+    "register_digest",
+    "review_digest",
+    "checked_at",
+    "checked_by",
+    "result_json"
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
