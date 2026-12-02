@@ -19,7 +19,9 @@
     "state",
     "prepared_at",
     "prepared_by",
-    "operation_key"
+    "operation_key",
+    "remote_id",
+    "remote_revision"
   ],
   "fields": [
     {
@@ -118,6 +120,18 @@
       "label": "Operation journal",
       "fieldtype": "Link",
       "options": "Abenext Connect Sync Operation",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Verified remote ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_revision",
+      "label": "Verified remote revision",
+      "fieldtype": "Data",
       "read_only": 1
     }
   ],

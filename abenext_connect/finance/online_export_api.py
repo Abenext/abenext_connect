@@ -115,6 +115,8 @@ def dispatch_sandbox(plan,confirmation):
         frappe.throw("Confirm one sandbox posting.",frappe.ValidationError)
     initial=frappe.get_doc(DOCTYPE,plan)
     cfg,company,owner=online._context(initial.configuration)
+    if online._doc(cfg,company,owner).environment!="Sandbox":
+        frappe.throw("Only sandbox posting is available.",frappe.PermissionError)
     entitlements.require_scoped("connect.finance",owner.name,company.name)
     if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
         frappe.throw("Sandbox write infrastructure not verified.",frappe.PermissionError)
@@ -124,6 +126,7 @@ def dispatch_sandbox(plan,confirmation):
     with probe._lock():
         row=frappe.get_doc(DOCTYPE,plan)
         candidate=json.loads(row.candidate_json)
+        cfg,company,owner=online._context(row.configuration)
         connection=online._doc(cfg,company,owner)
         generation=connection.connection_generation
         mapping=rules.fingerprint(connection.environment,connection.realm_id)
@@ -160,8 +163,12 @@ def dispatch_sandbox(plan,confirmation):
             if engine.check_duplicate("Sandbox",connection.realm_id,bearer,candidate)["matches"]:raise ValueError("Possible duplicate")
             online_write.wire(candidate)
             return candidate
+        def verify(evidence,ack):
+            proof=online_write.read_back("Sandbox",connection.realm_id,bearer,evidence,ack)
+            frappe.db.set_value(DOCTYPE,row.name,{"remote_id":proof["id"],"remote_revision":proof["sync_token"]})
+            return proof["verified"]
         result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=expected,scope=scope,
             authorize=authorize,preflight=preflight,
             transmit=lambda evidence:online_write.create("Sandbox",connection.realm_id,bearer,evidence,expected),
-            read_back=lambda evidence,ack:online_write.read_back("Sandbox",connection.realm_id,bearer,evidence,ack)["verified"])
+            read_back=verify)
         return result

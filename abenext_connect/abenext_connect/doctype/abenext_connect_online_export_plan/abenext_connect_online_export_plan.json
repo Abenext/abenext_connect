@@ -82,6 +82,18 @@
       "label": "State",
       "fieldtype": "Data",
       "read_only": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Verified remote ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_revision",
+      "label": "Verified remote revision",
+      "fieldtype": "Data",
+      "read_only": 1
     }
   ],
   "field_order": [
@@ -95,7 +107,9 @@
     "duplicate_json",
     "prepared_at",
     "prepared_by",
-    "state"
+    "state",
+    "remote_id",
+    "remote_revision"
   ],
   "permissions": [],
   "track_changes": 0
