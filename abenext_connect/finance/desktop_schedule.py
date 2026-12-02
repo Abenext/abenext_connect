@@ -104,8 +104,9 @@ def status():
     row = _row()
     if not row:
         return {"enabled": False, "status": "Not configured"}
-    return {"enabled": bool(_current(row)), "configuration": row.configuration,
-            "interval_minutes": row.interval_minutes, "status": row.run_status,
+    active = bool(_current(row))
+    return {"enabled": active, "configuration": row.configuration,
+            "interval_minutes": row.interval_minutes, "status": row.run_status if active else "Disabled, expired or configuration changed",
             "last_snapshot": row.last_snapshot, "expires_epoch": row.expires_epoch}
 
 

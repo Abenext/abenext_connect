@@ -37,7 +37,7 @@ def save_snapshot(name, username):
                 or state["status"] != "Snapshot complete"
                 or not state.get("company_verified")):
             frappe.throw("No complete authorized snapshot is available.", frappe.ValidationError)
-        result = persist_completed(state, username)
+        result = persist_completed(state, state["run_id"] if state.get("scheduled") else username)
         frappe.db.commit()
         return result
 
