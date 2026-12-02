@@ -19,7 +19,18 @@
 <p id="review-notice" class="notice" role="status" aria-live="polite"></p></form></article>
 <article><h2>Review results</h2><span class="status-label">Manual review required</span>
 <dl><dt>Category</dt><dd id="review-category">—</dd><dt>Document type</dt><dd id="review-kind">—</dd><dt>Classification</dt><dd id="review-confidence">—</dd><dt>Reason</dt><dd id="review-reason">—</dd><dt>Reference candidates</dt><dd id="review-ref">—</dd><dt>Date candidates</dt><dd id="review-date">—</dd></dl>
-<p>These suggestions cannot authorize accounting posting.</p></article></div></section></main>
+<p>These suggestions cannot authorize accounting posting.</p></article></div>
+<article id="accounting-review" class="accounting-review" hidden>
+<h2>Accounting data workspace</h2>
+<p>Confirm the document type, correct extracted field suggestions, and enter line or statement rows. Changes are temporary in this browser; nothing is saved or posted.</p>
+<label for="accounting-type">Document type</label><select id="accounting-type"></select>
+<p id="accounting-route" role="status"></p>
+<div id="accounting-fields" class="accounting-fields"></div>
+<h3>Transaction / statement rows</h3><p>Rows are manually entered in this sample-text checkpoint. Full OCR table extraction is not yet connected.</p>
+<div class="accounting-table-wrap"><table class="accounting-table"><thead id="accounting-head"></thead><tbody id="accounting-rows"></tbody></table></div>
+<button type="button" class="cta" id="accounting-add-row">Add row</button>
+<p class="notice">Review only · No accounting posting</p>
+</article></section></main>
 <script src="/assets/abenext_connect/connect/document-review.js" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as site Administrator for this diagnostic.</p><a class="cta" href="/login?redirect-to=%2Fconnect-document-review">Sign in</a></main>{% endif %}
 </body></html>

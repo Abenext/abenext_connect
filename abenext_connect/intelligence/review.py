@@ -3,6 +3,7 @@ from dataclasses import asdict
 import hashlib
 import re
 from .classifier import MAX_TEXT_CHARS, classify_text
+from .document_types import catalog, review_fields, suggested_type
 
 
 def review_text(text):
@@ -16,7 +17,10 @@ def review_text(text):
     # currency or transaction direction, and never turn OCR text into posting.
     refs = re.findall(r"(?im)^\s*(?:invoice|bill)\s*(?:no\.?|number|#)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9._/-]{0,59})\s*$", normalized)
     dates = re.findall(r"(?im)^\s*(?:invoice date|bill date|date)\s*[:#]?\s*(\d{4}-\d{2}-\d{2})\s*$", normalized)
+    kind = suggested_type(result)
     return {"classification": result,
+            "suggested_type": kind, "review_catalog": catalog(),
+            "field_candidates": review_fields(normalized, kind),
             "text_digest": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
             "reference_candidates": sorted(set(refs))[:10],
             "date_candidates": sorted(set(dates))[:10],
