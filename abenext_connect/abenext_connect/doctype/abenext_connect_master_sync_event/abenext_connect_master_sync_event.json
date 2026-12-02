@@ -1,0 +1,122 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Master Sync Event",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "provider",
+    "mapping_key",
+    "kind",
+    "remote_id",
+    "master_mapping",
+    "snapshot",
+    "action",
+    "evidence_json",
+    "actor",
+    "recorded_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider",
+      "label": "Provider",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "mapping_key",
+      "label": "Mapping",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "kind",
+      "label": "Master type",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Provider ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "master_mapping",
+      "label": "Master mapping",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Master Mapping",
+      "reqd": 1
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Capture ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "action",
+      "label": "Action",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "evidence_json",
+      "label": "Evidence",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "actor",
+      "label": "Actor",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "recorded_at",
+      "label": "Recorded at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

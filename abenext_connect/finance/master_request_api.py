@@ -144,7 +144,7 @@ def decide(name,decision,note):
         cfg,company,owner,snap,rows,counts=drafts._validate(_snapshot,row.configuration,row.online_snapshot if row.provider=="Online" else row.snapshot)
         mapping=_scope_key(cfg,snap)
         result=json.loads(row.request_json)
-        if cfg.provider!=(row.provider or "Desktop") or row.customer!=owner.name or row.company_scope!=company.name or row.scope_key!=mapping or row.snapshot_digest!=snap.content_digest or rules.fingerprint(result,owner.name,company.name,str(cfg.modified),snap.name,snap.content_digest,snap.scope_key)!=row.request_digest:
+        if cfg.provider!=(row.provider or "Desktop") or row.customer!=owner.name or row.company_scope!=company.name or row.scope_key!=mapping or row.snapshot_digest!=snap.content_digest or rules.fingerprint(result,owner.name,company.name,str(cfg.modified),snap.name,snap.content_digest,mapping)!=row.request_digest:
             frappe.throw("Frozen evidence changed.",frappe.ValidationError)
         frappe.db.set_value(DOCTYPE,row.name,{"status":decision,"decided_by":actor,"decided_at":now_datetime(),"decision_note":note})
         frappe.db.commit()

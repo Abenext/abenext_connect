@@ -1,0 +1,136 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Master Mapping",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "configuration",
+    "configuration_revision",
+    "provider",
+    "mapping_key",
+    "kind",
+    "remote_id",
+    "local_name",
+    "baseline_name",
+    "baseline_version",
+    "baseline_snapshot",
+    "local_revision",
+    "direction",
+    "last_action",
+    "last_snapshot"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider",
+      "label": "Provider",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "mapping_key",
+      "label": "Mapping",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "kind",
+      "label": "Master type",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Provider ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "local_name",
+      "label": "Local name",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "length": 256
+    },
+    {
+      "fieldname": "baseline_name",
+      "label": "Last acknowledged name",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "length": 256
+    },
+    {
+      "fieldname": "baseline_version",
+      "label": "Acknowledged provider version",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "baseline_snapshot",
+      "label": "Acknowledged capture",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "local_revision",
+      "label": "Local revision",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "default": 0
+    },
+    {
+      "fieldname": "direction",
+      "label": "Direction",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Import only\nExport only\nTwo-way"
+    },
+    {
+      "fieldname": "last_action",
+      "label": "Last comparison",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_snapshot",
+      "label": "Last compared capture",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
