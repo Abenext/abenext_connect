@@ -27,9 +27,9 @@
     </section>
   </main>
   {% elif is_guest %}
-  <main class="message"><h1>Sign in to Connect</h1><p>Foundation access is restricted to the site Administrator.</p><a class="cta" href="/login?redirect-to=%2Fconnect">Sign in</a></main>
+  <main class="message"><h1>Sign in to Connect</h1><p>Foundation access is restricted to the site Administrator.</p><a class="cta" href="/connect-login?next=/connect">Sign in</a></main>
   {% else %}
-  <main class="message"><h1>Access restricted</h1><p>This development milestone is available only to the site Administrator.</p></main>
+  <main class="message"><h1>Access restricted</h1><p>This development milestone is available only to the site Administrator.</p><a class="cta" href="/connect-login?next=/connect">Switch account</a></main>
   {% endif %}
 </body>
 </html>

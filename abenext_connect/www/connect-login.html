@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in | Abenext Connect</title><link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css"></head>
+<body><header>{% include 'templates/includes/connect_brand.html' %}<small>Secure sign-in</small></header>
+<main class="message connect-login" id="connect-login-app" data-next="{{ next_route | e }}" data-csrf="{{ csrf_token | e }}">
+{% if is_guest %}
+<h1>Sign in to Connect</h1><p>Use your existing Frappe account. Integration setup requires the site Administrator.</p>
+<form id="connect-login-form" method="post">
+<label for="connect-user">Username or email</label><input id="connect-user" name="usr" autocomplete="username" required>
+<label for="connect-password">Password</label><input id="connect-password" name="pwd" type="password" autocomplete="current-password" required>
+<button type="submit" class="cta" id="connect-login-submit" disabled>Sign in</button>
+</form>
+<p><a href="/login?redirect-to={{ next_route | e }}">Standard site login / two-factor authentication / password reset</a></p>
+{% else %}
+<h1>{% if is_admin %}Signed in{% else %}Switch account{% endif %}</h1><p>Current account: <strong>{{ user_id | e }}</strong></p>
+{% if is_admin or next_route == '/connect-client' or next_route == '/connect-accounting-approvals' or next_route == '/connect-masters' %}<a class="cta" href="{{ next_route | e }}">Continue to Connect</a>{% else %}<p>Integration setup requires Administrator. Sign out of this account to sign in with the authorized account.</p>{% endif %}
+<p>Signing out also signs you out of other Abenext apps in this browser session.</p>
+<button type="button" class="cta" id="connect-switch" disabled>Sign out and switch account</button>
+{% endif %}
+<p id="connect-login-status" role="status" aria-live="polite"></p><noscript>JavaScript is required. Use the <a href="/login">standard site login</a>.</noscript>
+</main><script src="/assets/abenext_connect/connect/login.js" defer></script></body></html>

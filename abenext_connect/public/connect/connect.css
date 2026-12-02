@@ -21,3 +21,9 @@ header .connect-brand strong{color:#fff;letter-spacing:-.035em;font-size:1.15rem
 .layout>nav a[aria-current=page]{background:var(--cta);color:white;font-weight:700}
 @media(min-width:721px){header{padding:1rem 1.25rem}.layout>nav{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;min-width:0}}
 @media(max-width:720px){.connect-brand img{width:108px;height:34px}.layout>nav{border-right:0;border-bottom:1px solid #233047}}
+
+.connect-login label{display:block;font-weight:650;margin:.9rem 0 .35rem}
+.connect-login input{display:block;width:100%;padding:.7rem .85rem;border:1px solid var(--border);border-radius:.55rem;font:inherit;background:white}
+.connect-login form .cta{margin-top:1.2rem;width:100%}
+.connect-login .cta:disabled{opacity:.55;cursor:not-allowed}
+.connect-login p a{color:var(--cta)}
