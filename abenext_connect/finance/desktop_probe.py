@@ -146,6 +146,8 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         from . import desktop_schedule
         if desktop_schedule.available():
             frappe.throw("Disable the scheduled test before starting a manual test.", frappe.ValidationError)
+        if _active() and (_read(_active()) or {}).get("persistent_registration"):
+            frappe.throw("Persistent Desktop session is active.",frappe.ValidationError)
         _clear_active()
         _write(username, state)
         _cache().set_value(ACTIVE, username, expires_in_sec=TTL)
@@ -176,7 +178,10 @@ def _authenticate(params):
     with _lock():
         state = _read(user)
         if not state or state.get("scheduled"):
-            from . import desktop_schedule
+            from . import desktop_schedule, desktop_registration
+            result = desktop_registration.authenticate(user, password)
+            if result is not None:
+                return result
             result = desktop_schedule.authenticate(user, password)
             if result is not None:
                 return result
@@ -205,7 +210,8 @@ def _callback(operation, params):
         if not state or not hmac.compare_digest(state["ticket"], ticket):
             return _invalid(operation)
         if state.get("scheduled"):
-            from . import desktop_schedule
+            from . import desktop_schedule, desktop_registration
+            desktop_schedule = desktop_registration if state.get("persistent_registration") else desktop_schedule
             if not desktop_schedule.session_valid(state, user):
                 return _invalid(operation)
         if operation == "getLastError":
@@ -363,8 +369,8 @@ def _invalid(operation):
 def soap():
     try:
         if not _active():
-            from . import desktop_schedule
-            if not desktop_schedule.available():
+            from . import desktop_schedule, desktop_registration
+            if not desktop_schedule.available() and not desktop_registration.available():
                 return Response("Diagnostic unavailable", status=403, mimetype="text/plain", headers={"Cache-Control": "no-store"})
         if not frappe.request.content_length or frappe.request.content_length > protocol.MAX_XML:
             raise ValueError("Invalid request size")

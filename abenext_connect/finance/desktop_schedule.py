@@ -72,6 +72,8 @@ def enable(name, company_file, confirmation):
               "last_start_epoch": "0", "interval_minutes": interval, "enabled": 1,
               "last_snapshot": None, "run_status": "Waiting for Web Connector"}
     with probe._lock():
+        if probe._active() and (probe._read(probe._active()) or {}).get("persistent_registration"):
+            frappe.throw("Persistent Desktop session is active.",frappe.ValidationError)
         if probe._active():
             probe._clear_active()
         if frappe.db.exists(DOCTYPE, REGISTRATION):

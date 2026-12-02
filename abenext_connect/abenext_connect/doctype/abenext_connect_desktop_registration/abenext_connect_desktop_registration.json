@@ -1,0 +1,134 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Desktop Registration",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "customer",
+    "company_scope",
+    "configuration_revision",
+    "company_file",
+    "connector_user",
+    "credential_hash",
+    "generation",
+    "frequency",
+    "requested",
+    "last_start",
+    "last_snapshot",
+    "run_status",
+    "changed_by",
+    "changed_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "unique": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "company_file",
+      "label": "Windows company file",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "length": 512
+    },
+    {
+      "fieldname": "connector_user",
+      "label": "Connector username",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "credential_hash",
+      "label": "Credential hash",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "generation",
+      "label": "Credential generation",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "frequency",
+      "label": "Frequency",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Manual\n15 minutes\n30 minutes\nHourly"
+    },
+    {
+      "fieldname": "requested",
+      "label": "Requested read access",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "last_start",
+      "label": "Last start UTC epoch",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_snapshot",
+      "label": "Last snapshot",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Snapshot"
+    },
+    {
+      "fieldname": "run_status",
+      "label": "Status",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "changed_by",
+      "label": "Changed by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "changed_at",
+      "label": "Changed at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
