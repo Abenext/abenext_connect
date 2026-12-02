@@ -174,7 +174,7 @@ def receive(**kwargs):
         elif provider=="Twilio WhatsApp" and req.mimetype=="application/x-www-form-urlencoded":
             if req.headers.get("X-Twilio-Signature-Algorithm") or req.headers.get("X-Twilio-Signing-Key-Sid"):
                 raise ValueError("Shared-key signature configuration not supported")
-            messages=policy.twilio(raw,req.headers.get("X-Twilio-Signature"),secret,_url(channel),account,identity)
+            messages=policy.twilio(raw,req.headers.get("X-Twilio-Signature"),secret,_url(channel),account,identity,include_media=True)
         else:raise ValueError("Unsupported content type")
         with probe._lock():
             row,ch,owner,company,cfg=_resolve(channel)

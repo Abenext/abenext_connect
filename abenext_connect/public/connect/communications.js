@@ -29,6 +29,7 @@
    const selected=channels.find(r=>r.name===v("comm-channel"));
    for(const id of ["comm-email-auto-request","comm-email-auto-status","comm-email-auto-save"])el(id).disabled=busy||!selected||selected.provider!=="Frappe Email";
    for(const id of ["comm-media-version","comm-media-token","comm-media-configure"])el(id).disabled=busy||!selected||selected.provider!=="Meta WhatsApp";
+   for(const id of ["comm-twilio-media-key","comm-twilio-media-secret","comm-twilio-media-save"])el(id).disabled=busy||!selected||selected.provider!=="Twilio WhatsApp";
    el("comm-call-prepare").disabled=busy||!v("comm-company")||!v("comm-call-member");
    el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
    const botSelected=!!selected&&selected.provider!=="Frappe Email";
@@ -130,7 +131,7 @@
  }
  function clearChannelDetails(){
    el("comm-email-auto-request").checked=false;el("comm-email-auto-result").textContent="";
-   el("comm-media-token").value="";el("comm-media-version").value="";clearBot();
+   el("comm-media-token").value="";el("comm-media-version").value="";el("comm-twilio-media-key").value="";el("comm-twilio-media-secret").value="";clearBot();
  }
  function cells(container,values){const tr=document.createElement("tr");for(const value of values){const td=document.createElement("td");td.textContent=value;tr.append(td);}el(container).append(tr);}
  async function loadExtended(){
@@ -142,7 +143,7 @@
      const p=document.createElement("p");p.textContent=row.filename+" · "+row.status+(row.draft?" · "+row.draft:"");
      if(row.status==="Received"){const b=document.createElement("button");b.textContent="Queue verified download";b.addEventListener("click",()=>perform(async()=>{
        if(!window.confirm("Confirm authorized download of the signed media receipt. File must pass isolated screening."))return;
-       await rpc("queue",{...scope,receipt:row.name,confirmation:"CONFIRM_AUTHORIZED_META_MEDIA"},true,mediaBase);await loadInbox();
+       await rpc("queue",{...scope,receipt:row.name,confirmation:row.provider==="Twilio WhatsApp"?"CONFIRM_AUTHORIZED_TWILIO_MEDIA":"CONFIRM_AUTHORIZED_META_MEDIA"},true,mediaBase);await loadInbox();
      }));p.append(" ",b);}el("comm-media-list").append(p);
    }
    for(const row of await rpc("history",scope,false,callBase)){const p=document.createElement("p");p.textContent=row.recipient_user+" · "+row.purpose+" · "+row.status;el("comm-call-list").append(p);}
@@ -200,6 +201,11 @@
    botState={opted_out:result.opted_out,handed_over:result.handed_over};el("comm-bot-output").textContent=result.action+"\n"+result.reply+"\nLocal preview — nothing sent.";
  }));
  el("comm-bot-reset").addEventListener("click",()=>{botState={opted_out:false,handed_over:false};el("comm-bot-output").textContent="Local conversation reset.";});
+ el("comm-twilio-media-save").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm the exact Twilio account and API key."))return;
+   try{await rpc("configure_twilio",{...selection(),api_key_sid:v("comm-twilio-media-key"),api_key_secret:v("comm-twilio-media-secret"),confirmation:"CONFIRM_TWILIO_MEDIA_ACCOUNT"},true,mediaBase);}
+   finally{el("comm-twilio-media-secret").value="";}
+ }));
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});
 })();

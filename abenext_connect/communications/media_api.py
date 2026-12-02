@@ -8,7 +8,7 @@ from abenext_connect.files import storage_api as storage
 from abenext_connect.intelligence import draft_api as drafts,approval_policy as rules
 from abenext_connect.intelligence.full_extract import scan_original
 from abenext_connect.intelligence.ocr_sandbox import sandbox_runner,ScreeningRejected
-from . import api,webhook_api as web,media_policy as policy
+from . import api,webhook_api as web,media_policy as policy,twilio_transport as twilio
 
 SETTING="Abenext Connect Media Setting"
 RECEIPT="Abenext Connect Media Receipt"
@@ -18,7 +18,7 @@ FIELDS=("provider_message_id","sender_address","media_id","media_type","content_
 def persist_receipts(events,webhook,ch,owner,company,cfg):
     # Called under the signed webhook lock; caller commits atomically with text.
     for event in events:
-        name=c.rules.key("meta-media",ch.name,event["provider_message_id"])
+        name=(c.rules.key("meta-media",ch.name,event["provider_message_id"]) if ch.provider=="Meta WhatsApp" else c.rules.key("twilio-media",ch.name,event["provider_message_id"],event["media_id"]))
         checksum=rules.fingerprint(event)
         if frappe.db.exists(RECEIPT,name):
             old=c._get(RECEIPT,name)
@@ -63,7 +63,7 @@ def _scope(row):
     ch=c._get(api.CHANNEL,row.channel)
     api._bound(ch,row.company_scope)
     webhook=web._setting(ch);setting=_setting(ch)
-    if (ch.provider!="Meta WhatsApp" or int(row.channel_revision)!=int(ch.revision)
+    if (ch.provider not in ("Meta WhatsApp","Twilio WhatsApp") or int(row.channel_revision)!=int(ch.revision)
         or not web._current(webhook,ch,owner,company,cfg) or int(row.webhook_generation)!=int(webhook.generation)
         or not web._effective(webhook,ch,owner,company,cfg) or not setting
         or int(setting.channel_revision)!=int(ch.revision)):
@@ -74,23 +74,25 @@ def _scope(row):
         entitlements.require_scoped(feature,owner.name,company.name)
     p=storage._policy(owner.name)
     if not(p and p.enabled and storage._operator_ready() and
-        all(frappe.conf.get(k) is True for k in ("abenext_connect_meta_media_verified","abenext_connect_full_ocr_verified","abenext_connect_ocr_worker_enabled"))):
+        all(frappe.conf.get(k) is True for k in (("abenext_connect_meta_media_verified" if ch.provider=="Meta WhatsApp" else "abenext_connect_twilio_media_verified"),"abenext_connect_full_ocr_verified","abenext_connect_ocr_worker_enabled"))):
         raise ValueError("Media download and screening infrastructure not verified")
     return cfg,ch,setting
 
 
 def _view(row):
-    return {"name":row.name,"filename":row.filename,"status":row.status,"draft":row.draft or "","sender":row.sender_address}
+    return {"name":row.name,"filename":row.filename,"status":row.status,"draft":row.draft or "","sender":row.sender_address,"provider":frappe.db.get_value(api.CHANNEL,row.channel,"provider")}
 
 
 @frappe.whitelist(methods=["POST"])
 def queue(company_scope,receipt,confirmation):
     probe._admin()
-    if confirmation!="CONFIRM_AUTHORIZED_META_MEDIA":frappe.throw("Confirm authorized media download.",frappe.ValidationError)
+    if confirmation!="CONFIRM_AUTHORIZED_META_MEDIA" and confirmation!="CONFIRM_AUTHORIZED_TWILIO_MEDIA":frappe.throw("Confirm authorized media download.",frappe.ValidationError)
     with probe._lock():
         row=c._get(RECEIPT,receipt)
         api._bound(row,company_scope)
         cfg,ch,setting=drafts._validate(_scope,row)
+        if confirmation!=("CONFIRM_AUTHORIZED_META_MEDIA" if ch.provider=="Meta WhatsApp" else "CONFIRM_AUTHORIZED_TWILIO_MEDIA"):
+            frappe.throw("Confirm exact provider.",frappe.ValidationError)
         if row.status!="Received":return _view(row)
         if frappe.db.count(RECEIPT,{"status":["in",["Queued","Screening","Interrupted - review"]]})>=3:
             frappe.throw("Media queue limit reached.",frappe.ValidationError)
@@ -119,12 +121,14 @@ def run(receipt,token):
             values={k:row.get(k) for k in FIELDS}
             credential=setting.get_password("access_token")
             graph_version=setting.graph_version;phone=ch.identity
+            provider=ch.provider;account=web._setting(ch).provider_account;key=setting.api_key_sid
             frappe.db.set_value(RECEIPT,row.name,"status","Screening");frappe.db.commit()
-        name,mime,raw,digest=policy.download(values,phone,graph_version,credential)
+        name,mime,raw,digest=(policy.download(values,phone,graph_version,credential) if provider=="Meta WhatsApp" else twilio.download(values,account,phone,key,credential))
         scan_original(raw,runner=sandbox_runner)
         with probe._lock():
             row,cfg,ch,setting=_state(receipt,token,"Screening")
-            if digest!=row.content_digest or mime!=row.media_type:raise ValueError("Media changed")
+            if (ch.provider=="Meta WhatsApp" and digest!=row.content_digest) or mime!=row.media_type:raise ValueError("Media changed")
+            if ch.provider=="Twilio WhatsApp" and row.content_digest!="not-provided":raise ValueError("Twilio receipt integrity differs")
             doc=drafts.persist_original(cfg,name,mime,raw,digest)
             if doc.storage_customer!=row.customer or doc.storage_company!=row.company_scope:raise ValueError("Private storage required")
             frappe.db.set_value(RECEIPT,row.name,{"status":"Imported","token":"","draft":doc.name});frappe.db.commit()
@@ -144,3 +148,25 @@ def history(company_scope):
     return [_view(c._get(RECEIPT,r.name)) for r in frappe.get_all(RECEIPT,filters={
         "customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
         "configuration_revision":str(cfg.modified)},fields=["name"],limit_page_length=100,order_by="creation desc")]
+
+
+@frappe.whitelist(methods=["POST"])
+def configure_twilio(company_scope,channel,api_key_sid,api_key_secret,confirmation):
+    probe._admin()
+    if confirmation!="CONFIRM_TWILIO_MEDIA_ACCOUNT":frappe.throw("Confirm exact Twilio account.",frappe.ValidationError)
+    with probe._lock():
+        ch,owner,company,cfg=web._context(company_scope,channel)
+        if ch.provider!="Twilio WhatsApp":frappe.throw("Select Twilio channel.",frappe.ValidationError)
+        drafts._validate(twilio.sid,api_key_sid,"SK")
+        if not isinstance(api_key_secret,str) or not 16<=len(api_key_secret)<=256 or any(ord(x)<33 or ord(x)>126 for x in api_key_secret):
+            frappe.throw("Invalid API key secret.",frappe.ValidationError)
+        row=_setting(ch)
+        if row:api._bound(row,company_scope)
+        values={"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
+            "configuration_revision":str(cfg.modified),"channel":ch.name,"channel_revision":int(ch.revision),
+            "api_key_sid":api_key_sid,"access_token":api_key_secret,"graph_version":"",
+            "generation":int(row.generation)+1 if row else 1}
+        if row:row.update(values);row.save(ignore_permissions=True)
+        else:c._insert(SETTING,c.rules.key("meta-media-setting",ch.name),values)
+        frappe.db.commit()
+        return {"configured":True,"download_verified":False}

@@ -14,7 +14,8 @@
     "channel_revision",
     "access_token",
     "graph_version",
-    "generation"
+    "generation",
+    "api_key_sid"
   ],
   "fields": [
     {
@@ -79,6 +80,12 @@
       "fieldname": "generation",
       "label": "Generation",
       "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "api_key_sid",
+      "label": "Twilio API key SID",
+      "fieldtype": "Data",
       "read_only": 1
     }
   ],

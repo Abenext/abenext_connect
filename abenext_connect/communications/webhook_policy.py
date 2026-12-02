@@ -100,7 +100,7 @@ def meta(raw,signature,signing_secret,waba,phone_id,include_media=False):
     return rows
 
 
-def twilio(raw,signature,signing_secret,callback_url,account_sid,recipient,validator_factory=None):
+def twilio(raw,signature,signing_secret,callback_url,account_sid,recipient,validator_factory=None,include_media=False):
     _raw(raw)
     if not isinstance(signature,str) or len(signature)>128:raise PermissionError("Invalid signature")
     # Official SDK handles signature computation and all form values.
@@ -117,6 +117,9 @@ def twilio(raw,signature,signing_secret,callback_url,account_sid,recipient,valid
         raise PermissionError("Account or channel differs")
     sender=params.get("From","")
     if not sender.startswith("whatsapp:"):raise ValueError("Not WhatsApp")
-    if params.get("NumMedia")!="0":return []
+    if params.get("NumMedia")!="0":
+        if not include_media:return []
+        from .twilio_transport import references
+        return references(params,account_sid,recipient)
     if not re.fullmatch(r"(?:SM|MM)[0-9a-fA-F]{32}",params.get("MessageSid","")):raise ValueError("Invalid message SID")
     return [message(params["MessageSid"],sender[9:],params.get("Body"))]
