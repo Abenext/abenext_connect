@@ -1,0 +1,29 @@
+name: Connect offline checks
+on:
+  push:
+    branches: [main, legacy-parity-c2]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Python syntax
+        run: python -m compileall -q abenext_connect tests tools
+      - name: Offline unit tests
+        run: python -m unittest discover -s tests -v
+      - name: JavaScript syntax
+        run: find abenext_connect/public -name '*.js' -print0 | xargs -0 -r -n1 node --check
