@@ -6,10 +6,11 @@
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
+  const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-submit",
-    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search"];
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
@@ -19,6 +20,11 @@
     el("ocr-check").disabled = busy || !active;
     el("ocr-apply").disabled = busy || !active || !ocrResult;
     el("master-search").disabled = busy || !active || !el("master-snapshot").value;
+    const locked = active && ["Pending Approval","Approved for review"].includes(active.status);
+    for (const id of ["doc-save","doc-ready","doc-remove","ocr-run","ocr-apply","review-submit","accounting-type","accounting-add-row"]) if (locked) el(id).disabled = true;
+    if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = true;
+    el("approval-validate").disabled = busy || !active || dirty || locked;
+    el("approval-submit").disabled = busy || !active || dirty || active.status !== "Ready for review";
   }
   async function rpc(method, data = {}, post = false, endpoint = base) {
     const options = {method: post ? "POST" : "GET", credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}};
@@ -49,7 +55,7 @@
     previewUrl = null; el("doc-preview").replaceChildren();
     el("doc-workspace").hidden = true; el("review-text").value = "";
     el("review-notice").textContent = ""; el("review-classification").textContent = "";
-    el("doc-save-status").textContent = "";
+    el("doc-save-status").textContent = ""; el("approval-status").textContent = "";
   }
   async function companies() {
     const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
@@ -153,13 +159,13 @@
     if (!window.confirm("Changing document type clears editable fields and rows. Continue?")) {
       el("accounting-type").value=el("accounting-type").dataset.current; return;
     }
-    render(el("accounting-type").value); dirty=true;
+    render(el("accounting-type").value); dirty=true; controls();
   });
   el("accounting-add-row").addEventListener("click", () => {
     if (!active) return;
-    appendRow(active.catalog[el("accounting-type").value]); dirty=true;
+    appendRow(active.catalog[el("accounting-type").value]); dirty=true; controls();
   });
-  el("accounting-review").addEventListener("input", () => {dirty=true;});
+  el("accounting-review").addEventListener("input", event => { if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true; controls();} });
   el("review-submit").addEventListener("click", () => perform(async () => {
     if (!active || !el("review-text").value.trim()) throw Error("Paste readable extracted text first.");
     if (!window.confirm("Replace current editable fields with OCR text suggestions?")) return;
@@ -227,6 +233,16 @@
       p.textContent=item.name+" · "+item.subtype+" · "+item.list_id+(item.account_type?" · "+item.account_type:"");
       output.append(p);
     }
+  }));
+  el("approval-validate").addEventListener("click",()=>perform(async()=>{
+    const result=await rpc("validate_saved",{name:active.name,snapshot:el("master-snapshot").value},false,approvalBase);
+    el("approval-status").textContent=result.mode+(result.local_duplicate?" · Duplicate local review found":" · No local duplicate flagged")+". "+result.warnings.join(" ");
+  }));
+  el("approval-submit").addEventListener("click",()=>perform(async()=>{
+    if (!active || dirty || !window.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;
+    const result=await rpc("submit",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value},true,approvalBase);
+    active.status=result.status; el("review-state").textContent=result.status; el("approval-status").textContent="Submitted to "+result.reviewer+". No QuickBooks posting.";
+    await refresh(active.name);
   }));
   window.addEventListener("beforeunload", event=>{if(dirty){event.preventDefault();event.returnValue="";}});
   perform(companies);
