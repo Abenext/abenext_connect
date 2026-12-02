@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document review | Abenext Connect</title>
+<link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
+</head>
+<body><header><strong>Abenext <span>Connect</span></strong><small>Private development · Text review</small></header>
+{% if allowed %}
+<main class="layout" id="review-app" data-csrf="{{ csrf_token | e }}">
+{% set active_page = 'review' %}{% include 'templates/includes/connect_nav.html' %}
+<section><p class="eyebrow">Document intelligence</p><h1>Document review</h1>
+<p class="page-intro">Test classification with readable, non-sensitive sample text. This diagnostic does not upload files, store text, run an external AI provider or post transactions.</p>
+<div class="review-grid">
+<article><h2>Source text</h2><form id="review-form">
+<label for="review-text">Paste extracted document text</label>
+<textarea id="review-text" required maxlength="28000" placeholder="Paste sample invoice, statement or receipt text"></textarea>
+<p>For testing only. Remove confidential details first.</p>
+<button type="submit" class="cta" id="review-submit">Classify document</button>
+<p id="review-notice" class="notice" role="status" aria-live="polite"></p></form></article>
+<article><h2>Review results</h2><span class="status-label">Manual review required</span>
+<dl><dt>Category</dt><dd id="review-category">—</dd><dt>Document type</dt><dd id="review-kind">—</dd><dt>Classification</dt><dd id="review-confidence">—</dd><dt>Reason</dt><dd id="review-reason">—</dd><dt>Reference candidates</dt><dd id="review-ref">—</dd><dt>Date candidates</dt><dd id="review-date">—</dd></dl>
+<p>These suggestions cannot authorize accounting posting.</p></article></div></section></main>
+<script src="/assets/abenext_connect/connect/document-review.js" defer></script>
+{% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as site Administrator for this diagnostic.</p><a class="cta" href="/login?redirect-to=%2Fconnect-document-review">Sign in</a></main>{% endif %}
+</body></html>

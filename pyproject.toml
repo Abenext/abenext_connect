@@ -13,4 +13,4 @@ dependencies = []
 include = ["abenext_connect*"]
 
 [tool.setuptools.package-data]
-abenext_connect = ["modules.txt", "patches.txt", "www/*.html", "public/connect/*", "abenext_connect/doctype/*/*.json"]
+abenext_connect = ["modules.txt", "patches.txt", "www/*.html", "templates/includes/*.html", "public/connect/*", "abenext_connect/doctype/*/*.json"]

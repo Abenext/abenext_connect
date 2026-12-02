@@ -11,10 +11,10 @@
 <header><strong>Abenext <span>Connect</span></strong><small>Private development · Controlled integration test</small></header>
 {% if allowed %}
 <main class="layout" id="qb-app" data-csrf="{{ csrf_token | e }}">
-<nav aria-label="Connect navigation"><a href="/connect">Overview</a><a href="/connect-quickbooks" aria-current="page">QuickBooks setup</a></nav>
+{% set active_page = 'quickbooks' %}{% include 'templates/includes/connect_nav.html' %}
 <section>
-<h1>QuickBooks configuration</h1>
-<p>Save business-specific setup preferences. A saved draft is not a verified provider connection.</p>
+<p class="eyebrow">Finance integrations</p><h1>QuickBooks configuration</h1>
+<p class="page-intro">Save business-specific setup preferences. A saved draft is not a verified provider connection.</p>
 <div class="qb-grid">
 <article>
 <h2>1. Select or create configuration</h2>

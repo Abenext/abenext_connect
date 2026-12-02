@@ -7,17 +7,18 @@
   <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
 </head>
 <body>
-  <header><strong>Abenext <span>Connect</span></strong><small>C1 Foundation · Private development</small></header>
+  <header><strong>Abenext <span>Connect</span></strong><small>Integration workspace · Private development</small></header>
   {% if allowed %}
   <main class="layout">
-    <nav aria-label="Connect navigation">
-      <a href="#overview">Overview</a>
-      <a href="/connect-quickbooks">QuickBooks setup</a>
-      {% for item in modules %}<a href="#{{ item.code }}">{{ item.title }}</a>{% endfor %}
-    </nav>
+    {% set active_page = 'overview' %}{% include 'templates/includes/connect_nav.html' %}
     <section id="overview">
+      <p class="eyebrow">Workspace overview</p>
       <h1>Welcome to Abenext Connect</h1>
-      <p>Standalone integration foundation. Commercial features are disabled until licensing and acceptance checks are complete.</p>
+      <p class="page-intro">Manage your financial and document integrations from one workspace.</p>
+      <div class="hero"><div><h2>QuickBooks Desktop</h2><p>Configure a company and run an authorized read-only connection test.</p></div><a class="cta" href="/connect-quickbooks">Open setup</a></div>
+      <div class="hero"><div><h2>Document review</h2><p>Try classification and extracted reference suggestions using readable sample text.</p></div><a class="cta" href="/connect-document-review">Open review</a></div>
+      <p class="section-label">Product capabilities</p>
+      <p>Commercial features remain disabled until licensing and acceptance checks are complete.</p>
       <div class="cards">
         {% for item in modules %}
         <article id="{{ item.code }}"><small>{{ item.status }}</small><h2>{{ item.title }}</h2><p>Not enabled</p></article>
