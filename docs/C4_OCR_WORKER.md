@@ -18,3 +18,8 @@ abenext_connect_ocr_worker_enabled defaults false; infrastructure-only gate,
 not licensing. No server packages or site configuration changed. CI tests
 policy/parser, not actual sandbox or Frappe queue. Production DMS, all pages,
 arbitrary bank layouts, customer ACLs and financial posting remain pending.
+
+Frontend now includes OCR request, status refresh and explicit Apply Suggestions.
+Snapshot master lookup requires a user-selected snapshot matching the draft's
+company and configuration revision. Only known active Customer/Vendor/Account/
+Item names are displayed (maximum 25); no automatic assignment or live validation.

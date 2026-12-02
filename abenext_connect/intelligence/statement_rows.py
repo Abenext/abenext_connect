@@ -38,7 +38,7 @@ def _split(line):
     # Explicit pipes/tabs preserve empty columns. Space layout cannot
     # preserve omitted middle cells, so unmatched column counts are skipped.
     if "|" in line:
-        return [x.strip() for x in line.strip().strip("|").split("|")]
+        return [x.strip() for x in line.split("|")]
     if "\t" in line:
         return [x.strip() for x in line.split("\t")]
     return re.split(r" {2,}", line.strip())

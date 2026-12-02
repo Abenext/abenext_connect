@@ -4,15 +4,21 @@
   if (!app) return;
   const el = id => document.getElementById(id);
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
-  let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null;
+  let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
+  const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
+  const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-submit",
-    "accounting-type", "accounting-add-row", "doc-save", "doc-ready"];
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
     for (const id of ["doc-remove","doc-download","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = busy;
+    el("ocr-run").disabled = busy || !active || !workerEnabled;
+    el("ocr-check").disabled = busy || !active;
+    el("ocr-apply").disabled = busy || !active || !ocrResult;
+    el("master-search").disabled = busy || !active || !el("master-snapshot").value;
   }
   async function rpc(method, data = {}, post = false, endpoint = base) {
     const options = {method: post ? "POST" : "GET", credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}};
@@ -37,7 +43,8 @@
   }
   function discard() { return !dirty || window.confirm("Discard unsaved accounting changes?"); }
   function reset() {
-    active = null; dirty = false; originalBlob = null;
+    active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
+    el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = "";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null; el("doc-preview").replaceChildren();
     el("doc-workspace").hidden = true; el("review-text").value = "";
@@ -110,6 +117,7 @@
       const img = document.createElement("img"); img.alt = "Original document"; img.src = previewUrl; holder.append(img);
     }
     el("doc-status").textContent = "Private document opened.";
+    await refreshOCR(); await refreshMasters();
   }
   function encoded(file) {
     return new Promise((resolve,reject) => {
@@ -156,9 +164,9 @@
     if (!active || !el("review-text").value.trim()) throw Error("Paste readable extracted text first.");
     if (!window.confirm("Replace current editable fields with OCR text suggestions?")) return;
     const result=await rpc("suggest",{name:active.name,text:el("review-text").value},true);
-    render(result.suggested_type,result.field_candidates);
+    render(result.suggested_type,result.field_candidates,result.row_candidates?.rows || []);
     el("review-classification").textContent=result.classification.category+" · "+result.classification.reason;
-    el("review-notice").textContent="Suggestions ready. Confirm against original.";
+    el("review-notice").textContent="Suggestions ready. " + (result.row_candidates?.rows.length || 0) + " candidate rows; " + (result.row_candidates?.skipped || 0) + " skipped. Confirm against original.";
     dirty=true;
   }));
   function payload() {
@@ -170,7 +178,8 @@
   async function save(ready) {
     if (!active) return;
     const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...payload(),ready},true);
-    active=doc; dirty=false; el("review-state").textContent=doc.status;
+    active=doc; dirty=false; ocrResult=null; el("review-state").textContent=doc.status;
+    await refreshOCR();
     el("doc-save-status").textContent="Saved revision "+doc.revision+". No transaction posted.";
     await refresh(doc.name);
   }
@@ -180,6 +189,44 @@
     if (!active || !window.confirm("Remove this private test copy and review draft? Your external original is not affected.")) return;
     await rpc("remove_draft",{name:active.name,expected_revision:active.revision,confirmation:"DELETE_TEST_DRAFT"},true);
     reset(); await refresh(); el("doc-status").textContent="Test draft removed.";
+  }));
+  async function refreshOCR() {
+    if (!active) return;
+    const data = await rpc("status",{name:active.name},false,ocrBase);
+    workerEnabled=Boolean(data.worker_enabled);
+    ocrResult=data.result?.review || null;
+    const counts=ocrResult?.row_candidates;
+    el("ocr-status").textContent=data.status+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Isolated worker disabled");
+  }
+  el("ocr-run").addEventListener("click",()=>perform(async()=>{
+    if (!active || !workerEnabled) return;
+    if (!window.confirm("Run isolated OCR preview on this trusted test document?")) return;
+    await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
+    await refreshOCR();
+  }));
+  el("ocr-check").addEventListener("click",()=>perform(refreshOCR));
+  el("ocr-apply").addEventListener("click",()=>{
+    if (!active || !ocrResult || !window.confirm("Replace current editable fields and rows with OCR suggestions? Review them before saving.")) return;
+    render(ocrResult.suggested_type,ocrResult.field_candidates,ocrResult.row_candidates?.rows || []);
+    el("review-classification").textContent=ocrResult.classification.category+" · "+ocrResult.classification.reason;
+    dirty=true;
+  });
+  async function refreshMasters() {
+    if (!active) return;
+    const rows=await rpc("list_available",{name:active.name},false,masterBase);
+    el("master-snapshot").replaceChildren(new Option("Select snapshot",""),...rows.map(r=>new Option(r.captured_at+" · "+r.row_count+" masters",r.name)));
+  }
+  el("master-snapshot").addEventListener("change",controls);
+  el("master-search").addEventListener("click",()=>perform(async()=>{
+    if (!active || !el("master-snapshot").value) return;
+    const data=await rpc("search",{name:active.name,snapshot:el("master-snapshot").value,kind:el("master-kind").value,query:el("master-query").value},false,masterBase);
+    const output=el("master-results"); output.replaceChildren();
+    el("master-status").textContent=data.matches.length+" snapshot matches"+(data.more?" (first 25)":"")+" · Not live verified";
+    for(const item of data.matches) {
+      const p=document.createElement("p");
+      p.textContent=item.name+" · "+item.subtype+" · "+item.list_id+(item.account_type?" · "+item.account_type:"");
+      output.append(p);
+    }
   }));
   window.addEventListener("beforeunload", event=>{if(dirty){event.preventDefault();event.returnValue="";}});
   perform(companies);
