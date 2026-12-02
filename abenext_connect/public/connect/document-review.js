@@ -6,12 +6,13 @@
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
+  const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
-    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
@@ -20,6 +21,8 @@
     el("ocr-run").disabled = busy || !active || !workerEnabled;
     el("ocr-check").disabled = busy || !active;
     el("ocr-apply").disabled = busy || !active || !ocrResult;
+    el("mapping-suggest").disabled = busy || !active || dirty || !el("master-snapshot").value;
+    el("ai-readiness").disabled = busy || !active;
     el("master-search").disabled = busy || !active || !el("master-snapshot").value;
     const locked = active && ["Pending Approval","Approved for review"].includes(active.status);
     for (const id of ["doc-save","doc-ready","doc-remove","ocr-run","ocr-apply","review-submit","accounting-type","accounting-add-row"]) if (locked) el(id).disabled = true;
@@ -53,7 +56,7 @@
   function discard() { return !dirty || window.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
-    el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = "";
+    el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null; el("doc-preview").replaceChildren();
     el("doc-workspace").hidden = true; el("review-text").value = "";el("review-use-type").checked=false;
@@ -225,7 +228,23 @@
     const rows=await rpc("list_available",{name:active.name},false,masterBase);
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""),...rows.map(r=>new Option(r.captured_at+" · "+r.row_count+" masters",r.name)));
   }
-  el("master-snapshot").addEventListener("change",controls);
+  el("master-snapshot").addEventListener("change",()=>{el("mapping-results").replaceChildren();el("mapping-status").textContent="";controls();});
+  el("mapping-suggest").addEventListener("click",()=>perform(async()=>{
+    if(!active||dirty||!el("master-snapshot").value)throw Error("Save review and select snapshot first.");
+    const data=await rpc("suggest_mapping",{name:active.name,snapshot:el("master-snapshot").value},false,assistBase);
+    if(data.revision!==active.revision||data.source_digest!==active.digest)throw Error("Review changed. Reload.");
+    const box=el("mapping-results");box.replaceChildren();
+    for(const row of data.suggestions){
+      const line=document.createElement("p");
+      line.textContent=row.location+" · "+row.master_kind+" · "+row.status+(row.matches.length?" · "+row.matches.map(x=>x.name+" ["+x.id+"]").join("; "):"");
+      box.append(line);
+    }
+    el("mapping-status").textContent=data.suggestions.length+" mapping checks · "+data.provider+" · Local only; select IDs manually.";
+  }));
+  el("ai-readiness").addEventListener("click",()=>perform(async()=>{
+    const data=await rpc("readiness",{configuration:active.configuration},false,assistBase);
+    el("mapping-status").textContent=data.provider_mode+" · External AI not active. "+data.blockers.join(" ");
+  }));
   el("master-search").addEventListener("click",()=>perform(async()=>{
     if (!active || !el("master-snapshot").value) return;
     const data=await rpc("search",{name:active.name,snapshot:el("master-snapshot").value,kind:el("master-kind").value,query:el("master-query").value},false,masterBase);
