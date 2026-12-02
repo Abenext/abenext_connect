@@ -1,0 +1,56 @@
+(() => {
+  "use strict";
+  const app=document.getElementById("sf-app");if(!app)return;
+  const el=id=>document.getElementById(id),base="/api/method/abenext_connect.files.sharefile_api.";
+  let busy=false,current=null;
+  async function rpc(method,data={},post=false,endpoint=base){
+    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
+    let url=endpoint+method;
+    if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
+    else url+="?"+new URLSearchParams(data);
+    const response=await fetch(url,opts);if(!response.ok)throw Error("Request failed. Check authorization, configuration and folder access.");
+    const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
+  }
+  function controls(){
+    for(const id of ["sf-company","sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).disabled=busy;
+    const selected=Boolean(el("sf-company").value);
+    el("sf-save").disabled=busy||!selected||!el("sf-consent").checked||!el("sf-account").value||!el("sf-client").value||!el("sf-secret").value;
+    el("sf-connect").disabled=busy||!current?.has_secret;
+    el("sf-disconnect").disabled=busy||!current?.has_secret;
+    el("sf-map").disabled=busy||!current?.connected||!el("sf-folder").value;
+    el("sf-preview").disabled=busy||!current?.connected||!current?.folder_id;
+  }
+  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("sf-status").textContent=e.message;}finally{busy=false;controls();}}
+  function show(data){
+    current=data;el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
+    el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
+    el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
+    el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();
+  }
+  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
+  el("sf-company").addEventListener("change",()=>perform(load));
+  for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).addEventListener("input",controls);
+  el("sf-save").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Replace ShareFile configuration and existing local tokens?"))return;
+    const secret=el("sf-secret").value;el("sf-secret").value="";
+    show(await rpc("configure",{configuration:el("sf-company").value,subdomain:el("sf-account").value,client_id:el("sf-client").value,client_secret:secret,confirmation:"SHAREFILE_READ_TEST"},true));
+  }));
+  el("sf-connect").addEventListener("click",()=>perform(async()=>{
+    const data=await rpc("connect",{configuration:el("sf-company").value},true);
+    const url=new URL(data.authorize_url);if(url.origin!=="https://secure.sharefile.com"||url.pathname!=="/oauth/authorize")throw Error("Unexpected authorization URL.");
+    window.location.assign(url.href);
+  }));
+  el("sf-disconnect").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Remove local ShareFile access tokens? External files remain unchanged."))return;
+    await rpc("disconnect",{configuration:el("sf-company").value},true);await load();
+  }));
+  el("sf-map").addEventListener("click",()=>perform(async()=>show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:el("sf-folder").value.trim()},true))));
+  el("sf-preview").addEventListener("click",()=>perform(async()=>{
+    const data=await rpc("preview_folder",{configuration:el("sf-company").value},true);
+    const list=document.createElement("ul");
+    for(const row of data.items){const li=document.createElement("li");li.textContent=row.name+" · "+row.type+" · "+row.id;list.append(li);}
+    const p=document.createElement("p");p.textContent=data.items.length+" items in bounded preview"+(data.more?"; additional items may exist.":".");
+    el("sf-results").replaceChildren(p,list);
+  }));
+  perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
+})();

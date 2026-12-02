@@ -1,0 +1,116 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect ShareFile Configuration",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Business configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Business revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "subdomain",
+      "label": "ShareFile account",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "client_id",
+      "label": "OAuth client ID",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "client_secret",
+      "label": "OAuth client secret",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "access_token",
+      "label": "Access token",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "refresh_token",
+      "label": "Refresh token",
+      "fieldtype": "Password",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "control_plane",
+      "label": "Control plane",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "expires_epoch",
+      "label": "Token expiry",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "authorized",
+      "label": "Connected",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "folder_id",
+      "label": "Mapped folder ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "folder_name",
+      "label": "Mapped folder name",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "test_status",
+      "label": "Connection status",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "field_order": [
+    "configuration",
+    "configuration_revision",
+    "subdomain",
+    "client_id",
+    "client_secret",
+    "access_token",
+    "refresh_token",
+    "control_plane",
+    "expires_epoch",
+    "authorized",
+    "folder_id",
+    "folder_name",
+    "test_status"
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

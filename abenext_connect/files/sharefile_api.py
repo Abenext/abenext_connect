@@ -1,0 +1,198 @@
+"""Administrator-only ShareFile read diagnostic, no commercial sync grant."""
+import hashlib
+import secrets
+import time
+import frappe
+from abenext_connect.finance import desktop_probe as probe
+from abenext_connect.finance.desktop_probe_protocol import site_origin
+from . import sharefile_protocol as sf
+
+DOCTYPE="Abenext Connect ShareFile Configuration"
+STATE="abenext_connect:sharefile_oauth:"
+
+
+def _key(configuration):
+    return hashlib.sha256(configuration.encode()).hexdigest()
+
+
+def _cfg(name):
+    probe._admin()
+    return frappe.get_doc(probe.DOCTYPE,name)
+
+
+def _doc(configuration):
+    cfg=_cfg(configuration)
+    return frappe.get_doc(DOCTYPE,_key(cfg.name))
+
+
+def _redirect():
+    return site_origin(frappe.conf.get("host_name"),frappe.local.site)+sf.CALLBACK
+
+
+def _view(doc):
+    current=str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))==doc.configuration_revision
+    return {"configuration":doc.configuration,"subdomain":doc.subdomain,"client_id":doc.client_id,
+            "has_secret":bool(doc.get_password("client_secret",raise_exception=False)),
+            "connected":bool(doc.authorized and current),
+            "folder_id":doc.folder_id or "","folder_name":doc.folder_name or "",
+            "status":doc.test_status if current else "Business configuration changed; reconnect",
+            "modified":str(doc.modified),"redirect_uri":_redirect(),"sync_enabled":False}
+
+
+def _error(exc):
+    frappe.throw(str(exc),frappe.ValidationError)
+
+
+@frappe.whitelist(methods=["GET"])
+def status(configuration):
+    cfg=_cfg(configuration)
+    if not frappe.db.exists(DOCTYPE,_key(cfg.name)):
+        return {"configuration":cfg.name,"connected":False,"status":"Not configured",
+                "redirect_uri":_redirect(),"sync_enabled":False}
+    return _view(_doc(cfg.name))
+
+
+@frappe.whitelist(methods=["POST"])
+def configure(configuration,subdomain,client_id,client_secret,confirmation):
+    cfg=_cfg(configuration)
+    if confirmation!="SHAREFILE_READ_TEST":
+        frappe.throw("Confirm read-only ShareFile integration testing.",frappe.ValidationError)
+    try:
+        subdomain=sf.account_name(subdomain.strip().lower())
+        if not isinstance(client_id,str) or not 1<=len(client_id)<=240 or not isinstance(client_secret,str) or not 1<=len(client_secret)<=512:
+            raise ValueError("OAuth client ID and secret are required")
+        if any(ord(ch)<33 or ord(ch)>126 for ch in client_id+client_secret):
+            raise ValueError("Invalid OAuth credential characters")
+    except (ValueError,AttributeError) as exc:
+        _error(exc)
+    with probe._lock():
+        key=_key(cfg.name)
+        values={"configuration":cfg.name,"configuration_revision":str(cfg.modified),
+                "subdomain":subdomain,"client_id":client_id,"client_secret":client_secret,
+                "access_token":"","refresh_token":"","control_plane":"","expires_epoch":"",
+                "authorized":0,"folder_id":"","folder_name":"","test_status":"Authorization required"}
+        if frappe.db.exists(DOCTYPE,key):
+            doc=frappe.get_doc(DOCTYPE,key)
+            doc.update(values);doc.save(ignore_permissions=True)
+        else:
+            doc=frappe.get_doc({"doctype":DOCTYPE,"name":key,**values})
+            doc.insert(ignore_permissions=True,set_name=key)
+        frappe.db.commit()
+        return _view(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def connect(configuration):
+    doc=_doc(configuration)
+    if not doc.get_password("client_secret",raise_exception=False):
+        frappe.throw("Save OAuth credentials first.",frappe.ValidationError)
+    if str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))!=doc.configuration_revision:
+        frappe.throw("Re-save configuration first.",frappe.ValidationError)
+    with probe._lock():
+        state=secrets.token_hex(32)
+        # One current state per company; new request supersedes old state.
+        old=probe._cache().get_value(STATE+doc.name+":active")
+        if old:probe._cache().delete_value(STATE+old)
+        probe._cache().set_value(STATE+state,{"name":doc.name,"modified":str(doc.modified),
+                    "user":frappe.session.user},expires_in_sec=600)
+        probe._cache().set_value(STATE+doc.name+":active",state,expires_in_sec=600)
+    return {"authorize_url":sf.auth_url(doc.client_id,_redirect(),state)}
+
+
+@frappe.whitelist(methods=["GET"])
+def callback():
+    probe._admin()
+    # Avoid leaking callback code, tokens or provider response in errors.
+    state=frappe.request.args.get("state","")
+    if not probe._valid(state,64):
+        frappe.throw("Invalid ShareFile authorization state.",frappe.ValidationError)
+    with probe._lock():
+        saved=probe._cache().get_value(STATE+state)
+        if not saved or saved["user"]!=frappe.session.user or probe._cache().get_value(STATE+saved["name"]+":active")!=state:
+            frappe.throw("Expired ShareFile authorization state.",frappe.ValidationError)
+        probe._cache().delete_value(STATE+state)
+        probe._cache().delete_value(STATE+saved["name"]+":active")
+        doc=frappe.get_doc(DOCTYPE,saved["name"])
+        if str(doc.modified)!=saved["modified"] or str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))!=doc.configuration_revision:
+            frappe.throw("ShareFile configuration changed.",frappe.ValidationError)
+        try:
+            secret=doc.get_password("client_secret")
+            data=sf.signed_callback(frappe.request.path,frappe.request.query_string,secret)
+            if data["state"]!=state or data["subdomain"]!=doc.subdomain:
+                raise ValueError("Unexpected ShareFile account")
+            plane=data["apicp"]
+            response=sf.request_json("POST",sf.origin(doc.subdomain,plane)+"/oauth/token",
+                data={"grant_type":"authorization_code","code":data["code"],"client_id":doc.client_id,
+                      "client_secret":secret,"redirect_uri":_redirect()})
+            access,refresh,expiry=sf.tokens(response,doc.subdomain,plane)
+        except (ValueError,UnicodeError):
+            frappe.throw("ShareFile authorization failed. Reconnect and verify account and redirect URL.",frappe.ValidationError)
+        doc.update({"access_token":access,"refresh_token":refresh,"control_plane":plane,
+                    "expires_epoch":str(int(time.time())+expiry),"authorized":1,
+                    "folder_id":"","folder_name":"","test_status":"Authorized; map a folder"})
+        doc.save(ignore_permissions=True)
+        frappe.db.commit()
+    frappe.local.response["type"]="redirect"
+    frappe.local.response["location"]="/connect-sharefile"
+
+
+def _access(doc):
+    if not doc.authorized or str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))!=doc.configuration_revision:
+        raise ValueError("Connect the current configuration first")
+    if float(doc.expires_epoch or 0)>time.time()+60:
+        return doc.get_password("access_token")
+    payload=sf.request_json("POST",sf.origin(doc.subdomain,doc.control_plane)+"/oauth/token",
+                data={"grant_type":"refresh_token","refresh_token":doc.get_password("refresh_token"),
+                      "client_id":doc.client_id,"client_secret":doc.get_password("client_secret")})
+    access,refresh,expiry=sf.tokens(payload,doc.subdomain,doc.control_plane)
+    doc.update({"access_token":access,"refresh_token":refresh,"expires_epoch":str(int(time.time())+expiry)})
+    doc.save(ignore_permissions=True)
+    # Commit rotated token immediately, before subsequent read can fail.
+    frappe.db.commit()
+    return access
+
+
+@frappe.whitelist(methods=["POST"])
+def map_folder(configuration,folder_id):
+    probe._admin()
+    with probe._lock():
+        doc=_doc(configuration)
+        try:
+            identity=sf.item_id(folder_id)
+            bearer=_access(doc)
+            payload=sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+"/sf/v3/Items("+identity+")",bearer=bearer)
+            folder=sf.folder(payload,identity)
+        except ValueError as exc:
+            _error(exc)
+        doc.update({"folder_id":folder["id"],"folder_name":folder["name"],"test_status":"Mapped folder verified"})
+        doc.save(ignore_permissions=True);frappe.db.commit()
+        return _view(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_folder(configuration):
+    probe._admin()
+    with probe._lock():
+        doc=_doc(configuration)
+        try:
+            identity=sf.item_id(doc.folder_id)
+            bearer=_access(doc)
+            result=sf.children(sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+
+                "/sf/v3/Items("+identity+")/Children?$top=100",bearer=bearer))
+        except ValueError as exc:
+            _error(exc)
+        return result
+
+
+@frappe.whitelist(methods=["POST"])
+def disconnect(configuration):
+    probe._admin()
+    with probe._lock():
+        doc=_doc(configuration)
+        old=probe._cache().get_value(STATE+doc.name+":active")
+        if old:probe._cache().delete_value(STATE+old)
+        probe._cache().delete_value(STATE+doc.name+":active")
+        doc.update({"authorized":0,"access_token":"","refresh_token":"","expires_epoch":"",
+                    "control_plane":"","folder_id":"","folder_name":"","test_status":"Disconnected locally"})
+        doc.save(ignore_permissions=True);frappe.db.commit()
+    return {"connected":False,"status":"Disconnected locally; revoke provider consent in ShareFile if required."}

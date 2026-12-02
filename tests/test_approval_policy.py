@@ -33,6 +33,6 @@ class ApprovalPolicyTests(unittest.TestCase):
             a.validate(p,"cfg","a"*64,"Administrator",records)
 
     def test_review_only(self):
-        p=empty_review("Bank Statement")
-        p["fields"]["Institution"]="Test"
+        p=empty_review("Other Documents")
+        p["fields"]["Description"]="Test"
         self.assertEqual(a.validate(p,"cfg","a"*64,"Administrator")["mode"],"Document review only")
