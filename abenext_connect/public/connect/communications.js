@@ -9,6 +9,8 @@
  const botBase="/api/method/abenext_connect.communications.bot_api.";
  const aiBase="/api/method/abenext_connect.communications.bot_ai_api.",consentBase="/api/method/abenext_connect.communications.consent_api.",sendBase="/api/method/abenext_connect.communications.send_api.";
  const extraBase="/api/method/abenext_connect.communications.provider_connection_api.";
+ const extraCallbackBase="/api/method/abenext_connect.communications.extra_receive_api.";
+ let callbackGeneration=null;
  let extraGeneration=null,extraConfigured=false;
  const interactiveBase="/api/method/abenext_connect.communications.interactive_api.",conversationBase="/api/method/abenext_connect.communications.bot_conversation.";
  let knowledgeRevision=null;
@@ -38,6 +40,9 @@
    el("comm-call-prepare").disabled=busy||!v("comm-company")||!v("comm-call-member");
    el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
    const extra=!!selected&&["360dialog WhatsApp","Gupshup WhatsApp","Infobip WhatsApp","Vonage WhatsApp","Sinch WhatsApp"].includes(selected.provider);
+   const extraCallback=extra&&selected.provider!=="Gupshup WhatsApp";
+   el("comm-extra-callback-load").disabled=busy||!extraCallback;
+   for(const id of ["comm-extra-callback-save","comm-extra-callback-user","comm-extra-callback-secret","comm-extra-callback-requested"])el(id).disabled=busy||!extraCallback||callbackGeneration===null;
    el("comm-extra-load").disabled=busy||!extra;
    el("comm-extra-save").disabled=busy||!extra||extraGeneration===null;
    el("comm-extra-secret").disabled=busy||!extra||extraGeneration===null;
@@ -240,7 +245,7 @@
    const r=await rpc("preview",{...selection(),message:v("comm-bot-input"),...botState,confirmation:"FICTIONAL_LOCAL_BOT_TEST"},true,aiBase);
    el("comm-ai-output").textContent=r.action+"\n"+r.reply+"\nNo AI invocation or send.";
  }));
- function clearExtra(){extraGeneration=null;extraConfigured=false;el("comm-extra-fields").replaceChildren();el("comm-extra-secret").value="";el("comm-extra-status").textContent="";}
+ function clearExtra(){clearExtraCallback();extraGeneration=null;extraConfigured=false;el("comm-extra-fields").replaceChildren();el("comm-extra-secret").value="";el("comm-extra-status").textContent="";}
  function showExtra(result){extraGeneration=result.generation;extraConfigured=result.configured;el("comm-extra-fields").replaceChildren();
    for(const field of result.fields){const label=document.createElement("label"),input=document.createElement("input");label.textContent=field.label;input.dataset.providerField=field.name;input.maxLength=140;input.value=result.settings[field.name]||"";label.append(input);el("comm-extra-fields").append(label);}
    el("comm-extra-secret").value="";el("comm-extra-status").textContent=(result.last_check||"Not tested")+(result.checked_at?" · "+result.checked_at:"")+" · Live send and receive remain unavailable.";
@@ -264,6 +269,14 @@
    if(!window.confirm("Check one provider template? No message sent."))return;
    const r=await rpc("check_template",{...selection(),name:v("comm-template-name"),language:v("comm-template-language"),confirmation:"AUTHORIZE_META_TEMPLATE_LOOKUP"},true,interactiveBase);
    el("comm-interactive-result").textContent=JSON.stringify(r,null,2);
+ }));
+ function clearExtraCallback(){callbackGeneration=null;for(const id of ["comm-extra-callback-url","comm-extra-callback-user","comm-extra-callback-secret"])el(id).value="";el("comm-extra-callback-requested").checked=false;el("comm-extra-callback-status").textContent="";}
+ function showExtraCallback(result){callbackGeneration=result.generation;el("comm-extra-callback-url").value=result.callback_url;el("comm-extra-callback-user").value=result.callback_user;el("comm-extra-callback-secret").value="";el("comm-extra-callback-requested").checked=result.requested;el("comm-extra-callback-status").textContent=(result.configured?"Configuration saved":"Not configured")+" · Live provider verification pending.";}
+ el("comm-extra-callback-load").addEventListener("click",()=>perform(async()=>showExtraCallback(await rpc("status",selection(),false,extraCallbackBase))));
+ el("comm-extra-callback-save").addEventListener("click",()=>perform(async()=>{
+   if(!window.confirm("Confirm exact callback ownership and provider authentication configuration."))return;
+   try{showExtraCallback(await rpc("configure",{...selection(),callback_user:v("comm-extra-callback-user"),signing_secret:v("comm-extra-callback-secret"),requested:el("comm-extra-callback-requested").checked,expected_generation:callbackGeneration,confirmation:"CONFIRM_PROVIDER_CALLBACK_OWNERSHIP"},true,extraCallbackBase));}
+   finally{el("comm-extra-callback-secret").value="";}
  }));
  el("comm-refresh").addEventListener("click",()=>perform(loadInbox));
  perform(async()=>{options("comm-customer",await rpc("customers",{},false,customerBase),r=>r.customer_name+" · "+r.customer_code);options("comm-company",[],r=>r.company_name);options("comm-email",await rpc("email_accounts"),r=>r.email_id+" · "+r.name);await loadChannels();});

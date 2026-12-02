@@ -96,3 +96,22 @@ def normalize(provider,payload,sender,settings):
                     if len(result)>20:raise ValueError("Batch exceeds bound")
         return result
     raise ValueError("Unsupported provider")
+
+
+def vonage(raw,header,settings,secret,now):
+    """Require official HS256 JWT, exact application/account and raw hash."""
+    _raw(raw)
+    if not isinstance(header,str) or len(header)>4096 or not header.startswith("Bearer "):raise PermissionError("Signed callback required")
+    if len(config.secret(secret))<32:raise ValueError("Strong signature secret required")
+    import jwt
+    try:
+        claims=jwt.decode(header[7:],secret,algorithms=["HS256"],issuer="Vonage",
+            options={"require":["iat","jti","iss","payload_hash","api_key","application_id"],"verify_aud":False,"verify_iat":False})
+    except jwt.PyJWTError:raise PermissionError("Invalid JWT") from None
+    settings=config.normalize("Vonage WhatsApp",settings)
+    if (claims["api_key"]!=settings["api_key"] or claims["application_id"]!=settings["app_id"]
+        or type(claims["iat"]) is not int or abs(now-claims["iat"])>300
+        or not isinstance(claims["jti"],str) or not re.fullmatch(config.UUID,claims["jti"])):
+        raise PermissionError("Callback identity or freshness differs")
+    _equal(claims["payload_hash"],hashlib.sha256(raw).hexdigest())
+    return json.loads(raw,object_pairs_hook=web._unique),claims["jti"]
