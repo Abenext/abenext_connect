@@ -17,7 +17,7 @@
     const rows=await rpc("queue"),box=el("master-queue");box.replaceChildren();
     for(const row of rows){
       const item=document.createElement("div"),title=document.createElement("strong"),data=document.createElement("pre");
-      title.textContent=row.proposal.kind+" · "+row.proposal.operation+" · "+row.proposal.name+" · "+row.status;
+      title.textContent=row.provider+" · "+row.proposal.kind+" · "+row.proposal.operation+" · "+row.proposal.name+" · "+row.status;
       data.textContent=JSON.stringify({configuration:row.configuration,request:row.proposal,reviewer:row.reviewer,note:row.decision_note},null,2);
       item.append(title,data);
       if(!admin&&row.status==="Pending Approval"){
@@ -43,5 +43,5 @@
       await queue();
     }));
   }
-  perform(async()=>{if(admin){const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("master-company").replaceChildren(new Option("Select company",""),...rows.filter(r=>r.provider==="Desktop").map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));}await queue();});
+  perform(async()=>{if(admin){const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("master-company").replaceChildren(new Option("Select company",""),...rows.map(r=>new Option(r.provider+" · "+r.business_name+" · "+r.company_hint,r.name)));}await queue();});
 })();

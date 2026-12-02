@@ -22,7 +22,9 @@
     "status",
     "decided_by",
     "decided_at",
-    "decision_note"
+    "decision_note",
+    "provider",
+    "online_snapshot"
   ],
   "fields": [
     {
@@ -61,7 +63,7 @@
       "fieldtype": "Link",
       "read_only": 1,
       "options": "Abenext Connect QB Snapshot",
-      "reqd": 1
+      "reqd": 0
     },
     {
       "fieldname": "snapshot_digest",
@@ -138,6 +140,21 @@
       "fieldname": "decision_note",
       "label": "Decision note",
       "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider",
+      "label": "Provider",
+      "fieldtype": "Select",
+      "options": "Desktop\nOnline",
+      "default": "Desktop",
+      "read_only": 1
+    },
+    {
+      "fieldname": "online_snapshot",
+      "label": "Online snapshot",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Online Snapshot",
       "read_only": 1
     }
   ],

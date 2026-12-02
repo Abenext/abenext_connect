@@ -1,7 +1,6 @@
 """Frozen snapshot-based master proposals; no executable write payload.
 
-Service modification is deferred because the identity snapshot lacks
-SalesOrPurchase/SalesAndPurchase mode. Live exact identity checks still
+Service modification requires explicitly captured SalesOrPurchase mode. Live exact identity checks still
 required for all kinds; an approval never authorizes dispatch.
 """
 from dataclasses import asdict
@@ -16,15 +15,13 @@ def _identity(rows,kind,list_id,scope):
         raise ValueError("Select exact active master from the saved snapshot")
     r=matches[0]
     return m.MasterIdentity(scope,kind,r["list_id"],r["edit_sequence"],r["name"],
-                            True,r["account_type"])
+                            True,r["account_type"],r.get("sales_mode",""))
 
 
 def prepare(rows,counts,scope,kind,operation,ref,actor,name,source_id="",email="",phone="",account_type="",income_id="",sales_price=""):
     expected="Item" if kind=="ItemService" else kind
     if expected not in counts:
         raise ValueError("Snapshot did not capture selected master type")
-    if operation=="Mod" and kind=="ItemService":
-        raise ValueError("Service item modification requires verified live pricing mode")
     if operation=="Mod" and not source_id:
         raise ValueError("Select source identity")
     if operation=="Add" and source_id:

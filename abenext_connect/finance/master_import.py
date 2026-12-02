@@ -65,6 +65,9 @@ def request(state, ref):
         ET.SubElement(query, "IncludeRetElement").text = name
     if kind == "Account":
         ET.SubElement(query, "IncludeRetElement").text = "AccountType"
+    if kind == "Item":
+        for name in ("SalesOrPurchase","SalesAndPurchase"):
+            ET.SubElement(query,"IncludeRetElement").text=name
     return '<?xml version="1.0"?>\n<?qbxml version="13.0"?>\n' + ET.tostring(root, encoding="unicode")
 
 
@@ -121,6 +124,11 @@ def consume(state, xml, ref):
                      "edit_sequence": edit, "name": name,
                      "active": None if not active else active == "true",
                      "account_type": _text(obj, "AccountType", 80) if kind == "Account" else ""})
+        if subtype=="ItemService":
+            single=obj.find("SalesOrPurchase")
+            both=obj.find("SalesAndPurchase")
+            if single is not None and both is None and single.find("PricePercent") is None and single.find("Price") is not None:
+                rows[-1]["sales_mode"]="SalesOrPurchase"
     if remaining and not rows:
         raise ValueError("Empty continuation page")
     all_rows = state["rows"] + rows
