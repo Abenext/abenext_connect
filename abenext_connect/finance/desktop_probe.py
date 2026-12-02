@@ -112,8 +112,13 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         expected_path = preview.canonical_file(company_file)
     except ValueError as exc:
         frappe.throw(str(exc), frappe.ValidationError)
-    if mode not in ("preview", "snapshot", "transaction_check"):
+    if mode not in ("preview", "snapshot", "transaction_check", "master_check"):
         frappe.throw("Invalid test mode.", frappe.ValidationError)
+    master_check = None
+    if mode == "master_check":
+        from . import master_preflight_api
+        try:master_check,_=master_preflight_api.selection(review,doc,expected_path)
+        except ValueError as exc:frappe.throw(str(exc),frappe.ValidationError)
     transaction_check = None
     if mode == "transaction_check":
         from . import transaction_check_api
@@ -137,7 +142,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
                        "Abenext Connect diagnostic " + doc.name[:12])
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
-             "mode": mode, "import_state": import_state, "transaction_check": transaction_check,
+             "mode": mode, "import_state": import_state, "transaction_check": transaction_check, "master_check":master_check,
              "expected_path": expected_path, "kinds": kinds, "preview": [],
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
@@ -164,8 +169,9 @@ def status(name, username):
     if not state or state["configuration"] != doc.name or state.get("configuration_modified") != str(doc.modified):
         return {"status": "Expired or unavailable", "connection_verified": False}
     return {"status": state["status"],
-            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete"),
+            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete"),
             "snapshot": importer.summary(state["import_state"]) if state["status"] == "Snapshot complete" else None,
+            "master_result": state.get("master_result") if state["status"]=="Master preflight complete" else None,
             "transaction_result": state.get("transaction_result") if state["status"] == "Transaction check complete" else None,
             "error": state["error"],
             "preview": state.get("preview", []) if state["status"] == "Preview complete" else []}
@@ -217,7 +223,7 @@ def _callback(operation, params):
         if operation == "getLastError":
             return state["error"] or "No diagnostic error."
         if operation == "closeConnection":
-            if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Failed"):
+            if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
             if state.get("scheduled"):
                 desktop_schedule.finish(user, state)
@@ -226,7 +232,7 @@ def _callback(operation, params):
             _cache().delete_value(_key("ticket", ticket))
             return "Diagnostic closed"
         if operation == "connectionError":
-            if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete"):
+            if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete"):
                 return "done"
             state.update(status="Failed", error="QuickBooks could not open the connection.")
             _write(user, state)
@@ -260,11 +266,28 @@ def _callback(operation, params):
                     params["response"], state["ref"], state["expected"])
             except (ValueError, UnicodeError):
                 matched = False
-            state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
+            state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check","master_check":"Ready for master check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
                          company_verified=matched,
                          error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
             _write(user, state)
             return 10 if matched else -1
+        if operation=="sendRequestXML" and state["status"] in ("Ready for master check","Ready for income check"):
+            from . import master_preflight_api as checks
+            try:xml=checks.send(state,params["qbXMLMajorVers"])
+            except Exception:
+                frappe.db.rollback()
+                state.update(status="Failed",error="Master preflight unavailable or approval changed.")
+                _write(user,state);return ""
+            _write(user,state);return xml
+        if operation=="receiveResponseXML" and state["status"] in ("Reading master check","Reading income check"):
+            from . import master_preflight_api as checks
+            try:progress=checks.receive(state,params)
+            except Exception:
+                frappe.db.rollback()
+                state.pop("primary_xml",None);state.pop("primary_ref",None)
+                state.update(status="Failed",error="Master preflight failed; no provider write sent.")
+                _write(user,state);return -1
+            _write(user,state);return progress
         if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
             from . import transaction_check_api as checks
             from . import transaction_lookup as lookup

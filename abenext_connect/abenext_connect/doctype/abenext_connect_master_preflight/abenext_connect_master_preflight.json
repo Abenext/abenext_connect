@@ -1,0 +1,88 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Master Preflight",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "master_request",
+    "configuration",
+    "customer",
+    "company_scope",
+    "request_digest",
+    "operation_key",
+    "candidate_digest",
+    "checked_at",
+    "result_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "master_request",
+      "label": "Master request",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Master Request",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "request_digest",
+      "label": "Approved request hash",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "operation_key",
+      "label": "Journal operation",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Sync Operation",
+      "reqd": 1
+    },
+    {
+      "fieldname": "candidate_digest",
+      "label": "Candidate hash",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "checked_at",
+      "label": "Checked at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "result_json",
+      "label": "Preflight evidence",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

@@ -3,6 +3,7 @@
   const app=document.getElementById("master-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.master_request_api.";
   const admin=app.dataset.admin==="1";
+  const preflightBase="/api/method/abenext_connect.finance.master_preflight_api.",probeBase="/api/method/abenext_connect.finance.desktop_probe.";
   let busy=false;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -20,6 +21,22 @@
       title.textContent=row.provider+" · "+row.proposal.kind+" · "+row.proposal.operation+" · "+row.proposal.name+" · "+row.status;
       data.textContent=JSON.stringify({configuration:row.configuration,request:row.proposal,reviewer:row.reviewer,note:row.decision_note},null,2);
       item.append(title,data);
+      if(admin&&row.provider==="Desktop"&&row.status==="Approved - blocked"){
+        const output=document.createElement("pre");let session=null;
+        const start=document.createElement("button"),check=document.createElement("button"),history=document.createElement("button"),clear=document.createElement("button");
+        start.textContent="Generate read-only preflight QWC";check.textContent="Check preflight status";history.textContent="Operation history";clear.textContent="Clear displayed credentials";
+        start.addEventListener("click",()=>perform(async()=>{
+          if(!window.confirm("Open temporary read-only master preflight? No QuickBooks write."))return;
+          const result=await rpc("start",{master_request:row.name},true,preflightBase);session=result.username;
+          const url=URL.createObjectURL(new Blob([result.qwc],{type:"application/xml"})),link=document.createElement("a");
+          link.href=url;link.download="Abenext-master-preflight.qwc";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          output.textContent="One-time password: "+result.password+" · expires in "+result.expires_in+" seconds";
+        }));
+        check.addEventListener("click",()=>perform(async()=>{if(!session)throw Error("Start preflight first.");output.textContent=JSON.stringify(await rpc("status",{name:row.configuration,username:session},false,probeBase),null,2);}));
+        history.addEventListener("click",()=>perform(async()=>{output.textContent=JSON.stringify(await rpc("history",{master_request:row.name},false,preflightBase),null,2);}));
+        clear.addEventListener("click",()=>{output.textContent="";});
+        item.append(start,check,history,clear,output);
+      }
       if(!admin&&row.status==="Pending Approval"){
         const note=document.createElement("textarea");note.placeholder="Review note";note.maxLength=1000;item.append(note);
         for(const decision of ["Approved - blocked","Rejected"]){const b=document.createElement("button");b.textContent=decision;b.addEventListener("click",()=>perform(async()=>{if(!note.value.trim())throw Error("Enter decision note.");await rpc("decide",{name:row.name,decision,note:note.value},true);await queue();}));item.append(b);}
