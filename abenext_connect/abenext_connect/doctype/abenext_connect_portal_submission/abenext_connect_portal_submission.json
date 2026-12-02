@@ -1,0 +1,103 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Portal Submission",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "membership",
+    "folder",
+    "draft",
+    "filename",
+    "content_digest",
+    "byte_count",
+    "configuration_revision",
+    "submitted_by",
+    "submitted_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "membership",
+      "label": "Membership",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Portal Membership",
+      "reqd": 1
+    },
+    {
+      "fieldname": "folder",
+      "label": "Folder",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Portal Folder",
+      "reqd": 1
+    },
+    {
+      "fieldname": "draft",
+      "label": "Private draft",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Document Draft",
+      "reqd": 1
+    },
+    {
+      "fieldname": "filename",
+      "label": "Submitted filename",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "Checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "byte_count",
+      "label": "Size",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Company revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "submitted_by",
+      "label": "Submitted by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User",
+      "reqd": 1
+    },
+    {
+      "fieldname": "submitted_at",
+      "label": "Submitted at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

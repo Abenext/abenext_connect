@@ -14,7 +14,8 @@
     "source_digest",
     "enabled",
     "assigned_by",
-    "assigned_at"
+    "assigned_at",
+    "folder"
   ],
   "fields": [
     {
@@ -80,6 +81,14 @@
       "label": "Assigned at",
       "fieldtype": "Datetime",
       "read_only": 1
+    },
+    {
+      "fieldname": "folder",
+      "label": "Optional portal folder",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Portal Folder",
+      "reqd": 0
     }
   ],
   "permissions": [],

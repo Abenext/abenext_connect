@@ -1,0 +1,81 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Portal Folder",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "company_scope",
+    "membership",
+    "folder_name",
+    "enabled",
+    "allow_upload",
+    "changed_by",
+    "changed_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "membership",
+      "label": "Assigned membership",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Portal Membership",
+      "reqd": 1
+    },
+    {
+      "fieldname": "folder_name",
+      "label": "Folder name",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "1"
+    },
+    {
+      "fieldname": "allow_upload",
+      "label": "Allow upload",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "changed_by",
+      "label": "Changed by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User",
+      "reqd": 1
+    },
+    {
+      "fieldname": "changed_at",
+      "label": "Changed at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

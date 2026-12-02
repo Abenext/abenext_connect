@@ -131,6 +131,7 @@ def revoke_member(membership):
         frappe.db.set_value(MEMBER,row.name,"enabled",0)
         # Revoke every document grant even if a membership is later restored.
         frappe.db.sql("UPDATE `tabAbenext Connect Portal Document` SET enabled=0 WHERE membership=%s",(row.name,))
+        frappe.db.sql("UPDATE `tabAbenext Connect Portal Folder` SET enabled=0, allow_upload=0 WHERE membership=%s",(row.name,))
         frappe.db.commit()
     return {"enabled":False}
 

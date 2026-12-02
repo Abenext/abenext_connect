@@ -3,6 +3,7 @@
   const app=document.getElementById("customer-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.customer_api.";
   const storageBase="/api/method/abenext_connect.files.storage_api.";
+  const portalBase="/api/method/abenext_connect.portal_admin.";
   let busy=false;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -25,6 +26,8 @@
     el("member-revoke").disabled=busy||!value("member-select");
     el("grant-create").disabled=busy||!value("member-select")||!value("grant-draft");
     el("grant-revoke").disabled=busy||!value("grant-select");
+    for(const id of ["portal-folder-save","portal-folder-load","portal-folder-select"])el(id).disabled=busy||!value("member-select");
+    el("portal-folder-place").disabled=busy||!value("member-select")||!value("grant-select");
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("customer-status").textContent=e.message;}finally{busy=false;controls();}}
   async function refreshCustomers(selected=""){options("customer-select",await rpc("customers"),r=>r.customer_name+" · "+r.customer_code,selected);await refreshCompanies();await loadStorage();}
@@ -40,6 +43,7 @@
   }
   async function refreshGrants(){
     const membership=value("member-select");
+    options("portal-folder-select",[],r=>r.folder_name);el("portal-folder-status").textContent="";el("portal-folder-name").value="";el("portal-folder-enabled").checked=true;el("portal-folder-upload").checked=false;
     options("grant-select",membership?await rpc("grants",{membership}):[],r=>r.draft.slice(0,12)+(r.enabled?" · Granted":" · Revoked"));
     options("grant-draft",[],r=>r.name);
     if(membership){
@@ -97,6 +101,21 @@
   el("grant-revoke").addEventListener("click",()=>perform(async()=>{
     if(!window.confirm("Revoke this document grant?"))return;
     await rpc("revoke_document",{grant:value("grant-select")},true);await refreshGrants();await readiness();
+  }));
+  async function loadPortalFolders(selected=""){
+    const rows=await rpc("folders",{membership:value("member-select")},false,portalBase);
+    options("portal-folder-select",rows,r=>r.folder_name+(r.enabled?"":" · Disabled"),selected);
+    el("portal-folder-status").textContent=rows.length+" folders for selected member.";
+  }
+  el("portal-folder-load").addEventListener("click",()=>perform(()=>loadPortalFolders()));
+  el("portal-folder-save").addEventListener("click",()=>perform(async()=>{
+    const row=await rpc("save_folder",{membership:value("member-select"),folder_name:value("portal-folder-name"),allow_upload:el("portal-folder-upload").checked,enabled:el("portal-folder-enabled").checked},true,portalBase);
+    await loadPortalFolders(row.name);
+  }));
+  el("portal-folder-place").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Move this existing document grant into the selected member folder?"))return;
+    await rpc("place_grant",{grant:value("grant-select"),folder:value("portal-folder-select")},true,portalBase);
+    el("portal-folder-status").textContent="Grant placement saved.";
   }));
   perform(async()=>{options("company-config",await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api."),r=>r.business_name+" · "+r.company_hint);await refreshCustomers();});
 })();

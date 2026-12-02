@@ -1,0 +1,64 @@
+(() => {
+  "use strict";
+  const app=document.getElementById("client-app");if(!app)return;
+  const el=id=>document.getElementById(id),base="/api/method/abenext_connect.portal_api.";
+  let busy=false,folder=null,companyNext=null,docNext=null,submissionNext=null;
+  const membership=()=>el("client-company").value;
+  async function rpc(method,data={},post=false){
+    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
+    let url=base+method;
+    if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
+    else url+="?"+new URLSearchParams(data);
+    const r=await fetch(url,opts);
+    if(!r.ok)throw Error(r.status===403?"Customer portal access is not active or permission was revoked.":"Request failed. Contact your administrator.");
+    const body=await r.json();if(!("message" in body))throw Error("Invalid response.");return body.message;
+  }
+  function controls(){for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;}
+  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("client-status").textContent=e.message;el("client-content").hidden=true;el("client-documents").replaceChildren();el("client-submissions").replaceChildren();}finally{busy=false;controls();}}
+  async function loadCompanies(start=0){
+    const data=await rpc("companies",{start});
+    if(start===0)el("client-company").replaceChildren(new Option("Select company",""));
+    for(const row of data.items)el("client-company").append(new Option(row.customer+" · "+row.company,row.membership));
+    companyNext=data.next;el("client-company-more").hidden=companyNext===null;
+    el("client-content").hidden=false;el("client-status").textContent="Select an assigned company.";
+  }
+  async function loadFolders(){
+    folder=null;el("client-folders").replaceChildren();el("client-documents").replaceChildren();el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
+    if(!membership())return;
+    const rows=await rpc("folders",{membership:membership()});
+    for(const row of rows){const b=document.createElement("button");b.type="button";b.textContent=row.folder_name;b.addEventListener("click",()=>perform(async()=>{
+      for(const node of el("client-folders").children)node.removeAttribute("aria-current");
+      b.setAttribute("aria-current","true");folder=row;el("client-folder-title").textContent=row.folder_name;await loadDocuments();await loadSubmissions();
+    }));el("client-folders").append(b);}
+    el("client-status").textContent="Select a folder.";
+  }
+  function bytes(n){return n>=1048576?(n/1048576).toFixed(2)+" MiB":Math.ceil(n/1024)+" KiB";}
+  async function loadDocuments(start=0){
+    if(!folder)return;
+    const data=await rpc("documents",{membership:membership(),folder:folder.name,start});
+    const rows=data.items.map(row=>{const tr=document.createElement("tr");for(const val of [row.filename,row.document_type,bytes(row.size),row.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}const td=document.createElement("td"),a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant:row.grant});a.textContent="Download";a.rel="noreferrer";td.append(a);tr.append(td);return tr;});
+    el("client-documents").replaceChildren(...rows);el("client-count").textContent=data.items.length;el("client-approved").textContent=data.items.filter(r=>r.status==="Approved for review").length;
+    docNext=data.next;el("client-more").hidden=docNext===null;el("client-intake").hidden=!folder.allow_upload;
+    el("client-status").textContent=data.items.length?"Shared documents loaded.":"No shared documents on this page.";
+  }
+  async function loadSubmissions(start=0){
+    el("client-submissions").replaceChildren();el("client-receipts").hidden=!folder?.name;
+    if(!folder?.name)return;
+    const data=await rpc("submissions",{membership:membership(),folder:folder.name,start});
+    for(const row of data.items){const p=document.createElement("p");p.textContent=row.filename+" · "+bytes(row.size)+" · "+row.status+" · "+row.submitted_at;el("client-submissions").append(p);}
+    submissionNext=data.next;el("client-submission-more").hidden=submissionNext===null;
+  }
+  el("client-company").addEventListener("change",()=>perform(loadFolders));
+  el("client-company-more").addEventListener("click",()=>perform(()=>loadCompanies(companyNext)));
+  el("client-more").addEventListener("click",()=>perform(()=>loadDocuments(docNext)));
+  el("client-submission-more").addEventListener("click",()=>perform(()=>loadSubmissions(submissionNext)));
+  el("client-upload").addEventListener("click",()=>perform(async()=>{
+    if(!folder?.allow_upload)return;
+    const file=el("client-file").files[0];
+    if(!file||file.size>5*1024*1024||!el("client-consent").checked)throw Error("Choose an authorized file up to 5 MiB.");
+    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);reader.onerror=reject;reader.readAsDataURL(file);});
+    const result=await rpc("upload",{membership:membership(),folder:folder.name,filename:file.name,content_base64:encoded,confirmation:"AUTHORIZED_CUSTOMER_DOCUMENT"},true);
+    el("client-file").value="";el("client-consent").checked=false;el("client-status").textContent=result.status;await loadSubmissions();
+  }));
+  perform(()=>loadCompanies());
+})();
