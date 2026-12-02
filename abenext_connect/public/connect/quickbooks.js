@@ -10,6 +10,7 @@
   let current = null, busy = false, dirty = false, probe = null, completeSnapshot = false, offset = 0, snapshotTotal = 0;
   let scheduledQwc = null;
   const scheduleEndpoint = "/api/method/abenext_connect.finance.desktop_schedule.";
+  const exportEndpoint = "/api/method/abenext_connect.finance.export_preview_api.";
   const checkEndpoint = "/api/method/abenext_connect.finance.transaction_check_api.";
   const snapshotEndpoint = "/api/method/abenext_connect.finance.snapshot_api.";
   function message(value, blockers = []) {
@@ -34,6 +35,8 @@
     el("check-review").disabled = busy || dirty || !current;
     el("check-review-refresh").disabled = busy || dirty || !current;
     el("check-history").disabled = busy || dirty || !el("check-review").value;
+    el("prepare-export-preview").disabled = busy || dirty || !el("check-review").value;
+    el("export-preview-history").disabled = busy || dirty || !el("check-review").value;
     if (el("probe-mode").value === "transaction_check" && !el("check-review").value) el("prepare-probe").disabled = true;
     el("stop-probe").disabled = busy;
     el("schedule-enable").disabled = busy || dirty || !current || current.provider !== "Desktop" || !["15 minutes","30 minutes","Hourly"].includes(current.frequency) || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
@@ -243,7 +246,7 @@
   el("schedule-refresh").addEventListener("click", () => perform(async () => {
     await refreshSchedule(); await refreshWindow(); if (current && !dirty) await refreshSnapshots();
   }));
-  el("check-review").addEventListener("change",()=>{clearProbe();controls();});
+  el("check-review").addEventListener("change",()=>{clearProbe();el("export-preview-results").replaceChildren();controls();});
   el("check-review-refresh").addEventListener("click",()=>perform(async()=>{
     if (!current || dirty) return;
     const rows=await request("available",{configuration:current.name},false,checkEndpoint);
@@ -258,6 +261,25 @@
       output.append(p);
     }
     if (!rows.length) output.textContent="No saved checks.";
+  }));
+  function renderExportPreviews(rows) {
+    const output=el("export-preview-results"); output.replaceChildren();
+    if(!rows.length){output.textContent="No prepared previews.";return;}
+    for(const row of rows){
+      const card=document.createElement("div"), title=document.createElement("strong"), meta=document.createElement("p"), list=document.createElement("ul");
+      title.textContent=row.operation+" · "+row.reference+" · "+row.state;
+      meta.textContent=row.prepared_at+" · "+row.currency+" "+row.total+" · "+row.line_count+" lines";
+      for(const blocker of row.blockers){const li=document.createElement("li");li.textContent=blocker;list.append(li);}
+      card.append(title,meta,list);output.append(card);
+    }
+  }
+  el("prepare-export-preview").addEventListener("click",()=>perform(async()=>{
+    if(!el("check-review").value || !window.confirm("Prepare a blocked dry-run candidate? No data will be posted."))return;
+    const row=await request("prepare",{review:el("check-review").value,confirmation:"PREPARE_BLOCKED_DRY_RUN"},true,exportEndpoint);
+    renderExportPreviews([row]);
+  }));
+  el("export-preview-history").addEventListener("click",()=>perform(async()=>{
+    renderExportPreviews(await request("history",{review:el("check-review").value},false,exportEndpoint));
   }));
   providerHelp(); perform(async () => { await refresh(); await refreshWindow(); await refreshSchedule(); });
 })();

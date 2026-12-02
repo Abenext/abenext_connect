@@ -1,0 +1,94 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect QB Export Preview",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "fields": [
+    {
+      "fieldname": "review",
+      "label": "Review",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Accounting Review",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "duplicate_check",
+      "label": "Duplicate check",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Transaction Check",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_digest",
+      "label": "Review digest",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_digest",
+      "label": "Request checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_ref",
+      "label": "Request reference",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "prepared_at",
+      "label": "Prepared at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "prepared_by",
+      "label": "Prepared by",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "options": "Dry run - blocked",
+      "default": "Dry run - blocked",
+      "read_only": 1
+    },
+    {
+      "fieldname": "candidate_json",
+      "label": "Private candidate",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1
+    }
+  ],
+  "field_order": [
+    "review",
+    "configuration",
+    "duplicate_check",
+    "review_digest",
+    "request_digest",
+    "request_ref",
+    "prepared_at",
+    "prepared_by",
+    "state",
+    "candidate_json"
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
