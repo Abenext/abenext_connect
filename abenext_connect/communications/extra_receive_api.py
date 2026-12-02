@@ -106,7 +106,10 @@ def receive(**kwargs):
                 c._insert(NONCE,key,{"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
                     "configuration_revision":str(cfg.modified),"channel":ch.name,"channel_revision":int(ch.revision),
                     "body_digest":digest,"received_at":now_datetime()})
-            web._persist(events,ch,owner,company,cfg)
+            from . import extra_send_api
+            extra_send_api.status_events([x for x in events if "status_event" in x],ch,owner,company,cfg,conn,row)
+            web._persist([x for x in events if "status_event" not in x],ch,owner,company,cfg,
+                callback_generation=generation,connection_generation=connection_generation)
         return _response(200)
     except PermissionError:
         frappe.db.rollback();return _response(403)

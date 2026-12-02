@@ -35,7 +35,10 @@ def update(company_scope,channel,recipient,granted,evidence,confirmation):
     if type(granted) is not bool or confirmation!="CONFIRM_DOCUMENTED_RECIPIENT_CONSENT_STATE":raise ValueError("Confirm documented consent state")
     if not isinstance(evidence,str) or not 3<=len(evidence.strip())<=240 or any(ord(x)<32 or ord(x)==127 for x in evidence):raise ValueError("Evidence reference required")
     with probe._lock():
-        ch,owner,company,cfg=web._context(company_scope,channel)
+        ch=c._get(api.CHANNEL,channel)
+        owner,company,cfg=api._bound(ch,company_scope)
+        from .policy import WHATSAPP_PROVIDERS
+        if ch.provider not in WHATSAPP_PROVIDERS:raise ValueError("WhatsApp channel required")
         _save(ch,owner,company,cfg,recipient,"Granted" if granted else "Revoked",evidence.strip(),frappe.session.user)
         frappe.db.commit()
         return {"state":"Granted" if granted else "Revoked","expires_in":86400 if granted else 0}

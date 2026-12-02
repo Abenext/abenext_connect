@@ -86,7 +86,7 @@
    }
    for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
      const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body+(row.provider_status?" · Provider: "+row.provider_status:"");
-     if(row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send one approved reply";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Send this exact consented reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY"},true,sendBase);await loadInbox();}));p.append(" ",b);}outbox.append(p);
+     if(row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send one approved reply";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Send this exact consented reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY"},true,row.provider==="360dialog WhatsApp"?"/api/method/abenext_connect.communications.extra_send_api.":sendBase);await loadInbox();}));p.append(" ",b);}outbox.append(p);
    }
    const imported=await rpc("inbox",{company_scope:v("comm-company")},false,emailBase);
    options("comm-attachment-source",imported,r=>r.subject+" · "+r.sender);

@@ -87,6 +87,16 @@ def normalize(provider,payload,sender,settings):
             for change in changes:
                 v=change.get("value",{});meta=v.get("metadata",{})
                 if change.get("field")!="messages" or v.get("messaging_product")!="whatsapp" or meta.get("phone_number_id")!=settings["phone_id"] or _phone(meta.get("display_phone_number"))!=sender:raise ValueError("Channel differs")
+                statuses=v.get("statuses",[])
+                if not isinstance(statuses,list) or len(statuses)>20:raise ValueError("Invalid status batch")
+                for st in statuses:
+                    if not isinstance(st,dict):raise ValueError("Invalid status")
+                    status=st.get("status")
+                    if status not in ("sent","delivered","read","failed"):continue
+                    ident=st.get("id");recipient=_phone(st.get("recipient_id"))
+                    if not isinstance(ident,str) or not re.fullmatch(r"wamid\.[A-Za-z0-9_.=+-]{1,234}",ident) or not re.fullmatch(r"\+[1-9][0-9]{7,14}",recipient):raise ValueError("Invalid status identity")
+                    result.append({"status_event":status,"provider_message_id":ident,"recipient":recipient})
+                    if len(result)>20:raise ValueError("Batch exceeds bound")
                 for row in v.get("messages",[]):
                     if row.get("type")!="text":continue
                     event=web.message(row.get("id"),_phone(row.get("from")),row.get("text",{}).get("body"))

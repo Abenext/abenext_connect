@@ -23,7 +23,8 @@
     "prepared_at",
     "remote_id",
     "provider_status",
-    "webhook_generation"
+    "webhook_generation",
+    "extra_connection_generation"
   ],
   "fields": [
     {
@@ -145,6 +146,12 @@
       "fieldname": "webhook_generation",
       "label": "Webhook generation",
       "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "extra_connection_generation",
+      "label": "Connection generation at dispatch",
+      "fieldtype": "Int",
       "read_only": 1
     }
   ],

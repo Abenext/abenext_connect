@@ -114,7 +114,7 @@ def _resolve(channel):
     return row,ch,owner,company,cfg
 
 
-def _persist(messages,ch,owner,company,cfg):
+def _persist(messages,ch,owner,company,cfg,*,callback_generation=0,connection_generation=0):
     pending=[]
     seen={}
     for event in messages:
@@ -140,7 +140,8 @@ def _persist(messages,ch,owner,company,cfg):
         c._insert(MESSAGE,name,{**event,"customer":owner.name,"company_scope":company.name,
             "configuration":cfg.name,"configuration_revision":str(cfg.modified),
             "channel":ch.name,"channel_revision":int(ch.revision),"provider":ch.provider,
-            "digest":digest,"status":"New","received_at":now_datetime()})
+            "digest":digest,"status":"New","received_at":now_datetime(),
+            "extra_callback_generation":callback_generation,"extra_connection_generation":connection_generation})
     frappe.db.commit()
 
 

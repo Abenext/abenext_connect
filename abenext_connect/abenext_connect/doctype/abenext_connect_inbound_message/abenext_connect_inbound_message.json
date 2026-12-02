@@ -21,7 +21,9 @@
     "received_at",
     "reviewed_by",
     "reviewed_at",
-    "provider_epoch"
+    "provider_epoch",
+    "extra_callback_generation",
+    "extra_connection_generation"
   ],
   "fields": [
     {
@@ -129,6 +131,18 @@
       "fieldname": "provider_epoch",
       "label": "Signed provider epoch",
       "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "extra_callback_generation",
+      "label": "Authenticated callback generation",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "extra_connection_generation",
+      "label": "Connection generation",
+      "fieldtype": "Int",
       "read_only": 1
     }
   ],
