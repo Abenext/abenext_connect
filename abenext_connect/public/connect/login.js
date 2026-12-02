@@ -3,7 +3,14 @@
   const app=document.getElementById("connect-login-app");if(!app)return;
   const status=document.getElementById("connect-login-status");
   const form=document.getElementById("connect-login-form"),sw=document.getElementById("connect-switch");
+  const routes=new Set(["/connect","/connect-quickbooks","/connect-desktop","/connect-online",
+    "/connect-masters","/connect-master-sync","/connect-document-review","/connect-accounting-approvals",
+    "/connect-sharefile","/connect-customers","/connect-client"]);
   const route=app.dataset.next;
+  if(!routes.has(route)||!app.dataset.csrf||/[{}]/.test(app.dataset.csrf)){
+    status.textContent="Page session context was not loaded. Reload or use standard site login.";
+    return;
+  }
   const returnTo="/connect-login?next="+encodeURIComponent(route);
   async function post(method,data){
     const headers={"Accept":"application/json","Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"};
