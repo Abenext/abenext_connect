@@ -15,7 +15,9 @@
     "revision",
     "settings_json",
     "changed_by",
-    "changed_at"
+    "changed_at",
+    "knowledge_json",
+    "knowledge_revision"
   ],
   "fields": [
     {
@@ -86,6 +88,18 @@
       "fieldname": "changed_at",
       "label": "Changed at",
       "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "knowledge_json",
+      "label": "Public FAQ knowledge",
+      "fieldtype": "Long Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "knowledge_revision",
+      "label": "Knowledge revision",
+      "fieldtype": "Int",
       "read_only": 1
     }
   ],

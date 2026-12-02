@@ -3,6 +3,7 @@
   const app=document.getElementById("sf-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.files.sharefile_api.";
   const sync="/api/method/abenext_connect.files.sharefile_sync_api.";
+  const auto="/api/method/abenext_connect.files.scheduled_export.";
   const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
   async function rpc(method,data={},post=false,endpoint=base){
@@ -73,7 +74,9 @@
   function showUploads(rows){
     const box=el("sf-upload-results");box.replaceChildren();
     if(!rows.length){box.textContent="No prepared uploads.";return;}
-    for(const row of rows){const p=document.createElement("p");p.textContent=row.filename+" · "+row.state+" · "+row.size+" bytes";box.append(p);}
+    for(const row of rows){const p=document.createElement("p");p.textContent=row.filename+" · "+row.journal_state+" · "+row.size+" bytes"+(row.auto_state?" · "+row.auto_state:"");
+      if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){const b=document.createElement("button");b.textContent="Schedule one test upload";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Schedule one approved test-folder upload under current export policy? Activation remains gated."))return;await rpc("request",{plan:row.name,confirmation:"SCHEDULE_ONE_APPROVED_TEST_UPLOAD"},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}
+      if(row.auto_state==="Requested"){const b=document.createElement("button");b.textContent="Cancel schedule";b.addEventListener("click",()=>perform(async()=>{await rpc("cancel",{plan:row.name},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}box.append(p);}
   }
   el("sf-upload-draft").addEventListener("change",controls);
   el("sf-upload-refresh").addEventListener("click",()=>perform(async()=>{

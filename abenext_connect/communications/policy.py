@@ -13,7 +13,7 @@ PROVIDERS=WHATSAPP_PROVIDERS+("Frappe Email",)
 
 def provider_status(provider):
     if provider in SIGNED_PROVIDERS:return "Signed receive adapter prepared; live verification pending"
-    if provider in PLANNED_PROVIDERS:return "Registration only; provider adapter pending"
+    if provider in PLANNED_PROVIDERS:return "Registration and request builder; live adapter pending"
     return "Frappe mailbox mapping; activation gated"
 
 

@@ -200,7 +200,7 @@ def receive(**kwargs):
 
 def _view_message(row):
     return {"name":row.name,"provider":row.provider,"reference":row.provider_message_id,
-        "sender":row.sender_address,"text":row.message_text,"status":row.status,"recorded_at":str(row.received_at),
+        "channel":row.channel,"sender":row.sender_address,"text":row.message_text,"status":row.status,"recorded_at":str(row.received_at),
         "source":"Verified provider text"}
 
 

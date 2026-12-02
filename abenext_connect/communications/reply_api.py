@@ -1,7 +1,7 @@
 """Prepare a single blocked reply for a verified inbound message. No send."""
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c
+from abenext_connect import customer_api as c,entitlements
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import draft_api as drafts, approval_policy as rules
 from abenext_connect.sync import store
@@ -12,9 +12,12 @@ DOCTYPE="Abenext Connect Reply Draft"
 
 
 def _view(row):
+    can_send=(row.status=="Prepared - blocked" and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
+        and all(entitlements.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
+        and frappe.db.get_value(store.DOCTYPE,row.operation_key,"state")=="Pending")
     return {"name":row.name,"inbound":row.inbound,"recipient":row.recipient,
         "body":row.body,"status":row.status,"operation_key":row.operation_key,
-        "dispatch_enabled":False,"provider_timestamp_verified":False,"remote_id":row.remote_id or "","provider_status":row.provider_status or ""}
+        "dispatch_enabled":can_send,"provider_timestamp_verified":False,"remote_id":row.remote_id or "","provider_status":row.provider_status or ""}
 
 
 @frappe.whitelist(methods=["POST"])

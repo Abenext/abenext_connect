@@ -43,7 +43,7 @@ def _view(row):
     return {"operation_key":row.get("operation_key") or "", "journal_state":frappe.db.get_value(store.DOCTYPE,row.operation_key,"state") if row.get("operation_key") else "Legacy preview",
             "name":row.name,"draft":row.draft,"filename":row.filename,"size":row.byte_count,
             "state":row.state,"digest":row.content_digest,"prepared_at":str(row.prepared_at),
-            "dispatch_enabled":False}
+            "auto_state":row.get("auto_state") or "", "auto_due":row.get("auto_due") or "", "dispatch_enabled":False}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -122,7 +122,7 @@ def upload_history(configuration):
     cfg,company,doc=_context(configuration)
     rows=frappe.get_all(PLAN,filters={"customer":company.customer,"company_scope":company.name,
         "configuration":cfg.name,"scope_key":imports._scope(doc)},
-        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at","operation_key"],
+        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at","operation_key","auto_state","auto_due"],
         order_by="creation desc",limit_page_length=100)
     return [_view(row) for row in rows]
 
