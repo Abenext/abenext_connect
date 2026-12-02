@@ -1,0 +1,22 @@
+import unittest
+from abenext_connect.files import sharefile_transfer as t
+
+class TransferTests(unittest.TestCase):
+    def test_storage_allowlist(self):
+        self.assertEqual(t.allowed_storage("https://storage.example.com/path?token=abc",["storage.example.com"]),"storage.example.com")
+        for url in ("http://storage.example.com/x","https://storage.example.com.evil.net/x","https://user@storage.example.com/x","https://storage.example.com:8443/x","https://127.0.0.1/x"):
+            with self.assertRaises(ValueError):
+                t.allowed_storage(url,["storage.example.com","127.0.0.1"])
+
+    def test_metadata(self):
+        obj={"Id":"fi12345","StreamID":"st12345","FileName":"Invoice.pdf","FileSizeBytes":123,
+             "odata.type":"ShareFile.Api.Models.File"}
+        self.assertEqual(t.file_metadata(obj,"fi12345")["filename"],"Invoice.pdf")
+        for change in ({"FileName":"../Invoice.pdf"},{"FileSizeBytes":10**9},{"odata.type":"ShareFile.Api.Models.Folder"},{"Id":"fi12346"},{"IsQuarantined":True}):
+            with self.assertRaises(ValueError):
+                t.file_metadata(dict(obj,**change),"fi12345")
+
+    def test_preserve_versions(self):
+        self.assertEqual(t.relation(None,"a","v1"),"Imported new file")
+        self.assertEqual(t.relation({"id":"v1","digest":"a"},"b","v2"),"New remote version; retained prior copy")
+        self.assertEqual(t.relation({"id":"v1","digest":"a"},"b","v1"),"Version identity conflict")

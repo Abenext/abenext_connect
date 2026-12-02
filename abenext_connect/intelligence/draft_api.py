@@ -69,24 +69,30 @@ def upload(configuration, filename, content_base64, confirmation):
     if confirmation != "AUTHORIZED_TEST_DOCUMENT":
         frappe.throw("Confirm authorized test file before uploading.", frappe.ValidationError)
     name, mime, raw, digest = _validate(policy.validate_original, filename, content_base64)
-    revision = str(cfg.modified)
-    key = policy.draft_key(cfg.name, revision, digest)
     with probe._lock():
-        if str(frappe.db.get_value(probe.DOCTYPE, cfg.name, "modified")) != revision:
-            frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
-        if frappe.db.exists(DOCTYPE, key):
-            return _view(_doc(key))
-        if frappe.db.count(DOCTYPE) >= MAX_DOCUMENTS:
-            frappe.throw("Test storage limit reached. Remove an unused draft first.", frappe.ValidationError)
-        doc = frappe.get_doc({"doctype": DOCTYPE, "name": key, "configuration": cfg.name,
-              "configuration_revision": revision, "original_name": name,
-              "media_type": mime, "byte_count": len(raw), "content_digest": digest,
-              "original_base64": base64.b64encode(raw).decode("ascii"),
-              "document_type": policy.DEFAULT_KIND, "review_status": "Draft",
-              "review_revision": 0, "review_payload": json.dumps(policy.empty_review())})
-        doc.insert(ignore_permissions=True, set_name=key)
+        doc = persist_original(cfg, name, mime, raw, digest)
         frappe.db.commit()
         return _view(doc)
+
+
+def persist_original(cfg, name, mime, raw, digest):
+    """Internal shared import path; caller holds lock and commits."""
+    revision = str(cfg.modified)
+    key = policy.draft_key(cfg.name, revision, digest)
+    if str(frappe.db.get_value(probe.DOCTYPE, cfg.name, "modified")) != revision:
+        frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
+    if frappe.db.exists(DOCTYPE, key):
+        return frappe.get_doc(DOCTYPE, key)
+    if frappe.db.count(DOCTYPE) >= MAX_DOCUMENTS:
+        frappe.throw("Test storage limit reached. Remove an unused draft first.", frappe.ValidationError)
+    doc = frappe.get_doc({"doctype": DOCTYPE, "name": key, "configuration": cfg.name,
+          "configuration_revision": revision, "original_name": name,
+          "media_type": mime, "byte_count": len(raw), "content_digest": digest,
+          "original_base64": base64.b64encode(raw).decode("ascii"),
+          "document_type": policy.DEFAULT_KIND, "review_status": "Draft",
+          "review_revision": 0, "review_payload": json.dumps(policy.empty_review())})
+    doc.insert(ignore_permissions=True, set_name=key)
+    return doc
 
 
 @frappe.whitelist(methods=["GET"])

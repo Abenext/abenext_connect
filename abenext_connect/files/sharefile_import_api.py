@@ -1,0 +1,98 @@
+"""Administrator diagnostic: download a direct mapped child and retain bytes.
+
+No remote writes, deletion, overwrite, recursive traversal or scheduled jobs.
+"""
+import base64
+import frappe
+from frappe.utils import now_datetime
+from abenext_connect.finance import desktop_probe as probe
+from abenext_connect.intelligence import draft_api as drafts
+from abenext_connect.intelligence import draft_policy as policy
+from abenext_connect.intelligence.approval_policy import fingerprint
+from . import sharefile_api as api
+from . import sharefile_protocol as sf
+from . import sharefile_transfer as transfer
+
+DOCTYPE="Abenext Connect ShareFile Import"
+
+
+def _scope(doc):
+    return fingerprint(doc.configuration,doc.configuration_revision,doc.subdomain,doc.control_plane,doc.folder_id)
+
+
+def _view(row):
+    return {"name":row.name,"draft":row.draft,"filename":row.filename,
+            "remote_id":row.remote_id,"stream_id":row.stream_id,"digest":row.content_digest,
+            "size":row.byte_count,"status":row.import_status,"imported_at":str(row.imported_at)}
+
+
+@frappe.whitelist(methods=["POST"])
+def import_file(configuration,remote_id,confirmation):
+    probe._admin()
+    if confirmation!="AUTHORIZED_SHAREFILE_IMPORT":
+        frappe.throw("Confirm trusted authorized document import.",frappe.ValidationError)
+    # Operator approves exact storage host(s) and public-only egress before test.
+    if frappe.conf.get("abenext_connect_sharefile_download_enabled") is not True:
+        frappe.throw("ShareFile download diagnostic is not enabled by the server operator.",frappe.ValidationError)
+    with probe._lock():
+        cfg=api._cfg(configuration)
+        doc=api._doc(configuration)
+        try:
+            folder=sf.item_id(doc.folder_id)
+            identity=sf.item_id(remote_id)
+            bearer=api._access(doc)
+            origin=sf.origin(doc.subdomain,doc.control_plane)
+            path=origin+"/sf/v3/Items("+identity+")"
+            metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)
+            transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
+            # Require version to be currently present in bounded direct-child
+            # listing, not a historic version, symbolic link or other folder.
+            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+            if not any(row["id"]==identity for row in listing["items"]):
+                raise ValueError("Choose a current file from the mapped folder preview")
+            scope=_scope(doc)
+            raw=transfer.download(origin,identity,bearer,
+                frappe.conf.get("abenext_connect_sharefile_storage_hosts"),metadata["size"])
+            # Recheck current metadata and parent before any local persistence.
+            if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)!=metadata:
+                raise ValueError("Remote file changed during download")
+            transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
+            filename,mime,raw,digest=policy.validate_original(metadata["filename"],base64.b64encode(raw).decode("ascii"))
+        except (ValueError,TypeError) as exc:
+            frappe.throw(str(exc),frappe.ValidationError)
+        # Revalidate connection/folder scope after network operations.
+        current=api._doc(configuration)
+        if not current.authorized or _scope(current)!=scope or str(cfg.modified)!=current.configuration_revision:
+            frappe.throw("ShareFile mapping changed.",frappe.ValidationError)
+        key=fingerprint(scope,identity)
+        if frappe.db.exists(DOCTYPE,key):
+            previous=frappe.get_doc(DOCTYPE,key)
+            if previous.content_digest!=digest:
+                frappe.throw("Version identity conflict; prior local copy retained.",frappe.ValidationError)
+            return _view(previous)
+        previous=frappe.get_all(DOCTYPE,filters={"scope_key":scope,"stream_id":metadata["stream"]},
+            fields=["remote_id","content_digest"],order_by="creation desc",limit_page_length=1)
+        status=transfer.relation({"id":previous[0].remote_id,"digest":previous[0].content_digest} if previous else None,digest,identity)
+        if status=="Version identity conflict":
+            frappe.throw("Version identity conflict.",frappe.ValidationError)
+        draft=drafts.persist_original(cfg,filename,mime,raw,digest)
+        row=frappe.get_doc({"doctype":DOCTYPE,"name":key,"configuration":cfg.name,
+             "configuration_revision":current.configuration_revision,"scope_key":scope,
+             "subdomain":current.subdomain,"folder_id":folder,"remote_id":identity,
+             "stream_id":metadata["stream"],"filename":filename,"content_digest":digest,
+             "byte_count":len(raw),"draft":draft.name,"imported_at":now_datetime(),
+             "imported_by":frappe.session.user,"import_status":status})
+        row.insert(ignore_permissions=True,set_name=key)
+        frappe.db.commit()
+        return _view(row)
+
+
+@frappe.whitelist(methods=["GET"])
+def history(configuration):
+    doc=api._doc(configuration)
+    if not doc.authorized or not doc.folder_id:
+        return []
+    rows=frappe.get_all(DOCTYPE,filters={"configuration":doc.configuration,"scope_key":_scope(doc)},
+                        fields=["name","draft","filename","remote_id","stream_id","content_digest","byte_count","import_status","imported_at"],
+                        order_by="creation desc",limit_page_length=100)
+    return [_view(row) for row in rows]

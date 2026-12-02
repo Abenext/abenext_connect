@@ -2,6 +2,7 @@
   "use strict";
   const app=document.getElementById("sf-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.files.sharefile_api.";
+  const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -12,24 +13,26 @@
     const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
   }
   function controls(){
-    for(const id of ["sf-company","sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).disabled=busy;
+    for(const id of ["sf-company","sf-account","sf-client","sf-secret","sf-consent","sf-folder","sf-import-id"])el(id).disabled=busy;
     const selected=Boolean(el("sf-company").value);
     el("sf-save").disabled=busy||!selected||!el("sf-consent").checked||!el("sf-account").value||!el("sf-client").value||!el("sf-secret").value;
     el("sf-connect").disabled=busy||!current?.has_secret;
     el("sf-disconnect").disabled=busy||!current?.has_secret;
     el("sf-map").disabled=busy||!current?.connected||!el("sf-folder").value;
     el("sf-preview").disabled=busy||!current?.connected||!current?.folder_id;
+    el("sf-import").disabled=busy||!current?.connected||!current?.folder_id||!el("sf-import-id").value;
+    el("sf-history").disabled=busy||!current?.connected||!current?.folder_id;
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("sf-status").textContent=e.message;}finally{busy=false;controls();}}
   function show(data){
     current=data;el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
-    el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();
+    el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";
   }
   async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
   el("sf-company").addEventListener("change",()=>perform(load));
-  for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).addEventListener("input",controls);
+  for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder","sf-import-id"])el(id).addEventListener("input",controls);
   el("sf-save").addEventListener("click",()=>perform(async()=>{
     if(!window.confirm("Replace ShareFile configuration and existing local tokens?"))return;
     const secret=el("sf-secret").value;el("sf-secret").value="";
@@ -48,9 +51,19 @@
   el("sf-preview").addEventListener("click",()=>perform(async()=>{
     const data=await rpc("preview_folder",{configuration:el("sf-company").value},true);
     const list=document.createElement("ul");
-    for(const row of data.items){const li=document.createElement("li");li.textContent=row.name+" · "+row.type+" · "+row.id;list.append(li);}
+    for(const row of data.items){const li=document.createElement("li");li.textContent=row.name+" · "+row.type+" · "+row.id;const b=document.createElement("button");b.type="button";b.textContent="Select ID";b.addEventListener("click",()=>{if(!busy){el("sf-import-id").value=row.id;controls();}});li.append(" ",b);list.append(li);}
     const p=document.createElement("p");p.textContent=data.items.length+" items in bounded preview"+(data.more?"; additional items may exist.":".");
     el("sf-results").replaceChildren(p,list);
   }));
+  function showImports(rows){
+    const box=el("sf-import-results");box.replaceChildren();
+    if(!rows.length){box.textContent="No imports in current mapping.";return;}
+    for(const row of rows){const p=document.createElement("p"),a=document.createElement("a");p.textContent=row.filename+" · "+row.status+" · "+row.size+" bytes · ";a.href="/connect-document-review";a.textContent="Open accounting workspace";p.append(a);box.append(p);}
+  }
+  el("sf-import").addEventListener("click",()=>perform(async()=>{
+    if(!window.confirm("Import this authorized trusted file into private local test storage? No remote changes."))return;
+    const row=await rpc("import_file",{configuration:el("sf-company").value,remote_id:el("sf-import-id").value.trim(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports);showImports([row]);
+  }));
+  el("sf-history").addEventListener("click",()=>perform(async()=>showImports(await rpc("history",{configuration:el("sf-company").value},false,imports))));
   perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
 })();

@@ -1,0 +1,117 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect ShareFile Import",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Business configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Business revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "scope_key",
+      "label": "Remote folder scope",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "subdomain",
+      "label": "ShareFile account",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "folder_id",
+      "label": "Folder ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_id",
+      "label": "Remote version ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "stream_id",
+      "label": "Remote stream ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "filename",
+      "label": "Filename",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "SHA-256",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "byte_count",
+      "label": "File bytes",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "draft",
+      "label": "Local private draft",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Document Draft",
+      "reqd": 1
+    },
+    {
+      "fieldname": "imported_at",
+      "label": "Imported at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "imported_by",
+      "label": "Imported by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "import_status",
+      "label": "Import result",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "field_order": [
+    "configuration",
+    "configuration_revision",
+    "scope_key",
+    "subdomain",
+    "folder_id",
+    "remote_id",
+    "stream_id",
+    "filename",
+    "content_digest",
+    "byte_count",
+    "draft",
+    "imported_at",
+    "imported_by",
+    "import_status"
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
