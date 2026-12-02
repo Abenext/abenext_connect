@@ -108,21 +108,21 @@ class WindowTests(unittest.TestCase):
         self.p.stop()
         self.assertEqual(self.send(ticket), "")
         self.assertIsNone(self.p._read(self.user))
-        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_schedule": types.SimpleNamespace(authenticate=lambda *args: None)}):
+        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": types.SimpleNamespace(authenticate=lambda *args: None)}):
             self.assertEqual(self.auth(), ["", "nvu"])
 
     def test_expiry_and_closed_default(self):
         self.state["expires"] = time.time() - 1
         self.cache.set_value(self.p._key("user", self.user), self.state)
         scheduled = types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None)
-        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_schedule": scheduled}):
+        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": scheduled}):
             self.assertEqual(self.auth(), ["", "nvu"])
         self.assertIsNone(self.p._active())
         scheduled = types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None)
-        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_schedule": scheduled}):
+        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": scheduled}):
             self.assertEqual(self.p.soap()[1]["status"], 403)
 
     def test_old_window_replaced(self):
         self.cache.set_value(self.p.ACTIVE, "c" * 32)
-        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_schedule": types.SimpleNamespace(authenticate=lambda *args: None)}):
+        with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": types.SimpleNamespace(authenticate=lambda *args: None)}):
             self.assertEqual(self.auth(), ["", "nvu"])

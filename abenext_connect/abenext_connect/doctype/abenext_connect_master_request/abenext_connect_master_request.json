@@ -1,0 +1,146 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Master Request",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "customer",
+    "company_scope",
+    "configuration_revision",
+    "snapshot",
+    "snapshot_digest",
+    "scope_key",
+    "request_digest",
+    "request_json",
+    "target_key",
+    "requested_by",
+    "requested_at",
+    "reviewer",
+    "status",
+    "decided_by",
+    "decided_at",
+    "decision_note"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "label": "Company",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Company Scope",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Revision",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Desktop snapshot",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Snapshot",
+      "reqd": 1
+    },
+    {
+      "fieldname": "snapshot_digest",
+      "label": "Snapshot checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "scope_key",
+      "label": "File mapping scope",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_digest",
+      "label": "Request checksum",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_json",
+      "label": "Frozen request",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "target_key",
+      "label": "Target identity",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "requested_by",
+      "label": "Requester",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "requested_at",
+      "label": "Requested at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reviewer",
+      "label": "Reviewer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Pending Approval\nApproved - blocked\nRejected"
+    },
+    {
+      "fieldname": "decided_by",
+      "label": "Decision by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "decided_at",
+      "label": "Decision at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "decision_note",
+      "label": "Decision note",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

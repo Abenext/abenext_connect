@@ -1,0 +1,47 @@
+(() => {
+  "use strict";
+  const app=document.getElementById("master-app");if(!app)return;
+  const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.master_request_api.";
+  const admin=app.dataset.admin==="1";
+  let busy=false;
+  async function rpc(method,data={},post=false,endpoint=base){
+    const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
+    let url=endpoint+method;
+    if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
+    else url+="?"+new URLSearchParams(data);
+    const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Verify current snapshot, assignment and proposed fields.");
+    return (await r.json()).message;
+  }
+  async function perform(fn){if(busy)return;busy=true;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=true;try{await fn();}catch(e){el("master-status").textContent=e.message;}finally{busy=false;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=false;}}
+  async function queue(){
+    const rows=await rpc("queue"),box=el("master-queue");box.replaceChildren();
+    for(const row of rows){
+      const item=document.createElement("div"),title=document.createElement("strong"),data=document.createElement("pre");
+      title.textContent=row.proposal.kind+" · "+row.proposal.operation+" · "+row.proposal.name+" · "+row.status;
+      data.textContent=JSON.stringify({configuration:row.configuration,request:row.proposal,reviewer:row.reviewer,note:row.decision_note},null,2);
+      item.append(title,data);
+      if(!admin&&row.status==="Pending Approval"){
+        const note=document.createElement("textarea");note.placeholder="Review note";note.maxLength=1000;item.append(note);
+        for(const decision of ["Approved - blocked","Rejected"]){const b=document.createElement("button");b.textContent=decision;b.addEventListener("click",()=>perform(async()=>{if(!note.value.trim())throw Error("Enter decision note.");await rpc("decide",{name:row.name,decision,note:note.value},true);await queue();}));item.append(b);}
+      }
+      box.append(item);
+    }
+    el("master-status").textContent=rows.length+" proposals · No financial writes.";
+  }
+  el("master-refresh").addEventListener("click",()=>perform(queue));
+  if(admin){
+    const v=id=>el(id).value;
+    el("master-company").addEventListener("change",()=>perform(async()=>{
+      el("master-source").replaceChildren(new Option("Select snapshot",""));
+      if(!v("master-company"))return;
+      const rows=await rpc("available",{configuration:v("master-company")});
+      for(const r of rows)el("master-source").append(new Option(r.captured_at+" · "+r.row_count+" records",r.name));
+    }));
+    el("master-submit").addEventListener("click",()=>perform(async()=>{
+      if(!window.confirm("Submit proposed master change for independent review? No provider write."))return;
+      await rpc("submit",{configuration:v("master-company"),snapshot:v("master-source"),kind:v("master-type"),operation:v("master-operation"),name:v("master-name"),source_id:v("master-id"),email:v("master-email"),phone:v("master-phone"),account_type:v("master-account"),income_id:v("master-income"),sales_price:v("master-price")},true);
+      await queue();
+    }));
+  }
+  perform(async()=>{if(admin){const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("master-company").replaceChildren(new Option("Select company",""),...rows.filter(r=>r.provider==="Desktop").map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));}await queue();});
+})();
