@@ -37,6 +37,16 @@
         clear.addEventListener("click",()=>{output.textContent="";});
         item.append(start,check,history,clear,output);
       }
+      if(admin&&row.provider==="Online"&&row.status==="Approved - blocked"){
+        const output=document.createElement("pre"),check=document.createElement("button"),history=document.createElement("button");
+        check.textContent="Run Online read-only preflight";history.textContent="Operation history";
+        check.addEventListener("click",()=>perform(async()=>{
+          if(!window.confirm("Read current QuickBooks Online master identities? No remote writes."))return;
+          output.textContent=JSON.stringify(await rpc("prepare",{master_request:row.name,confirmation:"READ_ONLY_ONLINE_MASTER_PREFLIGHT"},true,"/api/method/abenext_connect.finance.online_master_preflight_api."),null,2);
+        }));
+        history.addEventListener("click",()=>perform(async()=>{output.textContent=JSON.stringify(await rpc("history",{master_request:row.name},false,preflightBase),null,2);}));
+        item.append(check,history,output);
+      }
       if(!admin&&row.status==="Pending Approval"){
         const note=document.createElement("textarea");note.placeholder="Review note";note.maxLength=1000;item.append(note);
         for(const decision of ["Approved - blocked","Rejected"]){const b=document.createElement("button");b.textContent=decision;b.addEventListener("click",()=>perform(async()=>{if(!note.value.trim())throw Error("Enter decision note.");await rpc("decide",{name:row.name,decision,note:note.value},true);await queue();}));item.append(b);}
