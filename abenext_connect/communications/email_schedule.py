@@ -82,7 +82,7 @@ def tick():
             with probe._lock():
                 row=c._get(DOCTYPE,entry.name)
                 ch,owner,company,cfg=email_api._context(row.company_scope,row.channel)
-                if not row.requested or not _current(row,ch,owner,company,cfg) or not _ready(owner,company):
+                if not row.requested or row.changed_by!="Administrator" or not frappe.db.get_value("User",row.changed_by,"enabled") or not _current(row,ch,owner,company,cfg) or not _ready(owner,company):
                     continue
                 # Stable keyset cursor; scope to the exact dedicated account.
                 records=frappe.db.sql("""SELECT name, creation FROM tabCommunication

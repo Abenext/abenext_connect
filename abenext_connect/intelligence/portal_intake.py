@@ -60,8 +60,11 @@ def submit(customer,company,member,folder,actor,filename,content_base64):
         raise ValueError("Secure intake limit reached; contact administrator")
     settings=storage._policy(customer.name)
     count,used=storage._usage(customer.name)
-    queued=frappe.get_all(DOCTYPE,filters={"customer":customer.name,"status":["in",["Queued","Screening","Interrupted - review"]]},
-        fields=["byte_count"],limit_page_length=20)
+    queued=[]
+    for table in (DOCTYPE,"Abenext Connect Communication Attachment"):
+        queued.extend(frappe.get_all(table,filters={"customer":customer.name,"status":["in",["Queued","Screening","Interrupted - review"]]},
+            fields=["byte_count"],limit_page_length=31))
+    if len(queued)>30:raise ValueError("Outstanding storage reservations require review")
     files.check_quota(count+len(queued),used+sum(int(x.byte_count) for x in queued),len(raw),
         int(settings.max_documents),int(settings.max_mib))
     files.store(frappe.get_site_path("private"),customer.name,company.name,identity,raw,digest,root=files.QUARANTINE_ROOT)
