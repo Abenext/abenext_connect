@@ -1,0 +1,84 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect QB Snapshot",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "scope_key",
+    "configuration_modified",
+    "captured_at",
+    "content_digest",
+    "row_count",
+    "counts_json",
+    "changes_json",
+    "rows_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "scope_key",
+      "label": "File and configuration fingerprint",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration_modified",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "captured_at",
+      "label": "Capture time",
+      "fieldtype": "Datetime",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_digest",
+      "label": "Content SHA-256",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "row_count",
+      "label": "Records",
+      "fieldtype": "Int",
+      "read_only": 1
+    },
+    {
+      "fieldname": "counts_json",
+      "label": "Counts",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "changes_json",
+      "label": "Changes",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "rows_json",
+      "label": "Private master metadata",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "hidden": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

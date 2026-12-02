@@ -7,7 +7,8 @@
     "sync_customers", "sync_vendors", "sync_accounts", "sync_items"];
   const endpoint = "/api/method/abenext_connect.finance.setup_api.";
   const probeEndpoint = "/api/method/abenext_connect.finance.desktop_probe.";
-  let current = null, busy = false, dirty = false, probe = null;
+  let current = null, busy = false, dirty = false, probe = null, completeSnapshot = false, offset = 0, snapshotTotal = 0;
+  const snapshotEndpoint = "/api/method/abenext_connect.finance.snapshot_api.";
   function message(value, blockers = []) {
     el("qb-message").textContent = value;
     el("qb-blockers").replaceChildren(...blockers.map(text => {
@@ -19,7 +20,11 @@
     el("save").disabled = busy;
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
-    el("probe-company-file").disabled = busy;
+    el("probe-company-file").disabled = busy; el("probe-mode").disabled = busy;
+    el("save-snapshot").disabled = busy || dirty || !probe || !completeSnapshot;
+    el("saved-snapshot").disabled = busy || dirty || !current;
+    el("snapshot-prev").disabled = busy || dirty || !el("saved-snapshot").value || offset === 0;
+    el("snapshot-next").disabled = busy || dirty || !el("saved-snapshot").value || offset + 50 >= snapshotTotal;
     el("prepare-probe").disabled = busy || dirty || !current || current.provider !== "Desktop" || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
     el("probe-consent").disabled = busy;
     el("stop-probe").disabled = busy;
@@ -49,10 +54,11 @@
       : "Enter a recognizable company name. Intuit OAuth company verification is pending.";
   }
   function clearProbe() {
-    probe = null; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
+    probe = null; completeSnapshot = false; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
   }
   function populate(doc) {
     clearProbe();
+    resetSnapshots();
     el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
@@ -86,7 +92,7 @@
       el("saved").value = current ? current.name : ""; return;
     }
     perform(async () => {
-      try { populate(name ? await request("get_configuration", {name}) : null); message(""); }
+      try { populate(name ? await request("get_configuration", {name}) : null); await refreshSnapshots(); message(""); }
       catch (error) { el("saved").value = current ? current.name : ""; throw error; }
     });
   });
@@ -101,7 +107,7 @@
       const payload = {values};
       if (current) Object.assign(payload, {name: current.name, modified: current.modified});
       const doc = await request("save_configuration", payload, true);
-      populate(doc); await refresh(doc.name);
+      populate(doc); await refresh(doc.name); await refreshSnapshots();
       message("Configuration saved. Provider connection has not been verified.");
     });
   });
@@ -110,6 +116,7 @@
     const result = await request("check_configuration", {name: current.name});
     message(result.configuration_valid ? "Configuration valid. Live connection unavailable." : "Configuration invalid.", result.blockers || []);
   }));
+  el("probe-mode").addEventListener("change", () => { clearProbe(); controls(); });
   el("probe-company-file").addEventListener("input", () => { clearProbe(); controls(); });
   el("probe-consent").addEventListener("change", controls);
   async function refreshWindow() {
@@ -122,7 +129,7 @@
   el("prepare-probe").addEventListener("click", () => perform(async () => {
     clearProbe();
     if (!current || dirty || current.provider !== "Desktop" || !el("probe-consent").checked) return;
-    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST"}, true, probeEndpoint);
+    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value}, true, probeEndpoint);
     probe = {username: result.username, qwc: result.qwc};
     el("probe-password").value = result.password;
     el("probe-credentials").hidden = false;
@@ -139,6 +146,7 @@
     const result = await request("status", {name: current.name, username: probe.username}, false, probeEndpoint);
     el("probe-message").textContent = result.status + (result.error ? " — " + result.error : "");
     await refreshWindow();
+    completeSnapshot = Boolean(result.snapshot);
     const output = el("master-preview");
     output.replaceChildren();
     for (const group of result.preview || []) {
@@ -150,9 +158,47 @@
       }
       output.append(heading, list);
     }
+    if (result.snapshot) {
+      const p = document.createElement("p");
+      p.textContent = "Complete snapshot: " + result.snapshot.total + " records. " + Object.entries(result.snapshot.counts).map(([k,v]) => k + ": " + v).join(" · ");
+      output.append(p);
+    }
     if (result.connection_verified || result.status === "Failed" || result.status === "Expired or unavailable") {
       el("probe-password").value = ""; el("probe-credentials").hidden = true;
     }
   }));
+  function resetSnapshots() {
+    offset = 0; snapshotTotal = 0;
+    el("saved-snapshot").replaceChildren(new Option("Select a saved snapshot", ""));
+    el("snapshot-results").replaceChildren();
+  }
+  async function refreshSnapshots(selected = "") {
+    resetSnapshots();
+    if (!current) return;
+    const rows = await request("list_snapshots", {name: current.name}, false, snapshotEndpoint);
+    for (const row of rows) el("saved-snapshot").add(new Option(row.captured_at + " · " + row.total + " records · +" + row.changes.added + " / changed " + row.changes.changed, row.name));
+    if (selected) { el("saved-snapshot").value = selected; await loadSnapshot(0); }
+  }
+  async function loadSnapshot(nextOffset) {
+    const name = el("saved-snapshot").value;
+    const output = el("snapshot-results"); output.replaceChildren();
+    if (!name || !current || dirty) { offset = 0; snapshotTotal = 0; return; }
+    const data = await request("snapshot_rows", {name: current.name, snapshot: name, offset: nextOffset}, false, snapshotEndpoint);
+    offset = data.offset; snapshotTotal = data.total;
+    const count = document.createElement("p");
+    count.textContent = data.total ? (offset+1) + "–" + (offset+data.rows.length) + " of " + data.total : "No records";
+    const list = document.createElement("ul");
+    for (const row of data.rows) { const li = document.createElement("li"); li.textContent = row.subtype + " · " + row.name + (row.active === false ? " (inactive)" : ""); list.append(li); }
+    output.append(count, list);
+  }
+  el("save-snapshot").addEventListener("click", () => perform(async () => {
+    if (!completeSnapshot || !probe || dirty || !current) return;
+    const row = await request("save_snapshot", {name: current.name, username: probe.username}, true, snapshotEndpoint);
+    await refreshSnapshots(row.name);
+    el("probe-message").textContent = "Saved private master snapshot: " + row.total + " records.";
+  }));
+  el("saved-snapshot").addEventListener("change", () => perform(() => loadSnapshot(0)));
+  el("snapshot-prev").addEventListener("click", () => perform(() => loadSnapshot(Math.max(0, offset-50))));
+  el("snapshot-next").addEventListener("click", () => perform(() => loadSnapshot(offset+50)));
   providerHelp(); perform(async () => { await refresh(); await refreshWindow(); });
 })();

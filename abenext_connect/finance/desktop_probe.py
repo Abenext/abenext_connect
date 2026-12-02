@@ -16,6 +16,7 @@ from werkzeug.wrappers import Response
 from abenext_connect.api import foundation_access
 from . import desktop_probe_protocol as protocol
 from . import master_preview as preview
+from . import master_import as importer
 
 TTL = 900
 DOCTYPE = "Abenext Connect QB Configuration"
@@ -99,7 +100,7 @@ def window_status():
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare(name, company_file=None, confirmation=None):
+def prepare(name, company_file=None, confirmation=None, mode='preview'):
     _admin()
     if confirmation != CONFIRMATION:
         frappe.throw("Confirm the read-only diagnostic scope first.", frappe.ValidationError)
@@ -111,9 +112,12 @@ def prepare(name, company_file=None, confirmation=None):
         expected_path = preview.canonical_file(company_file)
     except ValueError as exc:
         frappe.throw(str(exc), frappe.ValidationError)
+    if mode not in ("preview", "snapshot"):
+        frappe.throw("Invalid test mode.", frappe.ValidationError)
     kinds = preview.selected_kinds(doc)
     if not kinds:
         frappe.throw("Select at least one master type.", frappe.ValidationError)
+    import_state = importer.new_state(["Item" if k == "ItemService" else k for k in kinds]) if mode == "snapshot" else None
     username, password = secrets.token_hex(16), secrets.token_hex(24)
     # Trust configured site origin, never request Host or client-supplied URL.
     try:
@@ -126,6 +130,7 @@ def prepare(name, company_file=None, confirmation=None):
                        "Abenext Connect diagnostic " + doc.name[:12])
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
+             "mode": mode, "import_state": import_state,
              "expected_path": expected_path, "kinds": kinds, "preview": [],
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
@@ -147,7 +152,8 @@ def status(name, username):
     if not state or state["configuration"] != doc.name or state.get("configuration_modified") != str(doc.modified):
         return {"status": "Expired or unavailable", "connection_verified": False}
     return {"status": state["status"],
-            "connection_verified": state["status"] == "Preview complete",
+            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete"),
+            "snapshot": importer.summary(state["import_state"]) if state["status"] == "Snapshot complete" else None,
             "error": state["error"],
             "preview": state.get("preview", []) if state["status"] == "Preview complete" else []}
 
@@ -183,14 +189,14 @@ def _callback(operation, params):
         if operation == "getLastError":
             return state["error"] or "No diagnostic error."
         if operation == "closeConnection":
-            if state["status"] not in ("Preview complete", "Failed"):
+            if state["status"] not in ("Preview complete", "Snapshot complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
             state["ticket"] = ""
             _write(user, state)
             _cache().delete_value(_key("ticket", ticket))
             return "Diagnostic closed"
         if operation == "connectionError":
-            if state["status"] == "Preview complete":
+            if state["status"] in ("Preview complete", "Snapshot complete"):
                 return "done"
             state.update(status="Failed", error="QuickBooks could not open the connection.")
             _write(user, state)
@@ -224,11 +230,36 @@ def _callback(operation, params):
                     params["response"], state["ref"], state["expected"])
             except (ValueError, UnicodeError):
                 matched = False
-            state.update(status="Ready for preview" if matched else "Failed",
+            state.update(status=("Ready for snapshot" if state.get("mode") == "snapshot" else "Ready for preview") if matched else "Failed",
                          company_verified=matched,
                          error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
             _write(user, state)
             return 10 if matched else -1
+        if operation == "sendRequestXML" and state["status"] == "Ready for snapshot":
+            try:
+                if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
+                    raise ValueError("QBXML 13 required")
+                ref = secrets.token_hex(16)
+                xml = importer.request(state["import_state"], ref)
+            except ValueError:
+                state.update(status="Failed", error="Snapshot query could not be prepared.")
+                _write(user, state)
+                return ""
+            state.update(status="Reading snapshot", ref=ref)
+            _write(user, state)
+            return xml
+        if operation == "receiveResponseXML" and state["status"] == "Reading snapshot":
+            try:
+                if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
+                    raise ValueError("Provider error")
+                result = importer.consume(state["import_state"], params["response"], state["ref"])
+            except (ValueError, UnicodeError):
+                state.update(status="Failed", error="Snapshot incomplete: provider response, identity or import limit failed.")
+                _write(user, state)
+                return -1
+            state["status"] = "Snapshot complete" if result["done"] else "Ready for snapshot"
+            _write(user, state)
+            return 100 if result["done"] else min(95, 10 + 80 * result["index"] // len(result["kinds"]))
         if operation == "sendRequestXML" and state["status"] == "Ready for preview":
             if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
                 state.update(status="Failed", error="Preview requires verified company and QBXML 13 or later.")

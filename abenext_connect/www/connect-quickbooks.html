@@ -42,7 +42,8 @@
 <div id="qb-message" role="status" aria-live="polite"></div>
 <ul id="qb-blockers"></ul>
 <h2>Desktop diagnostic</h2>
-<p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. No permanent import or accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
+<p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. Snapshot mode can save private master identity metadata after all selected queries finish. No accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
+<label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option></select>
 <label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file">
 <label class="qb-check"><input type="checkbox" id="probe-consent">I am authorized to read this company file and have a current backup. This test will not post accounting data.</label>
 <div class="qb-actions"><button type="button" id="prepare-probe" disabled>Start read-only test</button><button type="button" id="download-qwc" disabled>Download .qwc</button><button type="button" id="stop-probe">End test window</button></div>
@@ -54,6 +55,8 @@
 <div class="qb-actions"><button type="button" id="probe-status" disabled>Check connection status</button></div>
 <p id="probe-message" role="status" aria-live="polite"></p>
 <div id="master-preview" aria-label="Temporary master preview"></div>
+<div class="qb-actions"><button type="button" id="save-snapshot" disabled>Save completed snapshot</button></div>
+<h2>Saved master snapshots</h2><p>Private test records; not live ERP masters.</p><label for="saved-snapshot">Snapshot history</label><select id="saved-snapshot"><option value="">No snapshots selected</option></select><div id="snapshot-results" aria-live="polite"></div><div class="qb-actions"><button type="button" id="snapshot-prev" disabled>Previous 50</button><button type="button" id="snapshot-next" disabled>Next 50</button></div>
 <p>Online: Intuit authorization pending.</p>
 </article>
 </div>
