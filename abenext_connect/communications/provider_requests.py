@@ -47,7 +47,7 @@ def build(provider,sender,recipient,body,settings):
             "channel":"whatsapp","message_type":"text","from":source,"to":to,"text":body}}
     if provider=="Sinch WhatsApp":
         region=settings["region"]
-        if region not in ("eu","us"):raise ValueError("Unsupported region")
+        if region not in ("eu","us","br"):raise ValueError("Unsupported region")
         project=_match(settings["project_id"],r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
         app=_match(settings["app_id"],r"[0-9A-Z]{26}")
         return {"url":"https://"+region+".conversation.api.sinch.com/v1/projects/"+project+"/messages:send","auth":"Bearer","json":{
