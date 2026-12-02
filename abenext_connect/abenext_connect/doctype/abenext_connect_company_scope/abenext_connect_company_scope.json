@@ -1,0 +1,64 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Company Scope",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "customer",
+    "configuration",
+    "company_name",
+    "enabled",
+    "registered_by",
+    "registered_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "configuration",
+      "label": "QuickBooks company configuration",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "company_name",
+      "label": "Company name",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "default": "1"
+    },
+    {
+      "fieldname": "registered_by",
+      "label": "Registered by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "registered_at",
+      "label": "Registered at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

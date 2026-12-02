@@ -1,0 +1,206 @@
+"""Administrator-managed production onboarding records.
+
+Existing diagnostic integrations remain administrator-only. These records do
+not grant commercial features, alter existing credentials, or expose a tenant.
+A configuration can be assigned to one customer permanently; moving an
+existing data-bearing configuration across customers is deliberately forbidden.
+"""
+import frappe
+from frappe.utils import now_datetime
+from . import customer_scope as rules
+from .finance import desktop_probe as probe
+from .intelligence import draft_api as drafts
+from .intelligence import approval_api as approvals
+
+CUSTOMER="Abenext Connect Customer"
+COMPANY="Abenext Connect Company Scope"
+MEMBER="Abenext Connect Portal Membership"
+GRANT="Abenext Connect Portal Document"
+
+
+def _get(doctype,name):
+    if not probe._valid(name,64):
+        frappe.throw("Invalid record identifier.",frappe.ValidationError)
+    return frappe.get_doc(doctype,name)
+
+
+def _active(doc):
+    if not doc.enabled:
+        frappe.throw("Record is disabled.",frappe.PermissionError)
+    return doc
+
+
+def _stamp():
+    return {"assigned_by":frappe.session.user,"assigned_at":now_datetime()}
+
+
+def _user_enabled(user):
+    return isinstance(user,str) and user not in ("Guest","Administrator","") and bool(frappe.db.get_value("User",user,"enabled"))
+
+
+def _insert(doctype,name,values):
+    return frappe.get_doc({"doctype":doctype,"name":name,**values}).insert(ignore_permissions=True,set_name=name)
+
+
+@frappe.whitelist(methods=["POST"])
+def create_customer(customer_name, customer_code):
+    probe._admin()
+    customer_name=drafts._validate(rules.label,customer_name)
+    customer_code=drafts._validate(rules.code,customer_code)
+    name=rules.key("customer",customer_code)
+    with probe._lock():
+        if frappe.db.exists(CUSTOMER,name):
+            frappe.throw("Customer code already exists.",frappe.ValidationError)
+        _insert(CUSTOMER,name,{"customer_name":customer_name,"customer_code":customer_code,"enabled":1,
+                "registered_by":frappe.session.user,"registered_at":now_datetime()})
+        frappe.db.commit()
+    return {"name":name,"customer_name":customer_name,"customer_code":customer_code}
+
+
+@frappe.whitelist(methods=["GET"])
+def customers():
+    probe._admin()
+    return frappe.get_all(CUSTOMER,fields=["name","customer_name","customer_code","enabled","server_customer_id"],
+                          order_by="customer_name asc",limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def bind_company(customer,configuration,company_name,confirmation):
+    probe._admin()
+    if confirmation!="CONFIRM_EXISTING_COMPANY_OWNERSHIP":
+        frappe.throw("Confirm ownership of existing configuration and every associated document.",frappe.ValidationError)
+    company_name=drafts._validate(rules.label,company_name)
+    with probe._lock():
+        owner=_active(_get(CUSTOMER,customer))
+        cfg=drafts._config(configuration)
+        name=rules.key("company",cfg.name)
+        if frappe.db.exists(COMPANY,name):
+            existing=_get(COMPANY,name)
+            if existing.customer!=owner.name:
+                frappe.throw("Configuration already belongs to another customer; transfer is forbidden.",frappe.PermissionError)
+            return {"name":existing.name,"company_name":existing.company_name}
+        _insert(COMPANY,name,{"customer":owner.name,"configuration":cfg.name,"company_name":company_name,
+                "enabled":1,"registered_by":frappe.session.user,"registered_at":now_datetime()})
+        frappe.db.commit()
+    return {"name":name,"company_name":company_name}
+
+
+@frappe.whitelist(methods=["GET"])
+def companies(customer):
+    probe._admin()
+    owner=_get(CUSTOMER,customer)
+    return frappe.get_all(COMPANY,filters={"customer":owner.name},
+                        fields=["name","customer","configuration","company_name","enabled"],
+                        order_by="company_name asc",limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def add_member(company_scope, member):
+    probe._admin()
+    if not _user_enabled(member):
+        frappe.throw("Select an existing enabled user other than Administrator or Guest.",frappe.ValidationError)
+    with probe._lock():
+        company=_active(_get(COMPANY,company_scope))
+        _active(_get(CUSTOMER,company.customer))
+        name=rules.key("membership",company.name,member)
+        if frappe.db.exists(MEMBER,name):
+            old=_get(MEMBER,name)
+            if not old.enabled:
+                # Re-enabling membership must not revive old file grants.
+                frappe.db.set_value(MEMBER,name,{"enabled":1,**_stamp()})
+        else:
+            _insert(MEMBER,name,{"customer":company.customer,"company_scope":company.name,
+                    "member":member,"enabled":1,**_stamp()})
+        frappe.db.commit()
+    return {"name":name,"member":member}
+
+
+@frappe.whitelist(methods=["GET"])
+def members(company_scope):
+    probe._admin()
+    company=_get(COMPANY,company_scope)
+    return frappe.get_all(MEMBER,filters={"company_scope":company.name,"customer":company.customer},
+                          fields=["name","member","enabled"],order_by="member asc",limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def revoke_member(membership):
+    probe._admin()
+    with probe._lock():
+        row=_get(MEMBER,membership)
+        frappe.db.set_value(MEMBER,row.name,"enabled",0)
+        # Revoke every document grant even if a membership is later restored.
+        frappe.db.sql("UPDATE \`tabAbenext Connect Portal Document\` SET enabled=0 WHERE membership=%s",(row.name,))
+        frappe.db.commit()
+    return {"enabled":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def eligible_documents(membership):
+    probe._admin()
+    row=_active(_get(MEMBER,membership))
+    company=_active(_get(COMPANY,row.company_scope))
+    _active(_get(CUSTOMER,company.customer))
+    revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
+    return frappe.get_all(drafts.DOCTYPE,filters={"configuration":company.configuration,
+        "configuration_revision":revision,"review_status":"Approved for review"},
+        fields=["name","original_name","document_type","content_digest"],
+        order_by="modified desc",limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def grant_document(membership,draft,confirmation):
+    probe._admin()
+    if confirmation!="EXPLICIT_CUSTOMER_DOCUMENT_SHARE":
+        frappe.throw("Confirm this exact original may be shared with the selected user.",frappe.ValidationError)
+    with probe._lock():
+        member=_active(_get(MEMBER,membership))
+        company=_active(_get(COMPANY,member.company_scope))
+        _active(_get(CUSTOMER,company.customer))
+        doc=drafts._doc(draft)
+        if (member.customer!=company.customer or not _user_enabled(member.member)
+                or doc.configuration!=company.configuration or doc.review_status!="Approved for review"
+                or not approvals._current(doc.configuration,doc.configuration_revision)):
+            frappe.throw("Document and recipient must belong to the same current company.",frappe.PermissionError)
+        name=rules.key("grant",member.name,doc.name)
+        values={"customer":company.customer,"company_scope":company.name,"membership":member.name,
+                "draft":doc.name,"configuration_revision":doc.configuration_revision,
+                "source_digest":doc.content_digest,"enabled":1,**_stamp()}
+        if frappe.db.exists(GRANT,name):
+            frappe.db.set_value(GRANT,name,values)
+        else:
+            _insert(GRANT,name,values)
+        frappe.db.commit()
+    return {"name":name,"enabled":True,"portal_live":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def grants(membership):
+    probe._admin()
+    row=_get(MEMBER,membership)
+    return frappe.get_all(GRANT,filters={"membership":row.name,"company_scope":row.company_scope,
+        "customer":row.customer},fields=["name","draft","enabled","assigned_at"],order_by="creation desc",limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def revoke_document(grant):
+    probe._admin()
+    with probe._lock():
+        row=_get(GRANT,grant)
+        frappe.db.set_value(GRANT,row.name,"enabled",0)
+        frappe.db.commit()
+    return {"enabled":False}
+
+
+def permitted_original(grant,actor):
+    # Actor is always derived from authenticated session by public caller.
+    row=_get(GRANT,grant)
+    member=_get(MEMBER,row.membership)
+    company=_get(COMPANY,row.company_scope)
+    customer=_get(CUSTOMER,row.customer)
+    draft=frappe.get_doc(drafts.DOCTYPE,row.draft)
+    revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
+    if not rules.allows_document(actor,customer.as_dict(),company.as_dict(),member.as_dict(),
+            row.as_dict(),draft.as_dict(),revision,_user_enabled(actor)):
+        frappe.throw("Document access denied.",frappe.PermissionError)
+    return draft
