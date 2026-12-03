@@ -48,13 +48,14 @@ def send(company_scope,draft,confirmation):
             def readback(fields,ack):
                 proof=twilio.verify_send(webhook.provider_account,ack,fields,credential.api_key_sid,secret)
                 # Keep draft status unchanged until final authorize() completes.
-                frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":proof["id"],"provider_status":proof["status"]})
+                frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":proof["id"],"provider_status":proof["status"],"webhook_generation":str(webhook.generation)})
                 return proof["accepted"]
             result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=row.operation_key,scope=scope,
                 authorize=authorize,preflight=preflight,
                 transmit=lambda fields:twilio.send(webhook.provider_account,fields,credential.api_key_sid,secret),read_back=readback)
-            frappe.db.set_value(replies.DOCTYPE,row.name,"status","Accepted - delivery pending");frappe.db.commit()
-            return {"accepted":True,"delivery_verified":False}
+            status=frappe.db.get_value(replies.DOCTYPE,row.name,"provider_status")
+            frappe.db.set_value(replies.DOCTYPE,row.name,"status",_twilio_label(status));frappe.db.commit()
+            return {"accepted":True,"delivery_verified":status in ("delivered","read")}
         if ch.provider!="Meta WhatsApp" or not reply_policy.service_window(int(source.provider_epoch or 0),int(time.time())):
             raise ValueError("Verified Meta service window required")
         authorize()
@@ -101,3 +102,58 @@ def meta_status(events,webhook,ch,owner,company,cfg):
             store.advance(row.operation_key,scope,op.lease,op.version,"verified_applied")
         elif op.state!="Succeeded":continue
         frappe.db.set_value(replies.DOCTYPE,row.name,{"provider_status":status,"status":status.title()})
+
+
+def _twilio_label(status):
+    if status in ("failed","undelivered","canceled"):return "Provider failed"
+    if status in ("sent","delivered","read"):return status.title()
+    return "Accepted - delivery pending"
+
+
+@frappe.whitelist(methods=["POST"])
+def refresh_twilio_delivery(company_scope,draft):
+    """Read an existing provider message only; never send or retry."""
+    probe._admin()
+    with probe._lock():
+        row=c._get(replies.DOCTYPE,draft)
+        owner,company,cfg=api._bound(row,company_scope)
+        source=c._get(web.MESSAGE,row.inbound)
+        ch=c._get(api.CHANNEL,row.channel)
+        api._bound(source,company_scope);api._bound(ch,company_scope)
+        if (ch.provider!="Twilio WhatsApp" or source.provider!=ch.provider
+            or source.channel!=ch.name or source.sender_address!=row.recipient
+            or int(row.channel_revision)!=int(ch.revision)
+            or int(source.channel_revision)!=int(ch.revision)
+            or not row.remote_id or not row.provider_status):
+            raise ValueError("Current Twilio reply required")
+        for feature in ("connect.whatsapp","connect.chat"):
+            entitlements.require_scoped(feature,owner.name,company.name)
+        if frappe.conf.get("abenext_connect_whatsapp_send_verified") is not True:
+            raise ValueError("Provider infrastructure not verified")
+        webhook=web._setting(ch);credential=media_api._setting(ch)
+        if not web._current(webhook,ch,owner,company,cfg) or not credential:
+            raise ValueError("Current provider configuration required")
+        api._bound(credential,company_scope)
+        if (credential.channel!=ch.name or int(credential.channel_revision)!=int(ch.revision)
+            or str(webhook.generation)!=row.webhook_generation):
+            raise ValueError("Provider scope changed; review required")
+        original={k:source.get(k) for k in ("provider_message_id","sender_address","message_text")}
+        if source.get("provider_epoch"):original["provider_epoch"]=source.provider_epoch
+        values=reply_policy.prepare(row.recipient,row.body,row.consent_note,True)
+        if (rules.fingerprint(original)!=source.digest
+            or rules.fingerprint(values,source.digest,ch.name,int(ch.revision),str(cfg.modified))!=row.digest
+            or row.operation_key!=c.rules.key("whatsapp-reply-operation",row.name)):
+            raise ValueError("Frozen reply changed")
+        if frappe.db.get_value(store.DOCTYPE,row.operation_key,"state")!="Succeeded":
+            raise ValueError("Existing operation requires separate reconciliation")
+        op=store.ensure(row.operation_key,Scope(owner.name,"whatsapp_reply",ch.name,"Message",source.name))
+        if op.state!="Succeeded":raise ValueError("Operation state changed")
+        fields={"From":twilio.address(ch.identity),"To":twilio.address(row.recipient),"Body":row.body}
+        proof=twilio.delivery_status(webhook.provider_account,row.remote_id,fields,
+                                    credential.api_key_sid,credential.get_password("access_token"))
+        for feature in ("connect.whatsapp","connect.chat"):
+            entitlements.require_scoped(feature,owner.name,company.name)
+        status=twilio.next_delivery_status(row.provider_status,proof["status"])
+        frappe.db.set_value(replies.DOCTYPE,row.name,{"provider_status":status,"status":_twilio_label(status)})
+        frappe.db.commit()
+        return {"status":status,"delivery_verified":status in ("delivered","read"),"resent":False}
