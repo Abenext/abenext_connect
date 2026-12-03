@@ -29,13 +29,36 @@ def check(inventory, manifest):
             "limitations": ["Fresh installs only; upgrades require ownership checks",
                             "Routes, hooks and database tables require separate checks"]}
 
+def manifest_from_source(root):
+    """Derive names from shipped schema; never import Frappe."""
+    app = Path(root) / "abenext_connect"
+    modules = [line.strip() for line in (app / "modules.txt").read_text().splitlines()
+               if line.strip()]
+    schemas = [json.loads(p.read_text()) for p in
+               sorted((app / "abenext_connect" / "doctype").glob("*/*.json"))]
+    if not schemas:
+        raise ValueError("No shipped DocType schemas found")
+    roles = set()
+    for path in sorted((app / "fixtures").glob("*.json")):
+        rows = json.loads(path.read_text())
+        if not isinstance(rows, list):
+            raise ValueError("Invalid fixture format: " + path.name)
+        for row in rows:
+            if row.get("doctype") == "Role":
+                roles.add(row["name"])
+    return {"doctypes": [row["name"] for row in schemas],
+            "modules": modules, "roles": sorted(roles)}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory", required=True, type=Path)
-    parser.add_argument("--manifest", required=True, type=Path)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--manifest", type=Path)
+    group.add_argument("--source", type=Path)
     args = parser.parse_args()
-    result = check(json.loads(args.inventory.read_text()),
-                   json.loads(args.manifest.read_text()))
+    manifest = (json.loads(args.manifest.read_text()) if args.manifest
+                else manifest_from_source(args.source))
+    result = check(json.loads(args.inventory.read_text()), manifest)
     print(json.dumps(result, indent=2))
     return 2 if result["conflicts"] else 0
 
