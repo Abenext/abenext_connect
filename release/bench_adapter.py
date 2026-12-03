@@ -7,7 +7,6 @@ a customer bench. Source must already be checked out and registered.
 import gzip
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -19,8 +18,11 @@ from .install import verify
 APP = "abenext_connect"
 
 def file_digest(path):
+    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 class BenchAdapter:
     def __init__(self, bench, site, commit, *, isolation_confirmation):
