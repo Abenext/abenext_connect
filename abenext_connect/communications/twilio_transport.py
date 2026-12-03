@@ -107,10 +107,26 @@ def send(account,fields,key,secret,requester=None):
     row=json.loads(raw)
     return sid(row.get("sid"),"SM|MM")
 
-def verify_send(account,identity,fields,key,secret,requester=None):
+def delivery_status(account,identity,fields,key,secret,requester=None):
     row=_json(message_path(account,identity)+".json",key,secret,requester)
     if (row.get("account_sid")!=account or row.get("sid")!=identity or row.get("direction")!="outbound-api"
         or row.get("from")!=fields["From"] or row.get("to")!=fields["To"] or row.get("body")!=fields["Body"]
-        or row.get("status") not in ("accepted","queued","sending","sent","delivered","read")):
+        or row.get("status") not in ("accepted","queued","sending","sent","delivered","read","failed","undelivered","canceled")):
         raise ValueError("Outbound provider record not verified")
-    return {"id":identity,"status":row["status"],"accepted":True,"delivered":row["status"] in ("delivered","read")}
+    return {"id":identity,"status":row["status"],"accepted":row["status"] not in ("failed","undelivered","canceled"),"delivered":row["status"] in ("delivered","read")}
+
+def verify_send(account,identity,fields,key,secret,requester=None):
+    proof=delivery_status(account,identity,fields,key,secret,requester)
+    if not proof["accepted"]:raise ValueError("Outbound provider record not verified")
+    return proof
+
+
+def next_delivery_status(current, observed):
+    """Monotonic readback; a delayed response cannot undo a delivered message."""
+    rank={"accepted":0,"queued":1,"sending":2,"sent":3,"delivered":4,"read":5}
+    failures=("failed","undelivered","canceled")
+    if current not in rank and current not in failures:raise ValueError("Unknown current delivery state")
+    if observed not in rank and observed not in failures:raise ValueError("Unknown observed delivery state")
+    if current in failures:return current
+    if observed in failures:return observed if rank[current]<4 else current
+    return observed if rank[observed]>=rank[current] else current
