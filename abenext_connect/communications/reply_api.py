@@ -17,7 +17,11 @@ def _view(row):
         and all(entitlements.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
         and frappe.db.get_value(store.DOCTYPE,row.operation_key,"state")=="Pending"
         and (provider!="360dialog WhatsApp" or frappe.conf.get("abenext_connect_360dialog_send_verified") is True))
-    return {"name":row.name,"inbound":row.inbound,"recipient":row.recipient,
+    refresh=(provider=="Twilio WhatsApp" and bool(row.remote_id and row.webhook_generation and row.provider_status)
+        and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
+        and all(entitlements.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
+        and frappe.db.get_value(store.DOCTYPE,row.operation_key,"state")=="Succeeded")
+    return {"name":row.name,"inbound":row.inbound,"recipient":row.recipient,"delivery_refresh_enabled":refresh,
         "provider":provider,"body":row.body,"status":row.status,"operation_key":row.operation_key,
         "dispatch_enabled":can_send,"provider_timestamp_verified":False,"remote_id":row.remote_id or "","provider_status":row.provider_status or ""}
 
