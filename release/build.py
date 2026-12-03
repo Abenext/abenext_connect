@@ -22,11 +22,13 @@ def build(root, commit, output):
         raise ValueError("Full lowercase commit SHA required")
     if git(root, "rev-parse", "--verify", commit + "^{commit}").decode().strip() != commit:
         raise ValueError("Commit mismatch")
-    remote = git(root, "remote", "get-url", "origin").decode().strip()
+    remotes = git(root, "remote").decode().splitlines()
+    remote_name = "upstream" if "upstream" in remotes else "origin"
+    remote = git(root, "remote", "get-url", remote_name).decode().strip()
     if remote not in ("https://github.com/Abenext/abenext_connect.git",
                       "https://github.com/Abenext/abenext_connect",
                       "git@github.com:Abenext/abenext_connect.git"):
-        raise ValueError("Expected Abenext Connect origin")
+        raise ValueError("Expected Abenext Connect upstream/origin")
     raw = git(root, "archive", "--format=zip", commit)
     files = {}
     with zipfile.ZipFile(io.BytesIO(raw)) as source:
