@@ -44,7 +44,7 @@ class BenchAdapter:
 
     def assert_isolated(self):
         if (not self.bench_cli or self.confirmation != "DISPOSABLE_BENCH_RESTORE_REHEARSED"
-                or not re.fullmatch(r"connect-test-[a-z0-9-]+\\.local", self.site)
+                or not re.fullmatch(r"connect-test-[a-z0-9-]+\.local", self.site)
                 or self.bench.name == "frappe-bench"
                 or not self.python.is_file()):
             return False
@@ -54,7 +54,7 @@ class BenchAdapter:
         return actual == [self.site] and not (sites / self.site).is_symlink()
 
     def check_source(self):
-        if not self.assert_isolated():
+        if not re.fullmatch(r"[a-f0-9]{40}", self.commit) or not self.assert_isolated():
             raise PermissionError("Dedicated staging layout required")
         if self.command("git", "-C", self.source, "rev-parse", "HEAD").strip() != self.commit:
             raise ValueError("Source revision differs")
@@ -136,3 +136,29 @@ class BenchAdapter:
         return (row.get("installed") is True and row.get("doc_types", 0) > 0
                 and row.get("missing_doc_types") == [] and row.get("missing_metadata_fields") == []
                 and row.get("verification_flags_set") == [] and row.get("central_default_denies") is True)
+
+def main():
+    import argparse
+    from .staging_workflow import run
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bench", required=True, type=Path)
+    parser.add_argument("--site", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--zip", required=True, type=Path)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--workdir", required=True, type=Path)
+    parser.add_argument("--isolation-confirmation", required=True)
+    parser.add_argument("--confirmation", required=True)
+    args = parser.parse_args()
+    adapter = BenchAdapter(args.bench, args.site, args.commit,
+                           isolation_confirmation=args.isolation_confirmation)
+    if not adapter.assert_isolated():
+        parser.error("Separate disposable Bench required")
+    workdir = args.workdir.resolve(strict=True)
+    if workdir == adapter.bench or adapter.bench in workdir.parents:
+        parser.error("Recovery directory must be outside the staging Bench")
+    print(json.dumps(run(args.zip, args.sha256, args.commit, workdir, adapter,
+                         confirmation=args.confirmation), indent=2))
+
+if __name__ == "__main__":
+    main()
