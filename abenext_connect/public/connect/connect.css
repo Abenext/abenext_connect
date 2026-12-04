@@ -482,7 +482,7 @@ body:has(.connect-confirm-dialog[open]) .connect-process-notice{visibility:hidde
 .layout table .connect-table-icon-group button.connect-ui-working::after{margin:0;width:14px;height:14px}
 
 /* Three-field form rows, adapting to available panel width rather than screen alone. */
-.layout .accounting-fields,.layout .connect-field-row,.client-shell .accounting-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(185px,calc((100% - 24px)/3))),1fr));gap:12px;margin:12px 0 16px;align-items:start}
+.layout .accounting-fields,.layout .connect-field-row,.client-shell .accounting-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(185px,calc((100% - 24px)/3))),1fr));gap:12px;margin:12px 0 16px;align-items:start}
 .layout .accounting-fields>label,.layout .connect-field-row>.connect-field,.client-shell .accounting-fields>label{min-width:0;overflow-wrap:anywhere}
 .layout .connect-field-row>.connect-field label{display:block;margin:0 0 6px;font-size:13px;font-weight:650}
 .layout .connect-field-row input:not([type=checkbox]),.layout .connect-field-row select,.layout .accounting-fields input:not([type=checkbox]),.layout .accounting-fields select{box-sizing:border-box;width:100%;min-width:0;min-height:38px;font-size:13px}
@@ -513,3 +513,26 @@ body:has(.connect-confirm-dialog[open]) .connect-process-notice{visibility:hidde
 body:has(.connect-process-timeline) .connect-ui-toast{bottom:auto;top:20px}
 @media(prefers-reduced-motion:reduce){.connect-process-steps li[data-state=running] .connect-process-marker{animation:none}}
 @media(max-width:650px){.layout .accounting-fields,.layout .connect-field-row,.client-shell .accounting-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Persistent service steps, not just request popups. */
+.layout .connect-service-progress{padding:16px 18px;background:#f8fafc;border:1px solid #dce4ef;border-radius:10px;margin:0 0 20px}
+.connect-service-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.connect-service-progress-heading strong{font-size:15px;color:#142138}
+.connect-service-progress-heading span{font-size:12px;color:#526178;font-weight:600}
+.connect-service-progress .connect-process-steps li{align-items:start;grid-template-columns:22px minmax(0,1fr);padding-bottom:14px}
+.connect-service-progress .connect-process-marker{width:22px;height:22px}
+.connect-service-progress .connect-process-steps li:not(:last-child)::after{left:10px;top:25px}
+.connect-service-progress .connect-process-steps li:last-child{padding-bottom:0}
+.connect-service-progress-copy strong{display:block;font-size:13px;font-weight:650;line-height:22px}
+.connect-service-progress-copy small{display:block;font-size:12px;color:#64748b;line-height:1.5}
+.connect-service-heading .connect-step-number[data-state=done]{background:#18834d;color:#fff}
+.connect-service-heading .connect-step-number[data-state=pending]{background:#f1f4f8;color:#64748b}
+.connect-service-heading .connect-step-number[data-state=error]{background:#b42318;color:#fff}
+.connect-service-heading .connect-step-number[data-state=running]{box-sizing:border-box;border:3px solid #f0cedb;border-top-color:#c30b49;border-radius:50%;background:transparent;animation:connect-feedback-spin .8s linear infinite}
+.connect-service-step-status{font-size:12px;font-weight:650;color:#64748b;margin-left:auto;align-self:flex-start;white-space:nowrap}
+.connect-service-step-status[data-state=done]{color:#18834d}
+.connect-service-step-status[data-state=current],.connect-service-step-status[data-state=running]{color:#c30b49}
+.connect-service-step-status[data-state=error]{color:#b42318}
+.layout .connect-service-panel .accounting-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(185px,calc((100% - 24px)/3))),1fr))}
+@media(max-width:650px){.layout .connect-service-panel .accounting-fields{grid-template-columns:minmax(0,1fr)}.connect-service-step-status{white-space:normal}}
+@media(prefers-reduced-motion:reduce){.connect-service-heading .connect-step-number[data-state=running]{animation:none}}
