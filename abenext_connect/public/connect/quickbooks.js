@@ -129,7 +129,7 @@
     if (dirty) { report("Save or discard unsaved changes first."); return; }
     try {
       const record = await request("get_configuration", {name});
-      if (!window.confirm("Delete unused configuration: " + label + "?")) return;
+      if (!await window.ConnectUI.confirm("Delete unused configuration: " + label + "?")) return;
       const result = await request("delete_configuration", {name, expected_modified:record.modified, confirmation:"DELETE_UNUSED_QB_CONFIGURATION"}, true);
       if (!result.deleted) { report(result.reason || "Deletion blocked."); return; }
       if (current && current.name === name) populate(null);
@@ -137,9 +137,10 @@
       report("Configuration deleted.");
     } catch (error) { report(error.message); }
   });
-  el("saved").addEventListener("change", () => {
+  el("saved").connectBeforeChoose = () => !dirty || window.ConnectUI.confirm("Discard unsaved changes?");
+  el("saved").addEventListener("change", async () => {
     const name = el("saved").value;
-    if (dirty && !window.confirm("Discard unsaved changes?")) {
+    if (dirty && !el("saved").connectSelectionApproved && !(await window.ConnectUI.confirm("Discard unsaved changes?"))) {
       el("saved").value = current ? current.name : ""; return;
     }
     perform(async () => {
@@ -280,7 +281,7 @@
   }
   el("schedule-enable").addEventListener("click", () => perform(async () => {
     if (!current || dirty || !el("probe-consent").checked) return;
-    if (!window.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
+    if (!await window.ConnectUI.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
     clearScheduleCredentials(); clearProbe();
     const data = await request("enable", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "SCHEDULED_READ_ONLY_TEST"}, true, scheduleEndpoint);
     scheduledQwc = data.qwc; el("schedule-password").value = data.password; el("schedule-credentials").hidden = false;
@@ -326,7 +327,7 @@
     }
   }
   el("prepare-export-preview").addEventListener("click",()=>perform(async()=>{
-    if(!el("check-review").value || !window.confirm("Prepare a blocked dry-run candidate? No data will be posted."))return;
+    if(!el("check-review").value || !await window.ConnectUI.confirm("Prepare a blocked dry-run candidate? No data will be posted."))return;
     const row=await request("prepare",{review:el("check-review").value,confirmation:"PREPARE_BLOCKED_DRY_RUN"},true,exportEndpoint);
     renderExportPreviews([row]);
   }));
