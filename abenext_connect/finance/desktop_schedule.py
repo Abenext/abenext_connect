@@ -65,7 +65,7 @@ def enable(name, company_file, confirmation):
     file_id = uuid5(owner, str(frappe.local.site) + ":" + doc.name)
     qwc = protocol.qwc(origin, username, owner, file_id,
                        "Abenext Connect scheduled read " + doc.name[:12],
-                       interval_minutes=interval)
+                       interval_minutes=interval, registration_write=True)
     values = {"configuration": doc.name, "config_revision": str(doc.modified),
               "connector_user": username, "credential_hash": probe._digest(password),
               "company_file": path, "expires_epoch": str(int(time.time()) + AUTH_SECONDS),
