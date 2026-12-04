@@ -3,6 +3,7 @@
   const app=document.getElementById("desktop-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.desktop_registration.";
   const writeBase="/api/method/abenext_connect.finance.desktop_write_api.",checkBase="/api/method/abenext_connect.finance.transaction_check_api.";
+  const sessionBase="/api/method/abenext_connect.finance.desktop_write_session.";
   let busy=false,current=null;
   const cfg=()=>el("desktop-company").value;
   async function rpc(method,data={},post=false,endpoint=base){
@@ -42,7 +43,10 @@
     for(const row of rows)el("desktop-write-review").add(new Option(row.kind+" · "+row.reference,row.name));
     const result=await rpc("history",{configuration:cfg()},false,writeBase);
     el("desktop-write-status").textContent=result.reason;
-    for(const row of result.plans){const p=document.createElement("p");p.textContent=row.reference+" · "+row.operation+" · "+row.journal_state+" · "+row.prepared_at;el("desktop-write-list").append(p);}
+    for(const row of result.plans){const p=document.createElement("p");p.textContent=row.reference+" · "+row.operation+" · "+row.journal_state+" · "+row.prepared_at;if(row.journal_state==="Pending"){
+      const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,sessionBase);el("desktop-write-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
+      const start=document.createElement("button");start.textContent="Prepare live posting QWC";start.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Authorize one actual "+row.operation+" "+row.reference+" in the selected Desktop company?"))return;const data=await rpc("prepare_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_DESKTOP_POST"},true,sessionBase);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;download(data.qwc);el("desktop-write-status").textContent="Live posting window opened for "+Math.floor(data.expires_in/60)+" minutes. Run this QWC in the approved company; posting is not yet confirmed.";}));p.append(" ",start);
+    }el("desktop-write-list").append(p);}
   }
   el("desktop-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));await loadPlans();}));
   el("desktop-write-review").addEventListener("change",controls);
