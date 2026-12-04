@@ -1,0 +1,41 @@
+/* Setup timeline: compact, accessible and shared across the administrator workspace. */
+.layout .connect-setup-progress{box-sizing:border-box;border:1px solid #e0e6ee;background:#fff;border-radius:12px;padding:18px 22px;margin:0 0 22px;box-shadow:none;max-width:none}
+.layout details.connect-setup-progress{padding:0 18px}
+.connect-setup-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:default}
+details.connect-setup-progress>summary.connect-setup-heading{cursor:pointer;min-height:48px;list-style:none}
+details.connect-setup-progress>summary::-webkit-details-marker{display:none}
+details.connect-setup-progress>summary::after{content:"⌄";color:#64748b;font-size:16px;transition:transform .15s}
+details.connect-setup-progress[open]>summary::after{transform:rotate(180deg)}
+.connect-setup-title{font-size:18px;font-weight:700;color:#142138;letter-spacing:-.02em}
+.connect-setup-count{font-size:12px;font-weight:650;color:#526178;margin-left:auto}
+.layout .connect-setup-intro{font-size:13px;color:#526178;margin:9px 0 14px;line-height:1.5}
+.connect-setup-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 16px}
+.layout .connect-setup-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;flex:1 1 180px;max-width:280px;margin:0}
+.layout .connect-setup-filters select{box-sizing:border-box;width:100%;min-height:34px;height:34px;padding:5px 10px;margin:0;border-radius:7px;font-size:13px}
+.layout .connect-setup-filters button{box-sizing:border-box;height:34px;min-height:34px;padding:6px 14px;font-size:12px;font-weight:600;border-radius:7px}
+.connect-setup-track{height:6px;border-radius:99px;background:#e8edf3;overflow:hidden}
+.connect-setup-bar{width:0;height:100%;border-radius:99px;background:#18834d;transition:width .2s}
+.layout .connect-setup-status{font-size:11px;color:#66758a;margin:8px 0 16px}
+.layout .connect-setup-list{list-style:none;margin:0;padding:0}
+.connect-setup-step{display:grid;grid-template-columns:24px minmax(0,1fr);gap:14px;position:relative;padding:0 0 18px;color:#526178}
+.connect-setup-step:not(:last-child)::after{content:"";position:absolute;left:11px;top:27px;bottom:3px;width:2px;background:#e3e8ef}
+.connect-setup-step:last-child{padding-bottom:6px}
+.connect-setup-marker{box-sizing:border-box;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;border:1.5px solid #ced7e3;background:#fff;color:#66758a;font-size:12px;font-weight:650;position:relative;z-index:1}
+.connect-setup-step[data-state=done] .connect-setup-marker{background:#18834d;border-color:#18834d;color:#fff;font-size:16px}
+.connect-setup-step[data-state=current] .connect-setup-marker{border-color:#c30b49;color:#c30b49;background:#fce8f1}
+.connect-setup-step[data-state=error] .connect-setup-marker{background:#b42318;border-color:#b42318;color:white}
+.connect-setup-step[data-state=running] .connect-setup-marker{border:2px solid #f3cddd;border-top-color:#c30b49;animation:connect-setup-spin .8s linear infinite}
+.connect-setup-copy{min-width:0;padding-top:1px}
+.connect-setup-copy strong{font-size:14px;font-weight:650;color:#25344b}
+.connect-setup-step[data-state=current] .connect-setup-copy strong{color:#b00d43}
+.connect-setup-label{font-size:11px;display:inline-block;margin-left:9px;color:#66758a;font-weight:550}
+.connect-setup-step[data-state=done] .connect-setup-label{color:#18834d}
+.connect-setup-step[data-state=current] .connect-setup-label,.connect-setup-step[data-state=running] .connect-setup-label{color:#b00d43}
+.connect-setup-step[data-state=error] .connect-setup-label{color:#b42318}
+.layout .connect-setup-copy p{font-size:12px;color:#66758a;margin:3px 0 0;line-height:1.5}
+.layout .connect-setup-link{display:inline-block;font-size:12px;font-weight:600;color:#b00d43;margin-top:7px;text-decoration:none}
+.layout .connect-setup-step[data-state=current] .connect-setup-link{background:#c30b49;color:#fff;border-radius:7px;padding:7px 12px}
+.layout .connect-setup-link:hover{text-decoration:underline}
+@keyframes connect-setup-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.connect-setup-step[data-state=running] .connect-setup-marker{animation:none}.connect-setup-bar{transition:none}}
+@media(max-width:650px){.layout .connect-setup-progress{padding:14px}.layout details.connect-setup-progress{padding:0 12px}.connect-setup-label{display:block;margin:2px 0}.connect-setup-filters label{max-width:none}}
