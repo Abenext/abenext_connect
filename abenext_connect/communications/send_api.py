@@ -8,7 +8,7 @@ from abenext_connect.sync import store,dispatch
 from abenext_connect.sync.reconcile import Scope
 from . import api,webhook_api as web,reply_api as replies,reply_policy,media_api,consent_api,meta_send,twilio_transport as twilio
 
-def _context(company_scope,draft):
+def _context(company_scope,draft,*,commissioning=False):
     row=c._get(replies.DOCTYPE,draft)
     owner,company,cfg=api._bound(row,company_scope)
     source=c._get(web.MESSAGE,row.inbound)
@@ -21,10 +21,15 @@ def _context(company_scope,draft):
     values=reply_policy.prepare(row.recipient,row.body,row.consent_note,True)
     if rules.fingerprint(original)!=source.digest or rules.fingerprint(values,source.digest,ch.name,int(ch.revision),str(cfg.modified))!=row.digest:
         raise ValueError("Frozen reply changed")
-    for feature in ("connect.whatsapp","connect.chat"):entitlements.require_scoped(feature,owner.name,company.name)
-    if frappe.conf.get("abenext_connect_whatsapp_send_verified") is not True:raise ValueError("Send infrastructure not verified")
+    if commissioning:
+        from . import live_twilio
+        live_twilio.require_window(company_scope,ch.name,row.recipient)
+        if ch.provider!="Twilio WhatsApp":raise ValueError("Twilio only")
+    else:
+        for feature in ("connect.whatsapp","connect.chat"):entitlements.require_scoped(feature,owner.name,company.name)
+        if frappe.conf.get("abenext_connect_whatsapp_send_verified") is not True:raise ValueError("Send infrastructure not verified")
     webhook=web._setting(ch);credential=media_api._setting(ch)
-    if not web._effective(webhook,ch,owner,company,cfg) or not credential:raise ValueError("Current provider setup required")
+    if not credential or (not commissioning and not web._effective(webhook,ch,owner,company,cfg)):raise ValueError("Current provider setup required")
     api._bound(credential,company_scope)
     if credential.channel!=ch.name or int(credential.channel_revision)!=int(ch.revision):raise ValueError("Provider credential changed")
     generation=consent_api.require(ch,company,row.recipient,row.consent_note)
@@ -36,11 +41,16 @@ def _context(company_scope,draft):
 def send(company_scope,draft,confirmation):
     probe._admin()
     if confirmation!="AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY":raise ValueError("Confirm one reply")
+    return _send(company_scope,draft)
+
+
+def _send(company_scope,draft,*,commissioning=False):
+    probe._admin()
     with probe._lock():
-        row,source,ch,webhook,credential,scope,generation=_context(company_scope,draft)
+        row,source,ch,webhook,credential,scope,generation=_context(company_scope,draft,commissioning=commissioning)
         secret=credential.get_password("access_token")
         def authorize():
-            live=_context(company_scope,draft)
+            live=_context(company_scope,draft,commissioning=commissioning)
             if live[0].digest!=row.digest or live[3].generation!=webhook.generation or live[4].generation!=credential.generation or live[-1]!=generation:raise ValueError("Authorization changed")
         if ch.provider=="Twilio WhatsApp":
             def preflight():
