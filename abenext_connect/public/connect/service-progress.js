@@ -31,7 +31,10 @@
       for(const badge of app.querySelectorAll("[data-service-step]")){
         const i=Number(badge.dataset.serviceStep),state=states[i]||"pending";
         badge.dataset.state=state==="pending"&&i===firstPending?"current":state;
-        badge.textContent=state==="done"?"✓":state==="error"?"!":state==="running"?"":String(i+1);
+        badge.dataset.number ||= badge.textContent.trim();
+        badge.textContent=state==="done"?"✓":state==="error"?"!":state==="running"?"":badge.dataset.number;
+        const heading=badge.parentElement;let status=heading.querySelector(".connect-service-step-status");if(!status){status=make("span","connect-service-step-status");heading.append(status);}
+        status.dataset.state=badge.dataset.state;status.textContent=({done:"Completed",running:"Processing…",error:"Needs attention",current:"Next step",pending:"Pending"})[badge.dataset.state];
       }
     }
     update(definitions.map(()=> "pending"));
