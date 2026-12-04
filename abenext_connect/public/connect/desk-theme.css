@@ -11,7 +11,7 @@
   --cta:#242629;
   --hover:#111315;
   --light:#eceeef;
-  --sidebar:216px;
+  --sidebar:224px;
   --desk-accent:#c20d49;
   --desk-blue:#2458b5;
 }
@@ -21,22 +21,8 @@ body>header{background:#fff;color:var(--navy);border-bottom:1px solid var(--bord
 body>header small,body>header .connect-brand strong{color:var(--navy)}
 body:has(>main.layout>nav.connect-sidebar)>header{min-height:58px;padding:12px 24px}
 body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 58px)}
-.layout>nav.connect-sidebar{background:#fff;border-color:var(--border);color:var(--navy);padding:18px 12px;gap:3px}
-.connect-sidebar-brand{border-color:var(--border);padding:0 3px 15px;margin:0 0 8px}
-.connect-sidebar-brand .connect-brand{gap:6px}
-.connect-sidebar-brand .connect-brand a{padding:3px 4px}
-.connect-sidebar-brand .connect-brand img{width:104px;max-height:38px}
-.connect-sidebar-brand .connect-brand strong{color:#242629;font-family:inherit;font-size:15px;font-weight:650;line-height:1.4;letter-spacing:-.02em}
-.layout>nav.connect-sidebar .nav-label{color:#85898f;font-size:10px;font-weight:600;letter-spacing:.065em;padding:14px 9px 5px}
-.layout>nav.connect-sidebar a{color:#4c5056;font-size:13px;font-weight:500;border-radius:6px;line-height:18px}
-.layout>nav.connect-sidebar>a,.layout>nav.connect-sidebar .connect-nav-advanced>a{padding:8px 10px;min-height:34px;gap:10px}
-.layout>nav.connect-sidebar a:hover,.layout>nav.connect-sidebar a:focus-visible{background:#f2f3f4;color:#202124}
-.layout>nav.connect-sidebar a[aria-current=page],.layout>nav.connect-sidebar .connect-nav-advanced>a[aria-current=page]{background:#e9ebed;color:#202124;font-weight:650}
-.layout>nav.connect-sidebar a[aria-current=page] .connect-nav-icon{color:var(--desk-accent)}
-.connect-nav-icon{width:16px;height:16px;flex-basis:16px}
-.connect-nav-advanced>summary{color:#62676e;font-size:12px;padding:9px;cursor:pointer}
-.connect-sidebar-footer{border-color:var(--border)}
-.connect-sidebar-footer small{color:#85898f}
+/* Preserve the original Abenext dark navigation independently of the light form theme. */
+.layout>nav.connect-sidebar{--navy:#000B20;--cta:#C20D49;--hover:#A90B40;--light:#FDE7EF;--muted:#a5b2c6;--border:#233047;background:#000B20;border-color:#233047;color:#e2e8f0}
 .layout>section{padding:24px 28px 32px;max-width:1560px}
 .layout>section>h1{font-size:25px;font-weight:650;letter-spacing:-.035em;line-height:1.25;margin-bottom:5px}
 .layout>section>.eyebrow{color:#73777c;font-size:11px;letter-spacing:0;text-transform:none;margin-bottom:6px}
@@ -83,18 +69,6 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 #communications-app .connect-comm-tabs button strong{font-size:13px;font-weight:550}
 #communications-app .connect-comm-tabs button span{display:none}
 #communications-app .connect-comm-tabs button[aria-selected=true],#communications-app .connect-comm-tabs button[aria-pressed=true]{border-bottom-color:#242629;background:transparent;color:#242629}
-#overview .connect-desk-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:0 0 24px}
-#overview .connect-desk-heading h1{font-size:25px;font-weight:650;margin:0 0 5px}
-#overview .connect-desk-heading p{font-size:13px;margin:0;color:var(--muted)}
-#overview .connect-overview-metric{min-height:92px;padding:15px;border:1px solid var(--border);border-radius:8px;box-shadow:none}
-#overview .connect-overview-metric::after{display:none}
-#overview .connect-overview-metrics{gap:12px;margin-bottom:24px}
-#overview .connect-simple-actions{gap:12px}
-#overview .connect-simple-action{min-height:88px;padding:14px;border-radius:8px;border-color:var(--border);box-shadow:none}
-#overview .connect-simple-action:hover,#overview .connect-overview-metric:hover{border-color:#b9bec5;box-shadow:none;background:#fcfcfd}
-#overview .connect-action-copy h3{font-size:14px;font-weight:600}
-#overview .connect-action-copy p{font-size:12px}
-#overview .connect-section-heading{font-size:16px;font-weight:600;margin-bottom:12px}
 .connect-admin-label{background:#f1f2f3;color:#62676e;font-weight:500;padding:5px 9px;border-radius:5px}
 .client-shell .client-hero{background:#fff;border:1px solid var(--border);border-radius:8px;padding:18px}
 .client-shell .client-hero h1{font-size:24px}
@@ -102,4 +76,4 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 .connect-confirm-dialog{border-radius:9px}
 .connect-confirm-dialog .connect-ui-primary{background:#242629}
 .connect-confirm-dialog .connect-ui-primary:hover{background:#111315}
-@media(max-width:760px){.layout>section{padding:16px}.layout>nav.connect-sidebar{padding:8px;border-bottom:1px solid var(--border)}.layout>nav.connect-sidebar a{white-space:nowrap}.layout .accounting-fields,.layout .connect-field-row,.layout .connect-service-panel .accounting-fields,.client-shell .accounting-fields{grid-template-columns:minmax(0,1fr)}#overview .connect-desk-heading{align-items:flex-start}}
+@media(max-width:760px){.layout>section{padding:16px}.layout .accounting-fields,.layout .connect-field-row,.layout .connect-service-panel .accounting-fields,.client-shell .accounting-fields{grid-template-columns:minmax(0,1fr)}}
