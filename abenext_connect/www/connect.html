@@ -13,6 +13,15 @@
     {% set active_page = 'overview' %}{% include 'templates/includes/connect_nav.html' %}
     <section id="overview">
       <div class="connect-dashboard-hero"><p class="eyebrow">Workspace · Finance &amp; documents</p><h1>Connect <span>Dashboard</span></h1><p>Manage QuickBooks, document review and ShareFile integrations in one workspace.</p><small>Private workspace · Administrator only</small></div>
+      <h2 class="connect-section-heading">Live integration setup</h2>
+      <article class="connect-release-status">
+        <p>Actual records on this site. Saved settings do not prove a provider connection, central license or production authorization.</p>
+        <div class="connect-release-grid">
+          {% for item in setup_inventory %}
+          <div><small>{{ item.label | e }}</small><strong>{% if item.count is none %}Unavailable{% else %}{{ item.count }}{% endif %}</strong><p>{{ item.status | e }}</p><a href="{{ item.route | e }}">Open setup</a></div>
+          {% endfor %}
+        </div>
+      </article>
       <h2 class="connect-section-heading">Quick access</h2>
       <div class="connect-shortcuts">
         {% for title,description,url,tag in [
@@ -23,6 +32,7 @@
           ("Documents & OCR","Review private accounting documents","/connect-document-review","DO"),
           ("Accounting Approvals","Review frozen document evidence","/connect-accounting-approvals","AP"),
           ("ShareFile","Configure authorized folder access","/connect-sharefile","SF"),
+          ("WhatsApp & Twilio","Configure provider channels, credentials and bot","/connect-communications","WA"),
           ("Customer Portal","Open the separate customer workspace","/connect-client","CP")
         ] %}<a class="connect-shortcut" href="{{ url }}"><span class="connect-shortcut-mark" aria-hidden="true">{{ tag }}</span><div><h3>{{ title }}</h3><p>{{ description }}</p></div><span aria-hidden="true" class="connect-shortcut-arrow">›</span></a>{% endfor %}
       </div>
