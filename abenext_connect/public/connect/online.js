@@ -50,7 +50,7 @@
     const rows=await rpc("snapshots",{configuration:cfg()}),box=el("online-results");box.replaceChildren();
     for(const row of rows){const p=document.createElement("p");p.textContent=row.captured_at+" · "+row.total+" identities · "+Object.entries(row.counts).map(([k,v])=>k+": "+v).join(" · ");box.append(p);}
   }));
-  function showPlans(rows){const box=el("online-plan-results");box.replaceChildren();for(const row of rows){const p=document.createElement("p");p.textContent=row.entity+" · "+row.reference+" · "+row.currency+" "+row.total+" · "+row.state;box.append(p);}}
+  function showPlans(rows){const box=el("online-plan-results");box.replaceChildren();for(const row of rows){const p=document.createElement("p");p.textContent=row.entity+" · "+row.reference+" · "+row.currency+" "+row.total+" · "+(row.journal_state||row.state)+(row.remote_id?" · Remote ID: "+row.remote_id:"");box.append(p);}}
   el("online-review").addEventListener("change",controls);
   el("online-review-load").addEventListener("click",()=>perform(async()=>{
     const rows=await rpc("available",{configuration:cfg()},false,exportBase);
