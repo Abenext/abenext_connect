@@ -145,7 +145,7 @@
    let url=endpoint+method;
    if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
    else url+="?"+new URLSearchParams(data);
-   const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Check selected company, channel ownership and sample fields.");
+   const r=await window.ConnectUI.request(url,opts);if(!r.ok)throw Error("Request failed. Check selected company, channel ownership and sample fields.");
    return (await r.json()).message;
  }
  function options(id,rows,label){el(id).replaceChildren(new Option("Select…",""),...rows.map(r=>new Option(label(r),r.name)));}
