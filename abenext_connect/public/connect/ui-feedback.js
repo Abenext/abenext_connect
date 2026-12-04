@@ -31,10 +31,12 @@
   let indicator=null;
   function begin(){
     const trigger=document.activeElement?.closest?.('button');
-    trigger?.classList.add('connect-ui-working');
+    const label=(trigger?.textContent.trim()||trigger?.title||"").toLowerCase();
+    const verb=/delete|remove|revoke/.test(label)?"Deleting…":/upload/.test(label)?"Uploading…":/download/.test(label)?"Downloading…":/save|create|add|assign/.test(label)?"Saving…":/connect|start|authorize/.test(label)?"Connecting…":/generate|prepare/.test(label)?"Preparing…":/refresh|check|load|search/.test(label)?"Loading…":/approve|submit/.test(label)?"Submitting…":"Processing…";
+    if(trigger){trigger.dataset.loadingLabel=verb;trigger.setAttribute("aria-busy","true");trigger.classList.add("connect-ui-working");}
     processing++;
-    if(!indicator){indicator=make("div","connect-process-notice");indicator.setAttribute("role","status");indicator.setAttribute("aria-live","polite");const spinner=make("span","connect-ui-spinner");spinner.setAttribute("aria-hidden","true");const copy=make("div");copy.append(make("strong",null,"Processing request"),make("small",null,"Please keep this page open."));indicator.append(spinner,copy);document.body.append(indicator);}
-    let finished=false;return ()=>{if(finished)return;finished=true;trigger?.classList.remove('connect-ui-working');processing=Math.max(0,processing-1);if(!processing){indicator?.remove();indicator=null;}};
+    if(!indicator){indicator=make("div","connect-process-notice");indicator.setAttribute("role","status");indicator.setAttribute("aria-live","polite");const spinner=make("span","connect-ui-spinner");spinner.setAttribute("aria-hidden","true");const copy=make("div");copy.append(make("strong",null,verb),make("small",null,"Please keep this page open."));indicator.append(spinner,copy);document.body.append(indicator);}
+    let finished=false;return ()=>{if(finished)return;finished=true;if(trigger){trigger.classList.remove('connect-ui-working');delete trigger.dataset.loadingLabel;trigger.removeAttribute('aria-busy');}processing=Math.max(0,processing-1);if(!processing){indicator?.remove();indicator=null;}};
   }
   function notify(message,type="error"){
     if(!message)return;
