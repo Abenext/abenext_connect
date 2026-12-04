@@ -210,8 +210,10 @@ header small{font-size:12px}
 /* Dashboard module icons: local SVG, crisp on all displays. */
 .connect-simple-action .connect-module-icon{width:48px;height:48px;flex:0 0 48px;border-radius:11px;background:#edf3ff;color:#365fbd}
 .connect-module-icon svg{display:block;width:27px;height:27px}
-.connect-simple-action .connect-module-icon-qb{background:#eaf7e8;color:#2ca01c}
-.connect-simple-action .connect-module-icon-wa{background:#e7f9ee;color:#128c4b}
+.connect-simple-action .connect-module-icon-qb{background:#fff;color:#2ca01c;width:52px;height:52px;flex-basis:52px}
+.connect-simple-action .connect-module-icon-qb svg{width:48px;height:48px;background:#fff;border-radius:50%}
+.connect-simple-action .connect-module-icon-wa{background:#25d366;color:#fff;width:52px;height:52px;flex-basis:52px;border-radius:12px}
+.connect-simple-action .connect-module-icon-wa svg{width:36px;height:36px}
 .connect-simple-action .connect-module-icon-do{background:#eaf2ff;color:#376bd1}
 .connect-simple-action .connect-module-icon-ap{background:#eaf7f0;color:#228357}
 .connect-simple-action .connect-module-icon-sf{background:#eaf5ff;color:#1279c5}
