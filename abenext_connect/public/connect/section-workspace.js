@@ -118,7 +118,7 @@
         list.replaceChildren();
         matches.forEach((option,i)=>{
           const row=make("div","desk-link-option");row.id=list.id+"-"+i;row.setAttribute("role","option");row.setAttribute("aria-selected",String(option.value===select.value));row.textContent=option.textContent;
-          row.addEventListener("pointerdown",e=>e.preventDefault());row.addEventListener("click",()=>choose(option));list.append(row);
+          row.addEventListener("pointerdown",e=>e.preventDefault());row.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();choose(option);});list.append(row);
         });
         if(!matches.some(o=>o.value)){const empty=make("div","desk-link-empty");empty.textContent=needle?"No matching records":"No records available";list.append(empty);}
         highlight=-1;input.removeAttribute("aria-activedescendant");
