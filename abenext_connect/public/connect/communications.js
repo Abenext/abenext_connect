@@ -23,15 +23,52 @@
  const svgNS="http://www.w3.org/2000/svg";
  function make(tag,value,cls){const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e;}
  function brand(provider){const info=providerBrand[provider]||["whatsapp","#168b48"],svg=document.createElementNS(svgNS,"svg"),path=document.createElementNS(svgNS,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.classList.add("connect-provider-mark");path.setAttribute("fill",info[1]);path.setAttribute("d",providerMarks[info[0]]||providerMarks.whatsapp);svg.append(path);return svg;}
- function switchTab(key){for(const b of app.querySelectorAll("[data-comm-tab]")){const active=b.dataset.commTab===key;b.setAttribute("aria-pressed",String(active));el("comm-panel-"+b.dataset.commTab).hidden=!active;}}
- for(const b of app.querySelectorAll("[data-comm-tab]"))b.addEventListener("click",()=>switchTab(b.dataset.commTab));
+ const sectionInfo={inbox:["Inbox","Read and review incoming WhatsApp messages and imported emails."],channels:["Connections","Set up WhatsApp, Twilio and Email accounts for your selected company."],bot:["WhatsApp Bot","Manage your welcome message, menu, replies and business FAQs."],advanced:["Advanced settings","Manage history, media, call handoff, diagnostics and licensing readiness."]};
+ let activeTab="inbox";
+ const tabButtons=Array.from(app.querySelectorAll("[data-comm-tab]"));
+ function updatePrimaryActions(){
+   const hasCustomer=!!v("comm-customer"),hasCompany=!!v("comm-company");
+   const noCompanies=hasCustomer&&!Array.from(el("comm-company").options).some(option=>!!option.value);
+   const inConnections=activeTab==="channels";
+   el("comm-new-channel").hidden=!inConnections||!hasCompany;
+   el("comm-new-channel").disabled=busy||!hasCompany;
+   el("comm-add-company-link").hidden=!inConnections||!noCompanies||busy;
+   el("comm-select-business").hidden=!inConnections||hasCompany||noCompanies||busy;
+   el("comm-select-business").textContent=hasCustomer?"Choose company":"Choose customer";
+ }
+ function switchTab(key,writeHistory=true){
+   if(!Object.prototype.hasOwnProperty.call(sectionInfo,key))return;
+   activeTab=key;
+   for(const b of tabButtons){const active=b.dataset.commTab===key;b.setAttribute("aria-selected",String(active));b.tabIndex=active?0:-1;el("comm-panel-"+b.dataset.commTab).hidden=!active;}
+   const [title,description]=sectionInfo[key];
+   el("comm-section-title").textContent=title;el("comm-section-crumb").textContent=title;el("comm-section-description").textContent=description;
+   if(writeHistory&&location.hash!=="#"+key)history.pushState(null,"","#"+key);
+   updatePrimaryActions();
+ }
+ function tabFromUrl(){const key=location.hash.slice(1);switchTab(Object.prototype.hasOwnProperty.call(sectionInfo,key)?key:"inbox",false);}
+ for(const b of tabButtons){
+   b.addEventListener("click",()=>switchTab(b.dataset.commTab));
+   b.addEventListener("keydown",event=>{
+     const index=tabButtons.indexOf(b),last=tabButtons.length-1;
+     const next=event.key==="ArrowRight"?(index+1)%tabButtons.length:event.key==="ArrowLeft"?(index+last)%tabButtons.length:event.key==="Home"?0:event.key==="End"?last:null;
+     if(next===null)return;event.preventDefault();const target=tabButtons[next];target.focus();switchTab(target.dataset.commTab);
+   });
+ }
+ window.addEventListener("popstate",tabFromUrl);window.addEventListener("hashchange",tabFromUrl);
  for(const b of app.querySelectorAll("[data-comm-go]"))b.addEventListener("click",()=>switchTab(b.dataset.commGo));
  el("comm-open-bot").addEventListener("click",()=>switchTab("bot"));
- el("comm-new-channel").addEventListener("click",()=>{el("comm-channel-create").hidden=!el("comm-channel-create").hidden;el("comm-new-channel").textContent=el("comm-channel-create").hidden?"+ New channel":"Close form";});
+ el("comm-select-business").addEventListener("click",()=>{el("comm-business-panel").scrollIntoView({block:"center"});el(v("comm-customer")?"comm-company":"comm-customer").focus();});
+ el("comm-new-channel").addEventListener("click",()=>{
+   if(busy||!v("comm-company"))return;
+   const form=el("comm-channel-create");form.hidden=!form.hidden;
+   el("comm-new-channel").textContent=form.hidden?"+ New channel":"Close form";
+   if(!form.hidden){form.scrollIntoView({block:"start"});form.querySelector("button[data-provider]")?.focus();}
+ });
+ tabFromUrl();
  for(const option of el("comm-provider").options){const b=make("button",undefined,"connect-provider-card");b.type="button";b.dataset.provider=option.value;b.append(brand(option.value),make("span",option.textContent));b.addEventListener("click",()=>{el("comm-provider").value=option.value;el("comm-provider").dispatchEvent(new Event("change"));});el("comm-provider-cards").append(b);}
  function renderChannelList(){
    const list=el("comm-channel-list");list.replaceChildren();
-   if(!channels.length){list.append(make("p",v("comm-company")?"No channels yet. Add a channel to get started.":"Choose a customer and company first.","connect-empty-state"));return;}
+   if(!channels.length){list.append(make("p",v("comm-company")?"No channels yet. Use New channel above to get started.":v("comm-customer")?"Choose or assign a company before adding channels.":"Choose a customer and company first.","connect-empty-state"));return;}
    const wrap=make("div",undefined,"accounting-table-wrap"),table=make("table",undefined,"accounting-table connect-record-table"),head=make("thead"),header=make("tr"),body=make("tbody");
    for(const name of ["Provider","Account / number","Setup status","Action"])header.append(make("th",name));head.append(header);
    for(const row of channels){const tr=make("tr");if(row.name===v("comm-channel"))tr.className="is-selected";const name=make("td"),label=make("span",undefined,"connect-channel-brand");label.append(brand(row.provider),make("span",row.provider));name.append(label);const action=make("td"),b=make("button","Open");b.type="button";b.disabled=busy;b.addEventListener("click",()=>{if(busy)return;el("comm-channel").value=row.name;el("comm-channel").dispatchEvent(new Event("change"));});action.append(b);tr.append(name,make("td",row.identity||"—"),make("td",row.adapter_status||"Saved"),action);body.append(tr);}
@@ -43,8 +80,7 @@
    const hasCustomer=!!v("comm-customer"), hasCompany=!!v("comm-company");
    const noCompanies=hasCustomer&&!Array.from(el("comm-company").options).some(option=>!!option.value);
    el("comm-company-help").hidden=busy||!noCompanies;
-   el("comm-add-company-link").hidden=busy||!noCompanies;
-   el("comm-new-channel").disabled=busy||!hasCompany;
+   updatePrimaryActions();
    el("comm-channel-settings").hidden=!selected;
    el("comm-open-bot").hidden=email;
    el("comm-channel-title").textContent=selected?provider+" · "+selected.identity:"Connection settings";
