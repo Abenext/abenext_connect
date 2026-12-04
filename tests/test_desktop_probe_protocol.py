@@ -20,6 +20,15 @@ class DesktopProbeTests(unittest.TestCase):
         self.assertEqual(ET.fromstring(xml).findtext("IsReadOnly"), "false")
         self.assertIsNone(ET.fromstring(xml).find("Scheduler"))
 
+    def test_scheduled_registration_metadata_permission(self):
+        xml = p.qwc("https://test.example", "abc", "00000000-0000-0000-0000-000000000001",
+                    "00000000-0000-0000-0000-000000000002", "Scheduled diagnostic",
+                    interval_minutes=15, registration_write=True)
+        root = ET.fromstring(xml)
+        self.assertEqual(root.findtext("IsReadOnly"), "false")
+        self.assertEqual(root.findtext("Scheduler/RunEveryNMinutes"), "15")
+        self.assertIsNone(root.find("Password"))
+
     def test_diagnostic_outbound_queries_only(self):
         query = p.company_query(self.ref, "13", "0")
         self.assertEqual(p.require_query_only(query), query)
