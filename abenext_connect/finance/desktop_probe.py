@@ -139,7 +139,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
     owner = uuid5(NAMESPACE_URL, "abenext-connect:desktop-diagnostic")
     file_id = uuid5(owner, str(frappe.local.site) + ":" + doc.name)
     qwc = protocol.qwc(site_url, username, owner, file_id,
-                       "Abenext Connect diagnostic " + doc.name[:12])
+                       "Abenext Connect diagnostic " + doc.name[:12], registration_write=True)
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
              "mode": mode, "import_state": import_state, "transaction_check": transaction_check, "master_check":master_check,
@@ -413,6 +413,8 @@ def soap():
             value = _authenticate(params)
         else:
             value = _callback(operation, params)
+            if operation == "sendRequestXML":
+                value = protocol.require_query_only(value)
         return Response(protocol.soap_response(ns, operation, value),
                         content_type=("application/soap+xml" if ns == protocol.SOAP12 else "text/xml") + "; charset=utf-8",
                         headers={"Cache-Control": "no-store"})
