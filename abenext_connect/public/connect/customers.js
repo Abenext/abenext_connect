@@ -11,7 +11,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Check record ownership, access and required fields.");
+    const r=await window.ConnectUI.request(url,opts);if(!r.ok)throw Error("Request failed. Check record ownership, access and required fields.");
     const body=await r.json();if(!("message" in body))throw Error("Unexpected server response.");return body.message;
   }
   const value=id=>el(id).value;
