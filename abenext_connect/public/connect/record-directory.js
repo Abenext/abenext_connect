@@ -129,7 +129,7 @@
   // use table views; the original dependent fields and handlers remain intact.
   directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh",createPanel:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference"],refresh:"approval-refresh"});
-  directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh"});
+  directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
   directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"],anchor:"comm-channel-create",createPanel:"comm-channel-create",createLabel:"Channel"});
   directory("company-select",{title:"Customer companies",columns:["Company"]});
   directory("member-select",{title:"Portal memberships",columns:["Member"]});
