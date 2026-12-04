@@ -64,6 +64,36 @@ def customers():
                           order_by="customer_name asc",limit_page_length=100)
 
 
+@frappe.whitelist(methods=["GET"])
+def customer_list(search="",start=0,page_size=25,status="All"):
+    """Paginated customer directory, restricted to the existing administrator role."""
+    probe._admin()
+    if not isinstance(search,str) or len(search)>140 or status not in ("All","Active","Disabled"):
+        frappe.throw("Invalid customer filter.",frappe.ValidationError)
+    try:
+        start=int(start);page_size=int(page_size)
+    except (TypeError,ValueError):
+        frappe.throw("Invalid pagination.",frappe.ValidationError)
+    if start<0 or page_size not in (25,50,100):
+        frappe.throw("Invalid pagination.",frappe.ValidationError)
+    # Query builder keeps user search values bound, including wildcard escaping.
+    customer=frappe.qb.DocType(CUSTOMER)
+    from frappe.query_builder.functions import Count
+    query=frappe.qb.from_(customer)
+    if status!="All":
+        query=query.where(customer.enabled==(1 if status=="Active" else 0))
+    search=search.strip()
+    if search:
+        # Treat wildcard characters as literal characters via LOCATE.
+        from pypika.terms import Function
+        from pypika.functions import Lower
+        query=query.where((Function("LOCATE",search.lower(),Lower(customer.customer_name))>0)
+            |(Function("LOCATE",search.lower(),Lower(customer.customer_code))>0))
+    total=query.select(Count(customer.name)).run()[0][0]
+    rows=query.select(customer.name,customer.customer_name,customer.customer_code,customer.enabled).orderby(customer.customer_name,customer.name).offset(start).limit(page_size).run(as_dict=True)
+    return {"rows":rows,"total":total,"start":start,"page_size":page_size}
+
+
 @frappe.whitelist(methods=["POST"])
 def bind_company(customer,configuration,company_name,confirmation):
     probe._admin()
