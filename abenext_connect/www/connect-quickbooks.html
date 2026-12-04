@@ -8,39 +8,36 @@
 <link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css">
 </head>
 <body>
-<header>{% include 'templates/includes/connect_brand.html' %}<small>Private development · Controlled integration test</small></header>
+<header>{% include 'templates/includes/connect_brand.html' %}<small>QuickBooks</small></header>
 {% if allowed %}
 <main class="layout" id="qb-app" data-csrf="{{ csrf_token | e }}">
 {% set active_page = 'quickbooks' %}{% include 'templates/includes/connect_nav.html' %}
 <section>
-<p class="eyebrow">Finance integrations</p><h1>QuickBooks configuration</h1>
-<p class="page-intro">Save business-specific setup preferences. A saved draft is not a verified provider connection.</p>
+<p class="eyebrow">Finance integrations</p><h1>QuickBooks</h1>
+<p class="page-intro">Add a company, choose your QuickBooks version, and connect it.</p>
 <div class="qb-grid">
 <article>
-<h2>1. Select or create configuration</h2>
+<h2 hidden>Saved configurations</h2>
 <label for="saved">Saved configurations</label>
 <select id="saved"><option value="">New configuration</option></select>
 <form id="qb-form">
-<h2>2. Business and provider</h2>
+<h2>Company details</h2>
 <label for="business_name">Business name</label><input id="business_name" maxlength="140" required>
 <label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select>
-<label for="company_hint">Company reference (not yet verified)</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help">
+<label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help">
 <p id="provider-help"></p>
-<h2>3. Master sync preferences</h2>
+<details class="connect-advanced"><summary>Sync preferences</summary>
 <fieldset><legend>Master types</legend>
 <label class="qb-check"><input type="checkbox" id="sync_customers" checked>Customers</label>
 <label class="qb-check"><input type="checkbox" id="sync_vendors" checked>Vendors</label>
 <label class="qb-check"><input type="checkbox" id="sync_accounts" checked>Chart of accounts</label>
 <label class="qb-check"><input type="checkbox" id="sync_items" checked>Items</label>
 </fieldset>
-<label for="frequency">Preferred frequency (scheduled read test only)</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
-<div class="qb-actions"><button class="cta" type="submit" id="save">Save configuration</button><button type="button" id="check" disabled>Check readiness</button></div>
+<label for="frequency">Sync frequency</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
+</details><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Next step</h3><p>Assign this company to its customer before connecting QuickBooks.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-desktop">Open connection setup</a></div></div>
 </form>
 </article>
-<article><h2>Connection status</h2><p class="qb-status">Not connected</p>
-<p>Only an explicitly authorized, temporary Desktop read-only diagnostic is available. No financial posting.</p>
-<div id="qb-message" role="status" aria-live="polite"></div>
-<ul id="qb-blockers"></ul>
+<details class="connect-advanced qb-diagnostics"><summary>Advanced diagnostics &amp; history</summary><article><h2>Connection diagnostics</h2><p class="qb-status">Not verified</p><p>Use these read-only diagnostic tools to check an authorized Desktop company. No financial posting.</p>
 <h2>Desktop diagnostic</h2>
 <p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. Snapshot mode can save private master identity metadata after all selected queries finish. No accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
 <label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option><option value="transaction_check">Approved Invoice/Bill duplicate check</option></select>
@@ -62,8 +59,8 @@
 <div class="qb-actions"><button type="button" id="schedule-enable" disabled>Generate scheduled QWC</button><button type="button" id="schedule-disable">Disable schedule</button><button type="button" id="schedule-refresh">Refresh status</button></div>
 <p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p>
 <div id="schedule-credentials" hidden><label for="schedule-password">Scheduled test password (shown once)</label><input id="schedule-password" readonly autocomplete="off" spellcheck="false"><button type="button" id="schedule-download">Download scheduled .qwc</button><p>Import this separate registration, enter its password, authorize read-only access and select Update Selected first. Enable Auto-Run only after a successful manual test. Keep Web Connector available. Disable and remove registration when finished.</p></div>
-<p>Online: Intuit authorization pending.</p>
-</article>
+<p>Online authorization is managed in the QuickBooks Online connection screen.</p>
+</article></details>
 </div>
 </section></main>
 <script src="/assets/abenext_connect/connect/quickbooks.js" defer></script><script src="/assets/abenext_connect/connect/record-directory.js" defer></script>
