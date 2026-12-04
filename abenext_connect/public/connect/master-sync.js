@@ -9,7 +9,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Check latest capture, identity, direction and revision.");
+    const r=await window.ConnectUI.request(url,opts);if(!r.ok)throw Error("Request failed. Check latest capture, identity, direction and revision.");
     return (await r.json()).message;
   }
   function show(data){el("sync-result").textContent=JSON.stringify(data,null,2);}
