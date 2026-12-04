@@ -389,8 +389,16 @@ def _invalid(operation):
             "closeConnection": "Diagnostic closed"}.get(operation, "")
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST"])
 def soap():
+    # QBWC CheckCertURL uses a non-SOAP HTTP request during application
+    # registration. A static HTTPS response allows certificate validation
+    # even when no diagnostic session is open. Never read cache, credentials
+    # or business records for this probe; all SOAP work remains POST-only.
+    if frappe.request.method in ("GET", "HEAD"):
+        return Response("QuickBooks Web Connector endpoint" if frappe.request.method == "GET" else "",
+                        status=200, mimetype="text/plain",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
     try:
         if not _active():
             from . import desktop_schedule, desktop_registration
