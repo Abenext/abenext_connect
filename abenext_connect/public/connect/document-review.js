@@ -53,7 +53,7 @@
     catch (error) { el("doc-status").textContent = error.message; }
     finally { busy = false; controls(); }
   }
-  function discard() { return !dirty || window.confirm("Discard unsaved accounting changes?"); }
+  function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
@@ -137,29 +137,30 @@
       reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.readAsDataURL(file);
     });
   }
-  el("doc-company").addEventListener("change", () => {
-    if (!discard()) { el("doc-company").value = active ? active.configuration : ""; return; }
+  el("doc-company").addEventListener("change", async () => {
+    if (!(await discard())) { el("doc-company").value = active ? active.configuration : ""; return; }
     perform(async () => { reset(); await refresh(); });
   });
   el("doc-saved").connectDelete = (name, label, report) => perform(async () => {
     if (dirty) { report("Save or discard unsaved changes first."); return; }
     try {
       const doc = await rpc("open_document", {name});
-      if (!window.confirm("Delete private test draft: " + label + "? The original and review history are protected.")) return;
+      if (!await window.ConnectUI.confirm("Delete private test draft: " + label + "? The original and review history are protected.")) return;
       await rpc("remove_draft", {name,expected_revision:doc.revision,confirmation:"DELETE_TEST_DRAFT"}, true);
       if (active && active.name === name) reset();
       await refresh(active ? active.name : "");
       report("Test draft deleted.");
     } catch (error) { report(error.message); }
   });
-  el("doc-saved").addEventListener("change", () => {
-    if (!discard()) { el("doc-saved").value = active ? active.name : ""; return; }
+  el("doc-saved").connectBeforeChoose = discard;
+  el("doc-saved").addEventListener("change", async () => {
+    if (!el("doc-saved").connectSelectionApproved && !(await discard())) { el("doc-saved").value = active ? active.name : ""; return; }
     perform(async () => { const name = el("doc-saved").value; if (name) await show(await rpc("open_document", {name})); else reset(); });
   });
   for (const id of ["doc-file","doc-consent"]) el(id).addEventListener("change", controls);
   el("doc-refresh").addEventListener("click", () => perform(() => refresh(active ? active.name : "")));
   el("doc-upload").addEventListener("click", () => perform(async () => {
-    if (!discard()) return;
+    if (!(await discard())) return;
     const file = el("doc-file").files[0];
     if (!file || file.size > 5*1024*1024 || !file.size || !el("doc-consent").checked) throw Error("Select an authorized file up to 5 MiB.");
     const doc = await rpc("upload", {configuration:el("doc-company").value,filename:file.name,
@@ -172,8 +173,8 @@
     link.href=url; link.download=active.original_name; document.body.append(link); link.click(); link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
-  el("accounting-type").addEventListener("change", () => {
-    if (!window.confirm("Changing document type clears editable fields and rows. Continue?")) {
+  el("accounting-type").addEventListener("change", async () => {
+    if (!await window.ConnectUI.confirm("Changing document type clears editable fields and rows. Continue?")) {
       el("accounting-type").value=el("accounting-type").dataset.current; return;
     }
     render(el("accounting-type").value); dirty=true; controls();
@@ -185,7 +186,7 @@
   el("accounting-review").addEventListener("input", event => { if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true; controls();} });
   el("review-submit").addEventListener("click", () => perform(async () => {
     if (!active || !el("review-text").value.trim()) throw Error("Paste readable extracted text first.");
-    if (!window.confirm("Replace current editable fields with OCR text suggestions?")) return;
+    if (!await window.ConnectUI.confirm("Replace current editable fields with OCR text suggestions?")) return;
     const result=await rpc("suggest",{name:active.name,text:el("review-text").value,selected_kind:el("review-use-type").checked?el("accounting-type").value:""},true);
     render(result.suggested_type,result.field_candidates,result.row_candidates?.rows || []);
     el("review-classification").textContent=result.classification.category+" · "+result.classification.reason;
@@ -209,7 +210,7 @@
   el("doc-save").addEventListener("click",()=>perform(()=>save(false)));
   el("doc-ready").addEventListener("click",()=>perform(()=>save(true)));
   el("doc-remove").addEventListener("click",()=>perform(async()=>{
-    if (!active || !window.confirm("Remove this private test copy and review draft? Your external original is not affected.")) return;
+    if (!active || !await window.ConnectUI.confirm("Remove this private test copy and review draft? Your external original is not affected.")) return;
     await rpc("remove_draft",{name:active.name,expected_revision:active.revision,confirmation:"DELETE_TEST_DRAFT"},true);
     reset(); await refresh(); el("doc-status").textContent="Test draft removed.";
   }));
@@ -223,13 +224,13 @@
   }
   el("ocr-run").addEventListener("click",()=>perform(async()=>{
     if (!active || !workerEnabled) return;
-    if (!window.confirm("Run isolated OCR preview on this trusted test document?")) return;
+    if (!await window.ConnectUI.confirm("Run isolated OCR preview on this trusted test document?")) return;
     await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,mode:el("ocr-mode").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
     await refreshOCR();
   }));
   el("ocr-check").addEventListener("click",()=>perform(refreshOCR));
-  el("ocr-apply").addEventListener("click",()=>{
-    if (!active || !ocrResult || !window.confirm("Replace current editable fields and rows with OCR suggestions? Review them before saving.")) return;
+  el("ocr-apply").addEventListener("click",async()=>{
+    if (!active || !ocrResult || !await window.ConnectUI.confirm("Replace current editable fields and rows with OCR suggestions? Review them before saving.")) return;
     render(ocrResult.suggested_type,ocrResult.field_candidates,ocrResult.row_candidates?.rows || []);
     el("review-classification").textContent=ocrResult.classification.category+" · "+ocrResult.classification.reason;
     dirty=true;
@@ -272,7 +273,7 @@
     el("approval-status").textContent=result.mode+(result.local_duplicate?" · Duplicate local review found":" · No local duplicate flagged")+". "+result.warnings.join(" ");
   }));
   el("approval-submit").addEventListener("click",()=>perform(async()=>{
-    if (!active || dirty || !window.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;
+    if (!active || dirty || !await window.ConnectUI.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;
     const result=await rpc("submit",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value},true,approvalBase);
     active.status=result.status; el("review-state").textContent=result.status; el("approval-status").textContent="Submitted to "+result.reviewer+". No QuickBooks posting.";
     await refresh(active.name);
@@ -299,7 +300,7 @@
   }));
   el("statement-compare").addEventListener("click",()=>perform(async()=>{
     if(!active||dirty||!el("master-snapshot").value)throw Error("Save statement and select an account snapshot first.");
-    if(!window.confirm("Confirm CSV belongs to this company, account and currency. Compare only; no posting."))return;
+    if(!await window.ConnectUI.confirm("Confirm CSV belongs to this company, account and currency. Compare only; no posting."))return;
     const row=await rpc("check",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value.trim(),register_csv:el("statement-register").value,confirmation:"AUTHORIZED_REGISTER_COMPARISON"},true,statementBase);
     renderComparison(row.result);await refreshStatementHistory(row.name);
   }));
