@@ -6,6 +6,22 @@
   const auto="/api/method/abenext_connect.files.scheduled_export.";
   const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
+  let listed=false,imported=false,phase=-1,failed=-1;
+  const timeline=window.ConnectServiceProgress.create(app,[
+    ["Save credentials","Save the ShareFile application settings."],
+    ["Connect ShareFile","Authorize access through ShareFile."],
+    ["Verify folder","Verify the exact customer folder."],
+    ["Read files","List files in the verified folder."],
+    ["Import document","Save an authorized original locally."]
+  ]);
+  function progress(){
+    const states=[current?.has_secret?"done":"pending",current?.connected?"done":"pending",current?.connected&&current?.folder_id?"done":"pending",listed?"done":"pending",imported?"done":"pending"];
+    if(phase>=0)states[phase]="running";
+    else if(failed>=0)states[failed]="error";
+    timeline(states,[null,current?.connected?"Authorization recorded.":null,current?.connected&&current?.folder_id?current.folder_name||"Folder verified":null,null,imported?"Private import returned by server.":null]);
+  }
+  const actionStages={"sf-save":0,"sf-connect":1,"sf-map":2,"sf-preview":3,"sf-import":4,"sf-history":4};
+
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
     let url=endpoint+method;
@@ -28,14 +44,14 @@
     for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
     el("sf-upload-prepare").disabled=blocked||!el("sf-upload-draft").value;
   }
-  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{finish();busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
+    current=data;listed=false;imported=false;progress();el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
     el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
-  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
+  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});if(current?.connected&&current?.folder_id){try{showImports(await rpc("history",{configuration},false,imports));}catch(e){el("sf-import-results").textContent="Import history unavailable; refresh history to check.";}}}
   el("sf-company").addEventListener("change",()=>perform(load));
   for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder","sf-import-id"])el(id).addEventListener("input",controls);
   el("sf-save").addEventListener("click",()=>perform(async()=>{
@@ -66,10 +82,10 @@
     }
     wrap.append(table);
     const p=document.createElement("p");p.textContent=data.items.length+" files and folders listed"+(data.more?"; additional items may exist.":".");
-    el("sf-results").replaceChildren(p,wrap);
+    el("sf-results").replaceChildren(p,wrap);listed=true;progress();
   }));
   function showImports(rows){
-    const box=el("sf-import-results");box.replaceChildren();
+    const box=el("sf-import-results");box.replaceChildren();imported=rows.length>0;progress();
     if(!rows.length){box.textContent="No imports in current mapping.";return;}
     for(const row of rows){const p=document.createElement("p"),a=document.createElement("a");p.textContent=row.filename+" · "+row.status+" · "+row.size+" bytes · ";a.href="/connect-document-review";a.textContent="Open accounting workspace";p.append(a);box.append(p);}
   }
