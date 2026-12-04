@@ -9,15 +9,15 @@
     if(restore&&trigger.isConnected&&!trigger.disabled)trigger.focus();
   }
   const paths={
-    view:"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z",
+    view:"M2.1 12.4a1 1 0 0 1 0-.8 11 11 0 0 1 19.8 0 1 1 0 0 1 0 .8 11 11 0 0 1-19.8 0Z",
     edit:"M4 20l4-1 12-12-4-4L4 15z M14 5l4 4",
     download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
-    delete:"M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7"
+    delete:"M3 6h18 M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2 M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13 M10 10v7 M14 10v7"
   };
   function kind(text){return /^(open|view|preview)$/i.test(text)?"view":/^(edit)$/i.test(text)?"edit":/^(download)$/i.test(text)?"download":/^(delete|remove)$/i.test(text)?"delete":null;}
   function icon(type){
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),p=document.createElementNS(svg.namespaceURI,"path");
-    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");p.setAttribute("d",paths[type]);svg.append(p);if(type==="view"){const pupil=document.createElementNS(svg.namespaceURI,"circle");pupil.setAttribute("cx","12");pupil.setAttribute("cy","12");pupil.setAttribute("r","3.1");pupil.setAttribute("fill","currentColor");pupil.setAttribute("stroke","none");svg.setAttribute("stroke-width","1.9");svg.append(pupil);}return svg;
+    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");p.setAttribute("d",paths[type]);svg.append(p);if(type==="view"){const pupil=document.createElementNS(svg.namespaceURI,"circle");pupil.setAttribute("cx","12");pupil.setAttribute("cy","12");pupil.setAttribute("r","3");pupil.setAttribute("fill","none");pupil.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.9");svg.append(pupil);}return svg;
   }
   function create(label,actions){
     if(actions.length<=3&&actions.length&&actions.every(a=>kind(a.textContent.trim()))){
