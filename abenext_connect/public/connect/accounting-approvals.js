@@ -19,7 +19,7 @@
     if(admin)el("decision-withdraw").disabled=busy||current?.status!=="Pending Approval";
     el("approval-download").disabled=busy||!blob;
   }
-  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("queue-status").textContent=e.message;}finally{busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("queue-status").textContent=e.message;}finally{finish();busy=false;controls();}}
   function reset(){current=null;blob=null;if(url)URL.revokeObjectURL(url);url=null;el("approval-preview").replaceChildren();el("approval-detail").hidden=true;}
   async function refresh(selected=""){
     const rows=await rpc("queue");el("approval-list").replaceChildren(new Option("Select review",""),...rows.map(r=>new Option(r.submitted_at+" · "+r.status+" · "+r.configuration.slice(0,12),r.name)));
@@ -44,15 +44,15 @@
   el("approval-refresh").addEventListener("click",()=>perform(()=>refresh(current?.name||"")));
   el("approval-list").addEventListener("change",()=>perform(()=>open(el("approval-list").value)));
   el("approval-download").addEventListener("click",()=>{if(!blob)return;const link=document.createElement("a");link.href=url;link.download="Original"+(blob.type.includes("pdf")?".pdf":blob.type.includes("png")?".png":".jpg");document.body.append(link);link.click();link.remove();});
-  async function decide(decision){if(!current?.can_decide)return;const note=el("decision-note").value.trim();if(!note)throw Error("Enter a review note.");if(!window.confirm(decision+" this frozen document? No QuickBooks posting."))return;await rpc("decide",{name:current.name,decision,note},true);await refresh(current.name);}
+  async function decide(decision){if(!current?.can_decide)return;const note=el("decision-note").value.trim();if(!note)throw Error("Enter a review note.");if(!await window.ConnectUI.confirm(decision+" this frozen document? No QuickBooks posting."))return;await rpc("decide",{name:current.name,decision,note},true);await refresh(current.name);}
   el("decision-approve").addEventListener("click",()=>perform(()=>decide("Approved for review")));
   el("decision-reject").addEventListener("click",()=>perform(()=>decide("Rejected")));
   if(admin){
     async function assignment(){const configuration=el("assign-company").value;if(!configuration)return;const result=await rpc("assignment",{configuration});el("assign-user").value=result.reviewer;el("assign-status").textContent=result.enabled?"Enabled reviewer: "+result.reviewer:"No active assignment.";}
     el("assign-company").addEventListener("change",()=>perform(assignment));
     el("assign-save").addEventListener("click",()=>perform(async()=>{await rpc("assign",{configuration:el("assign-company").value,reviewer:el("assign-user").value.trim()},true);await assignment();}));
-    el("assign-revoke").addEventListener("click",()=>perform(async()=>{if(!window.confirm("Revoke reviewer access for this company?"))return;await rpc("revoke",{configuration:el("assign-company").value},true);await assignment();}));
-    el("decision-withdraw").addEventListener("click",()=>perform(async()=>{const note=el("decision-note").value.trim();if(!note)throw Error("Enter a withdrawal note.");if(!current||!window.confirm("Withdraw this pending review?"))return;await rpc("withdraw",{name:current.name,note},true);await refresh(current.name);}));
+    el("assign-revoke").addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Revoke reviewer access for this company?"))return;await rpc("revoke",{configuration:el("assign-company").value},true);await assignment();}));
+    el("decision-withdraw").addEventListener("click",()=>perform(async()=>{const note=el("decision-note").value.trim();if(!note)throw Error("Enter a withdrawal note.");if(!current||!await window.ConnectUI.confirm("Withdraw this pending review?"))return;await rpc("withdraw",{name:current.name,note},true);await refresh(current.name);}));
   }
   perform(async()=>{if(admin){const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("assign-company").replaceChildren(new Option("Select company",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));}await refresh();});
 })();
