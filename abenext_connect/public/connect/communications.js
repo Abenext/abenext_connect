@@ -78,8 +78,9 @@
    for(const row of rows){
      const tr=make("tr");if(row.name===v("comm-channel"))tr.className="is-selected";
      const name=make("td"),label=make("span",undefined,"connect-channel-brand");label.append(brand(row.provider),make("span",row.provider));name.append(label);
-     const action=make("td"),b=make("button","Open");b.type="button";b.disabled=busy;b.addEventListener("click",()=>{if(busy)return;el("comm-channel").value=row.name;el("comm-channel").dispatchEvent(new Event("change"));});action.append(b);
-     tr.append(name,make("td",row.identity||"—"),make("td",row.adapter_status||"Saved"),action);body.append(tr);
+     const action=make("td"),b=make("button","Open");b.type="button";b.disabled=busy;b.addEventListener("click",()=>{if(busy)return;el("comm-channel").value=row.name;el("comm-channel").dispatchEvent(new Event("change"));});action.className="connect-table-action-cell";const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+row.provider+" "+row.identity,[b]):b;more.disabled=busy;action.append(more);
+     const identity=make("td"),link=make("button",row.identity||"Open account","connect-record-name");link.type="button";link.disabled=busy;link.addEventListener("click",()=>b.click());identity.append(link);
+     tr.append(name,identity,make("td",row.adapter_status||"Saved"),action);body.append(tr);
    }
    table.append(head,body);wrap.append(table);list.append(wrap);
    if(!rows.length){
