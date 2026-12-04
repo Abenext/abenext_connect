@@ -103,6 +103,18 @@
     catch (error) { message(error.message); }
     finally { busy = false; controls(); }
   }
+  el("saved").connectDelete = (name, label, report) => perform(async () => {
+    if (dirty) { report("Save or discard unsaved changes first."); return; }
+    try {
+      const record = await request("get_configuration", {name});
+      if (!window.confirm("Delete unused configuration: " + label + "?")) return;
+      const result = await request("delete_configuration", {name, expected_modified:record.modified, confirmation:"DELETE_UNUSED_QB_CONFIGURATION"}, true);
+      if (!result.deleted) { report(result.reason || "Deletion blocked."); return; }
+      if (current && current.name === name) populate(null);
+      await refresh(current ? current.name : "");
+      report("Configuration deleted.");
+    } catch (error) { report(error.message); }
+  });
   el("saved").addEventListener("change", () => {
     const name = el("saved").value;
     if (dirty && !window.confirm("Discard unsaved changes?")) {
