@@ -11,7 +11,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const response=await fetch(url,opts);if(!response.ok)throw Error("Request failed. Check authorization, configuration and folder access.");
+    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error("Request failed. Check authorization, configuration and folder access.");
     const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
   }
   function controls(){
