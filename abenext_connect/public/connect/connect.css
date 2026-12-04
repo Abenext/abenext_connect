@@ -347,8 +347,16 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 .layout .connect-record-footer,.layout .customer-list-footer{padding:5px 0}
 @media(max-width:650px){.layout .connect-list-empty,#customer-app #customer-list-empty.connect-list-empty{padding:20px 16px;gap:12px;min-height:120px}.layout .connect-list-empty::after{opacity:.35}.layout .connect-record-filters input[type=search],.layout .connect-channel-filters input[type=search],#customer-app #customer-search{flex-basis:100%;max-width:none}.layout .accounting-table th,.layout .accounting-table td{padding:12px}}
 
-/* Destructive action remains visibly distinct from Open. */
+/* Customer table: consistent, clearly separated row actions. */
 #customer-app .connect-customer-actions{white-space:nowrap}
-#customer-app .connect-customer-actions button+button{margin-left:8px}
-#customer-app .connect-customer-actions .connect-delete-button{color:#b42318;border-color:#f0c6c2;background:#fff}
-#customer-app .connect-customer-actions .connect-delete-button:hover:not(:disabled){background:#fff1f0;border-color:#b42318}
+#customer-app .connect-customer-action-group{display:flex;align-items:center;gap:18px;justify-content:flex-end}
+#customer-app .customer-list-table th:last-child{text-align:right;padding-right:16px;width:180px}
+#customer-app .connect-customer-actions button+button{margin-left:0}
+#customer-app .customer-list-table .connect-customer-action-group button{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;min-height:38px;border-radius:9px;font-size:13px;line-height:1.2;transition:background .15s,border-color .15s,color .15s}
+#customer-app .customer-list-table .connect-open-button{background:#fce8f1;border:1px solid #f1d0de;color:#ac1248;padding:0 14px;font-weight:650}
+#customer-app .customer-list-table .connect-open-button:hover:not(:disabled){background:#c81048;color:white;border-color:#c81048}
+#customer-app .customer-list-table .connect-delete-button{color:#b42318;border:1px solid #f3d3d0;background:#fff5f4;width:38px;min-width:38px;padding:0}
+#customer-app .customer-list-table .connect-delete-button:hover:not(:disabled){background:#b42318;border-color:#b42318;color:white}
+#customer-app .connect-customer-action-group svg{width:17px;height:17px;flex:0 0 17px}
+#customer-app .connect-customer-action-group button:focus-visible{outline:2px solid #c81048;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#customer-app .connect-customer-action-group button{transition:none}}
