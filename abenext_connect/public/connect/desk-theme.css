@@ -77,3 +77,32 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 .connect-confirm-dialog .connect-ui-primary{background:#242629}
 .connect-confirm-dialog .connect-ui-primary:hover{background:#111315}
 @media(max-width:760px){.layout>section{padding:16px}.layout .accounting-fields,.layout .connect-field-row,.layout .connect-service-panel .accounting-fields,.client-shell .accounting-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Shared table actions: center the artwork, not only the button box. */
+:is(.layout,.client-shell) table .connect-table-icon-group{display:inline-flex;align-items:center;justify-content:center;gap:8px;vertical-align:middle;white-space:nowrap}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon[data-action]{box-sizing:border-box;display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 34px;width:34px;height:34px;min-width:34px;min-height:34px;max-width:34px;padding:0!important;margin:0!important;line-height:1;font-size:0;border-radius:8px;text-align:center;box-shadow:none}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon[data-action] svg{display:block;flex:0 0 18px;width:18px;height:18px;min-width:18px;max-width:18px;margin:0!important;padding:0!important;position:static;transform:none;pointer-events:none}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon[data-action=view]{background:#eef4ff;color:#2458b5;border:1px solid #cbdcf9}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon[data-action=view]:hover:not(:disabled):not(.connect-ui-working){background:#2458b5;color:white;border-color:#2458b5}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon[data-action=delete]{background:#fff3f2;color:#b42318;border:1px solid #f0c9c6}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon[data-action=delete]:hover:not(:disabled):not(.connect-ui-working){background:#b42318;color:white;border-color:#b42318}
+:is(.layout,.client-shell) table .connect-table-icon-group button.connect-table-icon.connect-ui-working svg{display:none}
+:is(.layout,.client-shell) table .connect-table-more{display:inline-flex;align-items:center;justify-content:center;padding:0!important;line-height:1}
+:is(.layout,.client-shell) table .connect-table-more svg{display:block;flex-shrink:0;margin:0!important}
+.layout .connect-inline-workflow{margin:0;padding:0;border:0;background:transparent}
+.layout .connect-inline-workflow .connect-service-progress-heading{margin:0 0 12px;padding:0 0 9px;border-bottom:1px solid var(--border)}
+.layout .connect-inline-workflow .connect-process-steps li{grid-template-columns:24px minmax(0,1fr);align-items:start;padding:0 0 8px;gap:10px}
+.layout .connect-inline-workflow .connect-process-marker{margin-top:9px}
+.layout .connect-inline-workflow .connect-process-steps li:not(:last-child)::after{left:10px;top:34px;bottom:-5px}
+.layout .connect-inline-workflow .connect-service-progress-copy{min-width:0}
+.layout .connect-inline-workflow .connect-service-progress-copy button.connect-service-jump{padding:7px 10px;gap:1px 10px;border:1px solid transparent;background:transparent;border-radius:6px}
+.layout .connect-inline-workflow .connect-service-progress-copy button.connect-service-jump:hover{background:#f4f5f6}
+.layout .connect-inline-workflow .is-expanded .connect-service-progress-copy button.connect-service-jump{background:#fff0f5;border-color:#f3dce5}
+.layout .connect-inline-workflow .connect-service-jump-arrow{font-size:18px}
+.layout .connect-inline-workflow .connect-workflow-content{box-sizing:border-box;min-width:0;margin:8px 0 5px;padding:14px;border:1px solid var(--border);border-radius:7px;background:#fafbfc;color:var(--navy);font-weight:400}
+.layout .connect-inline-workflow .connect-workflow-content[hidden]{display:none!important}
+.layout .connect-inline-workflow .connect-workflow-content p{font-size:13px;margin:6px 0 12px;color:var(--muted)}
+.layout .connect-inline-workflow .connect-workflow-content label{color:var(--navy)}
+.layout .connect-inline-workflow .connect-workflow-content .accounting-fields{margin-top:6px}
+.layout .connect-inline-workflow .connect-workflow-content .doc-actions{margin-top:10px}
+@media(max-width:650px){.layout .connect-inline-workflow .connect-workflow-content{padding:10px}.layout .connect-inline-workflow .connect-process-steps li{gap:6px}}
