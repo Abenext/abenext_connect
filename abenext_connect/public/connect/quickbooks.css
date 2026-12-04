@@ -30,3 +30,19 @@
 @keyframes qb-live-sweep{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
 @media(max-width:600px){.qb-live-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.qb-live-icon,.qb-live-bar{animation:none!important}}
+
+/* Read and schedule timelines use the same visual language as setup progress. */
+#qb-app .qb-live{margin:18px 0;padding:16px 20px}
+#qb-app .qb-live-steps{display:flex;flex-direction:column;gap:0;margin:14px 0 0;padding:0;counter-reset:qb-step}
+#qb-app .qb-live-steps span{counter-increment:qb-step;position:relative;display:flex;align-items:center;gap:10px;padding:0 0 13px;border:0;font-size:13px;line-height:20px;color:#64748b}
+#qb-app .qb-live-steps span:last-child{padding-bottom:0}
+#qb-app .qb-live-steps span::before{content:counter(qb-step);box-sizing:border-box;display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border:1.5px solid #cdd7e3;border-radius:50%;background:white;color:#64748b;font-size:11px;font-weight:650;position:relative;z-index:1}
+#qb-app .qb-live-steps span:not(:last-child)::after{content:"";position:absolute;left:10px;top:23px;bottom:2px;width:2px;background:#dfe5ed}
+#qb-app .qb-live-steps span[data-status=done]{color:#187447}
+#qb-app .qb-live-steps span[data-status=done]::before{content:"✓";color:white;background:#18834d;border-color:#18834d;font-size:15px}
+#qb-app .qb-live-steps span[data-status=current],#qb-app .qb-live-steps span[data-status=running]{color:#b00d43;font-weight:650}
+#qb-app .qb-live-steps span[data-status=current]::before{border-color:#c30b49;color:#c30b49;background:#fce8f1}
+#qb-app .qb-live-steps span[data-status=running]::before{content:"";border:2px solid #f0cedb;border-top-color:#c30b49;animation:qb-live-spin .8s linear infinite}
+#qb-app .qb-live-steps span[data-status=error]{color:#b42318}
+#qb-app .qb-live-steps span[data-status=error]::before{content:"!";background:#b42318;color:white;border-color:#b42318}
+@media(prefers-reduced-motion:reduce){#qb-app .qb-live-steps span[data-status=running]::before{animation:none}}
