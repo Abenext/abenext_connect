@@ -6,7 +6,7 @@
 <title>QuickBooks setup | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=eye-2">
 <link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=inline-2">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=fields-4"></head>
+<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=fields-5"></head>
 <body>
 <header>{% include 'templates/includes/connect_brand.html' %}<small>QuickBooks</small></header>
 {% if allowed %}
@@ -20,10 +20,10 @@
 <h2 hidden>Saved configurations</h2>
 <label for="saved">Saved configurations</label>
 <select id="saved"><option value="">New configuration</option></select>
-<details class="connect-section" id="qb-company-section" open><summary class="connect-section-summary"><span class="connect-section-copy"><strong>Company details</strong><small>Business, QuickBooks type and sync preferences</small></span><span class="connect-section-state" id="qb-company-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary><div class="connect-section-body"><form id="qb-form">
-<div class="connect-field-row"><div class="connect-field"><label for="business_name">Business name</label><input id="business_name" maxlength="140" required></div>
+<details class="connect-section" id="qb-company-section" open><summary class="connect-section-summary"><span class="connect-section-copy"><strong>Company details</strong><small>Business, QuickBooks type and sync preferences</small></span><span class="connect-section-state" id="qb-company-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary><div class="connect-section-body"><form id="qb-form" autocomplete="off">
+<div class="connect-field-row"><div class="connect-field"><label for="business_name">Business name</label><input id="business_name" maxlength="140" autocomplete="off" required></div>
 <div class="connect-field"><label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select></div>
-<div class="connect-field"><label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help"></div></div>
+<div class="connect-field"><label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" autocomplete="off" required aria-describedby="provider-help"></div></div>
 <p id="provider-help"></p>
 <details class="connect-advanced"><summary>Sync preferences</summary>
 <fieldset><legend>Master types</legend>
