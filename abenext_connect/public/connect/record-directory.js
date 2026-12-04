@@ -41,7 +41,8 @@
       for(const target of targets)detail.append(target);
       detail.hidden=true;
     }else{
-      caption.before(panel);
+      const anchor=spec.anchor?byId(spec.anchor):null;
+      (anchor||caption).before(panel);
     }
     function choose(value,text){
       if(select.disabled)return;
@@ -56,6 +57,9 @@
     if(spec.newRecord){
       openNew=button("+ New "+spec.newRecord,()=>choose("","New "+spec.newRecord),"cta");
       heading.append(openNew);
+    }else if(spec.createPanel){
+      const create=byId(spec.createPanel);
+      if(create){create.hidden=true;openNew=button("+ New "+spec.createLabel,()=>{create.hidden=!create.hidden;openNew.textContent=create.hidden?"+ New "+spec.createLabel:"Close "+spec.createLabel+" form";},"cta");heading.append(openNew);}
     }else if(spec.setupLink){
       const link=node("a","+ New configuration","cta");link.href="/connect-quickbooks";heading.append(link);
     }
@@ -107,6 +111,7 @@
       info.textContent=matched.length?(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,matched.length)+" of "+matched.length:"0 records";
       prev.disabled=page===0;next.disabled=(page+1)*pageSize>=matched.length;
       if(openNew)openNew.disabled=select.disabled;
+      if(detailTitle && !detail.hidden && select.value && select.selectedOptions.length)detailTitle.textContent=select.selectedOptions[0].textContent;
       if(refresh)refresh.disabled=select.disabled;
     }
     search.addEventListener("input",()=>{page=0;render();});
@@ -122,10 +127,10 @@
   directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference"],setupLink:true,full:articles("sf-app")});
   // These are context filters, not records. The actual multi-record queues
   // use table views; the original dependent fields and handlers remain intact.
-  directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh"});
+  directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh",createPanel:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference"],refresh:"approval-refresh"});
   directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh"});
-  directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"]});
+  directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"],anchor:"comm-channel-create",createPanel:"comm-channel-create",createLabel:"Channel"});
   directory("company-select",{title:"Customer companies",columns:["Company"]});
   directory("member-select",{title:"Portal memberships",columns:["Member"]});
   directory("grant-select",{title:"Document access grants",columns:["Grant","Status"]});
