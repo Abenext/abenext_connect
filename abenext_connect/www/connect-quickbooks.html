@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickBooks setup | Abenext Connect</title>
-<link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=service-5">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=workflow-4">
+<link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=section-1">
+<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=section-1">
 </head>
 <body>
 <header>{% include 'templates/includes/connect_brand.html' %}<small>QuickBooks</small></header>
@@ -20,8 +20,7 @@
 <h2 hidden>Saved configurations</h2>
 <label for="saved">Saved configurations</label>
 <select id="saved"><option value="">New configuration</option></select>
-<form id="qb-form">
-<h2>Company details</h2>
+<details class="connect-section" id="qb-company-section" open><summary class="connect-section-summary"><span class="connect-section-copy"><strong>Company details</strong><small>Business, QuickBooks type and sync preferences</small></span><span class="connect-section-state" id="qb-company-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary><div class="connect-section-body"><form id="qb-form">
 <div class="connect-field-row"><div class="connect-field"><label for="business_name">Business name</label><input id="business_name" maxlength="140" required></div>
 <div class="connect-field"><label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select></div>
 <div class="connect-field"><label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help"></div></div>
@@ -35,22 +34,18 @@
 </fieldset>
 <label for="frequency">Sync frequency</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
 </details><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Next step</h3><p>Assign this company to its customer before connecting QuickBooks.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-desktop">Open connection setup</a></div></div>
-</form>
+</form></div></details>
 </article>
-<details class="connect-advanced qb-diagnostics"><summary>Advanced diagnostics &amp; history</summary><article><h2>Connection diagnostics</h2><p>Use these read-only diagnostic tools to check an authorized Desktop company. No financial posting.</p>
-<h2>Desktop diagnostic</h2>
-<p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. Snapshot mode can save private master identity metadata after all selected queries finish. No accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
-<label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option><option value="transaction_check">Approved Invoice/Bill duplicate check</option></select>
+<div id="qb-desktop-tools" hidden>
+<details class="connect-section qb-diagnostics" id="qb-connection-section">
+<summary class="connect-section-summary"><span class="connect-section-copy"><strong>Desktop connection</strong><small>Prepare QWC and read master data</small></span><span class="connect-section-state" id="qb-connection-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary>
+<div class="connect-section-body">
+<div class="qb-help">Read-only accounting queries. The 15-minute test requires a current backup and permission to register FileID metadata.</div>
+<div class="connect-field-row qb-connection-fields"><div class="connect-field"><label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option><option value="transaction_check">Approved Invoice/Bill duplicate check</option></select></div><div class="connect-field"><label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file"></div><div class="connect-field"><label>Authorization</label><label class="qb-check"><input type="checkbox" id="probe-consent">I have a current backup and authorize FileID registration (QuickBooks read/write permission). Diagnostic queries are read-only.</label></div></div>
+<details class="connect-advanced qb-help-details"><summary>Read test details</summary><p>Quick preview reads up to 20 records per selected master type (Service Items only for item preview). Snapshot mode captures up to 2,000 master identities. No accounting transactions are posted. Web Connector may write registration metadata.</p></details>
 <div id="check-review-holder" hidden><label for="check-review">Approved review</label><select id="check-review"><option value="">Select approved review</option></select><button type="button" id="check-review-refresh">Refresh approved reviews</button><button type="button" id="check-history">View check history</button><div id="check-history-results"></div><h3>Invoice / Bill export dry run</h3><p>Requires independent approval and a no-match check within 15 minutes. Creates a blocked request preview only; no QuickBooks write.</p><div class="qb-actions"><button type="button" id="prepare-export-preview">Prepare blocked export</button><button type="button" id="export-preview-history">Export preview history</button></div><div id="export-preview-results" aria-live="polite"></div></div>
-<label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file">
-<label class="qb-check"><input type="checkbox" id="probe-consent">I have a current backup and authorize QuickBooks read/write permission for Web Connector registration (FileID metadata). Abenext diagnostic requests are restricted to read-only queries; no accounting posting.</label>
-<div id="probe-live" class="qb-live" data-state="idle" aria-live="polite">
-<div class="qb-live-heading"><span id="probe-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">QuickBooks Desktop · Live diagnostic</span><h3 id="probe-live-title">Ready to connect</h3><p id="probe-live-detail">Start a read-only diagnostic to check your company.</p></div></div>
-<div id="probe-live-progress" class="qb-live-progress" hidden><div id="probe-live-bar" class="qb-live-bar"></div></div><p id="probe-live-meta" class="qb-live-meta"></p>
-<div class="qb-live-steps" id="probe-live-steps"><span data-stage="0">Prepare connection</span><span data-stage="1">Web Connector</span><span data-stage="2">Read records</span><span data-stage="3">Save snapshot</span></div>
-<div class="qb-live-counts" id="probe-live-counts" hidden></div>
-</div>
-<div class="qb-actions"><button class="cta" type="button" id="prepare-probe" disabled>Start read-only test</button><button type="button" id="download-qwc" disabled>Download .qwc</button><button type="button" id="stop-probe">End test window</button></div>
+
+<div class="qb-workspace"><div class="qb-workspace-controls"><div class="qb-actions"><button class="cta" type="button" id="prepare-probe" disabled>Start read-only test</button><button type="button" id="download-qwc" disabled>Download .qwc</button><button type="button" id="stop-probe">End test window</button></div>
 <p id="window-message" role="status" aria-live="polite">Checking test window…</p>
 <div id="probe-credentials" hidden>
 <label for="probe-password">Temporary Web Connector password (15 minutes, single use)</label>
@@ -60,15 +55,31 @@
 <p id="probe-message" role="status" aria-live="polite"></p>
 <div id="master-preview" aria-label="Temporary master preview"></div>
 <div class="qb-actions"><button class="cta" type="button" id="save-snapshot" disabled>Save completed snapshot</button></div>
-<h2>Saved master snapshots</h2><p>Private test records; not live ERP masters.</p><label for="saved-snapshot">Snapshot history</label><select id="saved-snapshot"><option value="">No snapshots selected</option></select><div id="snapshot-results" aria-live="polite"></div><div class="qb-actions"><button type="button" id="snapshot-prev" disabled>Previous 50</button><button type="button" id="snapshot-next" disabled>Next 50</button></div>
-<h2>Automatic read test</h2><p>One scheduled read-only test per site, expires after 24 hours. Select 15 minutes, 30 minutes or Hourly, save configuration and enter the exact company file above. Replaces any prior test. No accounting writes.</p>
-<div class="qb-actions"><button type="button" id="schedule-enable" disabled>Generate scheduled QWC</button><button type="button" id="schedule-disable">Disable schedule</button><button type="button" id="schedule-refresh">Refresh status</button></div>
-<div id="schedule-live" class="qb-live" data-state="idle"><div class="qb-live-heading"><span id="schedule-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">Automatic read test</span><h3 id="schedule-live-title">Checking schedule</h3><p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p></div></div><div class="qb-live-steps" id="schedule-live-steps"><span data-stage="0">Generate scheduled registration</span><span data-stage="1">Web Connector reads company records</span><span data-stage="2">Verified snapshot saved</span></div></div>
+</div><div class="qb-workspace-progress"><div id="probe-live" class="qb-live" data-state="idle" aria-live="polite">
+<div class="qb-live-heading"><span id="probe-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">QuickBooks Desktop · Live diagnostic</span><h3 id="probe-live-title">Ready to connect</h3><p id="probe-live-detail">Start a read-only diagnostic to check your company.</p></div></div>
+<div id="probe-live-progress" class="qb-live-progress" hidden><div id="probe-live-bar" class="qb-live-bar"></div></div><p id="probe-live-meta" class="qb-live-meta"></p>
+<div class="qb-live-steps" id="probe-live-steps"><span data-stage="0">Prepare connection</span><span data-stage="1">Web Connector</span><span data-stage="2">Read records</span><span data-stage="3">Save snapshot</span></div>
+<div class="qb-live-counts" id="probe-live-counts" hidden></div>
+</div>
+</div></div>
+</div></details>
+<details class="connect-section" id="qb-schedule-section">
+<summary class="connect-section-summary"><span class="connect-section-copy"><strong>Automatic synchronization</strong><small>Temporary scheduled read test · 24 hours</small></span><span class="connect-section-state" id="qb-schedule-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary>
+<div class="connect-section-body">
+<p class="qb-help">One read-only schedule per site. Set frequency to 15 minutes, 30 minutes or Hourly in Company details. Generating a new schedule replaces the previous test.</p>
+<button type="button" id="qb-open-connection" class="qb-link-action">Set company file and authorization ↗</button>
+<div class="qb-workspace"><div class="qb-workspace-controls"><div class="qb-actions"><button type="button" id="schedule-enable" disabled>Generate scheduled QWC</button><button type="button" id="schedule-disable">Disable schedule</button><button type="button" id="schedule-refresh">Refresh status</button></div>
 <div id="schedule-credentials" hidden><label for="schedule-password">Scheduled test password (shown once)</label><input id="schedule-password" readonly autocomplete="off" spellcheck="false"><button type="button" id="schedule-download">Download scheduled .qwc</button><p>Import this separate registration, enter its password, authorize QuickBooks read/write access for FileID registration (scheduled accounting requests remain query-only), and select Update Selected first. Enable Auto-Run only after a successful manual test. Keep Web Connector available. Disable and remove registration when finished.</p></div>
-<p>Online authorization is managed in the QuickBooks Online connection screen.</p>
-</article></details>
+</div><div class="qb-workspace-progress"><div id="schedule-live" class="qb-live" data-state="idle"><div class="qb-live-heading"><span id="schedule-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">Automatic read test</span><h3 id="schedule-live-title">Checking schedule</h3><p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p></div></div><div class="qb-live-steps" id="schedule-live-steps"><span data-stage="0">Generate scheduled registration</span><span data-stage="1">Web Connector reads company records</span><span data-stage="2">Verified snapshot saved</span></div></div>
+</div></div>
+</div></details>
+<details class="connect-section" id="qb-history-section">
+<summary class="connect-section-summary"><span class="connect-section-copy"><strong>Snapshot history</strong><small>Saved master records and previous captures</small></span><span class="connect-section-state" id="qb-history-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary>
+<div class="connect-section-body"><p class="qb-help">Private test records; not live ERP masters.</p><label for="saved-snapshot">Snapshot history</label><select id="saved-snapshot"><option value="">No snapshots selected</option></select><div id="snapshot-results" aria-live="polite"></div><div class="qb-actions"><button type="button" id="snapshot-prev" disabled>Previous 50</button><button type="button" id="snapshot-next" disabled>Next 50</button></div>
+</div></details>
+</div>
 </div>
 </section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=3" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=2" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=workflow-4" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=feedback-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=3" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=2" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=section-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=feedback-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/connect-login?next=/connect-quickbooks">Sign in</a></main>{% endif %}
 </body></html>
