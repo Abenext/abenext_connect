@@ -361,7 +361,7 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 #customer-app .customer-list-filters,.layout .connect-channel-filters,.layout .connect-record-filters{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:0 0 25px}
 .layout .connect-list-search-row,.layout .connect-list-filter-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:100%}
 .layout .connect-list-search-row{max-width:580px}
-.layout .connect-list-search-row input[type=search],.layout .connect-record-filters input[type=search],#customer-app #customer-search{height:48px;flex:1 1 250px;max-width:440px;border-color:#dce4ef;border-radius:14px;font-size:14px;font-weight:400;min-width:0}
+.layout .connect-list-search-row input[type=search],#customer-app #customer-search{height:48px;flex:1 1 250px;max-width:440px;border-color:#dce4ef;border-radius:14px;font-size:14px;font-weight:400;min-width:0}
 .layout .connect-list-filter-row select,.layout .connect-list-filter-row button{min-height:34px;height:34px;border:1px solid #ccd6e5;border-radius:6px;background:#fff;color:#526178;font-size:12px;font-weight:500;padding:0 12px}
 .layout .connect-list-filter-row select{max-width:240px}
 .layout .connect-filter-label{font-size:13px;font-weight:650;color:#26364e;padding-right:5px}
@@ -390,3 +390,9 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 .layout .connect-channel-count{font-size:13px;color:var(--muted);margin:12px 0}
 .layout .connect-record-footer,.layout .customer-list-footer{margin-top:8px}
 @media(max-width:650px){.layout table.connect-record-table td,.layout table.accounting-table td,#customer-app .customer-list-table td{padding:14px 12px}.layout table.connect-record-table th,.layout table.accounting-table th,#customer-app .customer-list-table th{padding:12px}.layout .connect-list-search-row input[type=search],#customer-app #customer-search{flex-basis:100%;max-width:none}}
+
+/* Record searches are horizontal controls, not flexible vertical panels. */
+.layout .connect-record-filters{flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px}
+.layout .connect-record-filters input[type=search]{display:block;box-sizing:border-box;flex:0 1 440px;width:440px;max-width:100%;min-width:0;height:46px;min-height:46px;max-height:46px;padding:10px 14px 10px 40px;line-height:24px;font-size:14px;font-weight:400;border-radius:12px}
+.layout .connect-record-filters input[type=search]:focus-visible,.layout .connect-list-search-row input[type=search]:focus-visible{outline:2px solid var(--cta);outline-offset:1px}
+@media(max-width:650px){.layout .connect-record-filters input[type=search]{flex:0 1 100%;width:100%}}
