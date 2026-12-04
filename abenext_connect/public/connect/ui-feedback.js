@@ -30,9 +30,11 @@
   }
   let indicator=null;
   function begin(){
+    const trigger=document.activeElement?.closest?.('button');
+    trigger?.classList.add('connect-ui-working');
     processing++;
     if(!indicator){indicator=make("div","connect-process-notice");indicator.setAttribute("role","status");indicator.setAttribute("aria-live","polite");const spinner=make("span","connect-ui-spinner");spinner.setAttribute("aria-hidden","true");const copy=make("div");copy.append(make("strong",null,"Processing request"),make("small",null,"Please keep this page open."));indicator.append(spinner,copy);document.body.append(indicator);}
-    let finished=false;return ()=>{if(finished)return;finished=true;processing=Math.max(0,processing-1);if(!processing){indicator?.remove();indicator=null;}};
+    let finished=false;return ()=>{if(finished)return;finished=true;trigger?.classList.remove('connect-ui-working');processing=Math.max(0,processing-1);if(!processing){indicator?.remove();indicator=null;}};
   }
   function notify(message,type="error"){
     if(!message)return;
