@@ -62,7 +62,7 @@
         el("customer-status").textContent="Checking linked records…";
         const result=await rpc("delete_customer",{customer:row.name,expected_modified:row.modified,confirmation:"DELETE_UNUSED_CONNECT_CUSTOMER"},true);
         if(!result.deleted){el("customer-status").textContent=result.reason||"Customer cannot be deleted.";return;}
-        await loadDirectory();el("customer-status").textContent="Customer deleted successfully.";
+        await loadDirectory();el("customer-status").textContent="Customer deleted successfully.";window.ConnectUI.notify("Customer deleted successfully.","success");
       }));
 
       action.append(window.ConnectTableActions.create("Actions for "+row.customer_name,[open,remove]));
