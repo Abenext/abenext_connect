@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickBooks setup | Abenext Connect</title>
-<link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=actions-2">
+<link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=workflow-3">
 <link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=live-progress-1">
 </head>
 <body>
@@ -22,9 +22,9 @@
 <select id="saved"><option value="">New configuration</option></select>
 <form id="qb-form">
 <h2>Company details</h2>
-<label for="business_name">Business name</label><input id="business_name" maxlength="140" required>
-<label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select>
-<label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help">
+<div class="connect-field-row"><div class="connect-field"><label for="business_name">Business name</label><input id="business_name" maxlength="140" required></div>
+<div class="connect-field"><label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select></div>
+<div class="connect-field"><label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" required aria-describedby="provider-help"></div></div>
 <p id="provider-help"></p>
 <details class="connect-advanced"><summary>Sync preferences</summary>
 <fieldset><legend>Master types</legend>
@@ -37,18 +37,19 @@
 </details><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Next step</h3><p>Assign this company to its customer before connecting QuickBooks.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-desktop">Open connection setup</a></div></div>
 </form>
 </article>
-<details class="connect-advanced qb-diagnostics"><summary>Advanced diagnostics &amp; history</summary><article><h2>Connection diagnostics</h2><div id="probe-live" class="qb-live" data-state="idle" aria-live="polite">
-<div class="qb-live-heading"><span id="probe-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">QuickBooks Desktop · Live diagnostic</span><h3 id="probe-live-title">Ready to connect</h3><p id="probe-live-detail">Start a read-only diagnostic to check your company.</p></div></div>
-<div id="probe-live-progress" class="qb-live-progress" hidden><div id="probe-live-bar" class="qb-live-bar"></div></div><p id="probe-live-meta" class="qb-live-meta"></p>
-<div class="qb-live-steps" id="probe-live-steps"><span data-stage="0">1. Prepare</span><span data-stage="1">2. Web Connector</span><span data-stage="2">3. Read records</span><span data-stage="3">4. Save snapshot</span></div>
-<div class="qb-live-counts" id="probe-live-counts" hidden></div>
-</div><p>Use these read-only diagnostic tools to check an authorized Desktop company. No financial posting.</p>
+<details class="connect-advanced qb-diagnostics"><summary>Advanced diagnostics &amp; history</summary><article><h2>Connection diagnostics</h2><p>Use these read-only diagnostic tools to check an authorized Desktop company. No financial posting.</p>
 <h2>Desktop diagnostic</h2>
 <p>Administrator-authorized 15-minute test window. Read-only company name and file path check, then up to 20 records per selected master type. Item preview is Service Items only. Snapshot mode can save private master identity metadata after all selected queries finish. No accounting posting. Use a backed-up company file; QuickBooks may register connector authorization metadata.</p>
 <label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option><option value="transaction_check">Approved Invoice/Bill duplicate check</option></select>
 <div id="check-review-holder" hidden><label for="check-review">Approved review</label><select id="check-review"><option value="">Select approved review</option></select><button type="button" id="check-review-refresh">Refresh approved reviews</button><button type="button" id="check-history">View check history</button><div id="check-history-results"></div><h3>Invoice / Bill export dry run</h3><p>Requires independent approval and a no-match check within 15 minutes. Creates a blocked request preview only; no QuickBooks write.</p><div class="qb-actions"><button type="button" id="prepare-export-preview">Prepare blocked export</button><button type="button" id="export-preview-history">Export preview history</button></div><div id="export-preview-results" aria-live="polite"></div></div>
 <label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file">
 <label class="qb-check"><input type="checkbox" id="probe-consent">I have a current backup and authorize QuickBooks read/write permission for Web Connector registration (FileID metadata). Abenext diagnostic requests are restricted to read-only queries; no accounting posting.</label>
+<div id="probe-live" class="qb-live" data-state="idle" aria-live="polite">
+<div class="qb-live-heading"><span id="probe-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">QuickBooks Desktop · Live diagnostic</span><h3 id="probe-live-title">Ready to connect</h3><p id="probe-live-detail">Start a read-only diagnostic to check your company.</p></div></div>
+<div id="probe-live-progress" class="qb-live-progress" hidden><div id="probe-live-bar" class="qb-live-bar"></div></div><p id="probe-live-meta" class="qb-live-meta"></p>
+<div class="qb-live-steps" id="probe-live-steps"><span data-stage="0">1. Prepare</span><span data-stage="1">2. Web Connector</span><span data-stage="2">3. Read records</span><span data-stage="3">4. Save snapshot</span></div>
+<div class="qb-live-counts" id="probe-live-counts" hidden></div>
+</div>
 <div class="qb-actions"><button class="cta" type="button" id="prepare-probe" disabled>Start read-only test</button><button type="button" id="download-qwc" disabled>Download .qwc</button><button type="button" id="stop-probe">End test window</button></div>
 <p id="window-message" role="status" aria-live="polite">Checking test window…</p>
 <div id="probe-credentials" hidden>
@@ -68,6 +69,6 @@
 </article></details>
 </div>
 </section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=2" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=2" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=feedback-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=feedback-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=3" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=2" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=workflow-3" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=feedback-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/connect-login?next=/connect-quickbooks">Sign in</a></main>{% endif %}
 </body></html>
