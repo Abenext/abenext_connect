@@ -1,8 +1,4 @@
-"""Scoped upload preparation and requested synchronization settings.
-
-Deliberately does not call the transfer primitive, register a scheduler
-hook, or enable a customer entitlement. No remote write is sent.
-"""
+"""Scoped ShareFile upload preparation, scheduling and gated test dispatch."""
 import json
 from abenext_connect import entitlements
 from abenext_connect.sync import dispatch
@@ -41,6 +37,7 @@ def _context(configuration):
 
 def _view(row):
     return {"operation_key":row.get("operation_key") or "", "journal_state":frappe.db.get_value(store.DOCTYPE,row.operation_key,"state") if row.get("operation_key") else "Legacy preview",
+            "remote_id":row.get("remote_id") or "", "remote_revision":row.get("remote_revision") or "",
             "name":row.name,"draft":row.draft,"filename":row.filename,"size":row.byte_count,
             "state":row.state,"digest":row.content_digest,"prepared_at":str(row.prepared_at),
             "auto_state":row.get("auto_state") or "", "auto_due":row.get("auto_due") or "", "dispatch_enabled":False}
@@ -122,7 +119,7 @@ def upload_history(configuration):
     cfg,company,doc=_context(configuration)
     rows=frappe.get_all(PLAN,filters={"customer":company.customer,"company_scope":company.name,
         "configuration":cfg.name,"scope_key":imports._scope(doc)},
-        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at","operation_key","auto_state","auto_due"],
+        fields=["name","draft","filename","byte_count","state","content_digest","prepared_at","operation_key","auto_state","auto_due","remote_id","remote_revision"],
         order_by="creation desc",limit_page_length=100)
     return [_view(row) for row in rows]
 
@@ -137,7 +134,7 @@ def _policy_view(company,doc):
             "status":"Mapping changed; save settings again" if row and not current else
                      "Requested; activation blocked" if current and row.requested else "Not scheduled",
             "blockers":["Approved central Connect entitlement contract missing.",
-                        "Durable dispatch and read-back reconciliation not connected.",
+                        "Production dispatch and conflict reconciliation remain gated.",
                         "Provider runtime, storage and scheduler tests pending."]}
 
 
