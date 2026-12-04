@@ -321,3 +321,28 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 #communications-app #comm-selected-context{font-size:13px;color:var(--muted);margin:10px 0 0}
 @media(max-width:900px){.connect-comm-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.connect-faq-row{grid-template-columns:1fr 1fr}.connect-faq-row button{grid-column:1/-1;justify-self:start}}
 @media(max-width:650px){.connect-inbox-layout{grid-template-columns:1fr}.connect-conversation-list{border-right:0;border-bottom:1px solid var(--border);max-height:240px}.connect-faq-row{grid-template-columns:1fr}.connect-comm-heading{flex-wrap:wrap}.connect-provider-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Unified list design: light table header, searchable records and clear empty state. */
+.layout .accounting-table,.client-shell .accounting-table{width:100%;border-collapse:separate;border-spacing:0}
+.layout .accounting-table th,.client-shell .accounting-table th,#customer-app .customer-list-table th,.layout .connect-record-table th{padding:14px 16px;background:#f5f6f9;border-bottom:1px solid #dce4ef;color:#17263f;font-size:13px;font-weight:650;text-align:left;white-space:nowrap}
+.layout .accounting-table td,.client-shell .accounting-table td,#customer-app .customer-list-table td,.layout .connect-record-table td{padding:15px 16px;border-bottom:1px solid #e6ebf2;background:#fff;vertical-align:middle;font-size:14px}
+.layout .accounting-table tbody tr:hover td,.client-shell .accounting-table tbody tr:hover td{background:#f8fafd}
+.layout .accounting-table tbody tr.is-selected td{background:#fff2f7}
+.layout .accounting-table th:first-child{border-radius:6px 0 0 0}
+.layout .accounting-table th:last-child{border-radius:0 6px 0 0}
+.layout .accounting-table button:not(.connect-record-name):not(.customer-name-link):not(.cta){padding:7px 13px;min-height:34px;border-radius:7px;font-size:13px;font-weight:600}
+.layout .connect-record-filters,.layout .connect-channel-filters,#customer-app .customer-list-filters{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 22px}
+.layout .connect-record-filters input[type=search],.layout .connect-channel-filters input[type=search],#customer-app #customer-search{flex:1 1 280px;max-width:420px;min-width:0;height:46px;margin:0;padding:10px 14px 10px 40px;border:1px solid #d7e1ef;border-radius:12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364758b' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 4 4'/%3E%3C/svg%3E") no-repeat 13px center/18px 18px}
+.layout .connect-record-filters select,.layout .connect-channel-filters select,#customer-app .customer-list-filters select{width:auto;max-width:230px;min-width:112px;margin:0;height:40px;border-radius:8px;font-size:13px}
+.layout .connect-record-filters button,.layout .connect-channel-filters button,#customer-app .customer-list-filters button{min-height:40px;border-radius:8px}
+.layout .connect-list-empty{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:22px;min-height:148px;padding:24px 32px;margin:8px 0 16px;border:1px solid #dce6f6;border-radius:18px;background:#fff;text-align:left}
+.layout .connect-list-empty::after{content:"";position:absolute;z-index:-1;inset:12px 4% 12px 48%;background-image:radial-gradient(circle,#dbe6f8 1.8px,transparent 2.5px);background-size:9px 9px;mask-image:linear-gradient(to right,transparent,#000 28%,#000 70%,transparent);opacity:.8;pointer-events:none}
+.layout .connect-list-empty-icon{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;color:var(--cta)}
+.layout .connect-list-empty-icon svg{width:32px;height:32px}
+.layout .connect-list-empty strong{display:block;font-size:17px;font-weight:650;color:var(--navy);margin-bottom:6px}
+.layout .connect-list-empty p{font-size:13px;line-height:1.6;margin:0;color:var(--muted)}
+#customer-app #customer-list-empty.connect-list-empty{padding:24px 32px;text-align:left}
+.layout .connect-list-empty[hidden]{display:none!important}
+.layout .connect-record-footer,.layout .customer-list-footer{padding:5px 0}
+@media(max-width:650px){.layout .connect-list-empty,#customer-app #customer-list-empty.connect-list-empty{padding:20px 16px;gap:12px;min-height:120px}.layout .connect-list-empty::after{opacity:.35}.layout .connect-record-filters input[type=search],.layout .connect-channel-filters input[type=search],#customer-app #customer-search{flex-basis:100%;max-width:none}.layout .accounting-table th,.layout .accounting-table td{padding:12px}}
