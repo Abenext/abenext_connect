@@ -76,7 +76,11 @@ def soap_response(ns, operation, value):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def qwc(base_url, username, owner_id, file_id, app_name, *, interval_minutes=None):
+def qwc(base_url, username, owner_id, file_id, app_name, *, interval_minutes=None, registration_write=False):
+    # QBWC itself must stamp FileID metadata during initial registration.
+    # This flag changes the QuickBooks permission request, not SOAP capabilities.
+    if type(registration_write) is not bool:
+        raise ValueError("Invalid registration permission")
     url = urlsplit(base_url)
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
         raise ValueError("HTTPS site origin required")
@@ -90,7 +94,7 @@ def qwc(base_url, username, owner_id, file_id, app_name, *, interval_minutes=Non
         "UserName": username,
         "OwnerID": "{" + str(UUID(str(owner_id))).upper() + "}",
         "FileID": "{" + str(UUID(str(file_id))).upper() + "}",
-        "QBType": "QBFS", "IsReadOnly": "true",
+        "QBType": "QBFS", "IsReadOnly": "false" if registration_write else "true",
     }
     for key, val in fields.items():
         ET.SubElement(root, key).text = val
@@ -99,6 +103,19 @@ def qwc(base_url, username, owner_id, file_id, app_name, *, interval_minutes=Non
             raise ValueError("Unsupported scheduled test interval")
         ET.SubElement(ET.SubElement(root, "Scheduler"), "RunEveryNMinutes").text = str(interval_minutes)
     return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
+def require_query_only(xml):
+    """Defense in depth for outgoing diagnostic QBXML, not registration metadata."""
+    if not xml:
+        return xml
+    root = safe_xml(xml)
+    if root.tag != "QBXML" or len(root) != 1 or root[0].tag != "QBXMLMsgsRq" or not len(root[0]):
+        raise ValueError("Invalid diagnostic query envelope")
+    for request in root[0]:
+        if not re.fullmatch(r"[A-Za-z]+QueryRq", request.tag):
+            raise ValueError("Only QuickBooks queries are allowed")
+    return xml
 
 
 def company_query(ref, major, minor):
