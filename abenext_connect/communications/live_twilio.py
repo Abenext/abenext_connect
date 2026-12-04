@@ -142,3 +142,18 @@ def send_reply(company_scope,draft,confirmation):
         raise ValueError("Confirm one consented real reply")
     from . import send_api
     return send_api._send(company_scope,draft,commissioning=True)
+
+
+@frappe.whitelist(methods=["GET"])
+def status(company_scope,channel):
+    probe._admin()
+    with probe._lock():
+        ch,owner,company,cfg=web._context(company_scope,channel)
+        if ch.provider!="Twilio WhatsApp":raise ValueError("Twilio channel required")
+        state=probe._cache().get_value(_window_key(ch.name))
+        recipient=state.get("recipient") if isinstance(state,dict) else None
+        enabled=bool(recipient and available(company_scope,channel,recipient))
+        return {"enabled":enabled,"recipient":recipient if enabled else "",
+                "callback_url":_callback_url(ch.name) if enabled else "",
+                "expires_in":max(0,state["expires"]-int(time.time())) if enabled else 0,
+                "automatic_send":False}
