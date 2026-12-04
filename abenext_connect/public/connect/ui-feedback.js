@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   // Explicit async confirmations: never override the native browser API.
-  let pending=null, processing=0, noticeTimer=null;
+  let pending=null;
   const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
   function confirm(message, options={}){
     if(pending)return Promise.resolve(false);
@@ -28,46 +28,36 @@
       try{dialog.showModal();cancel.focus();}catch(error){pending=null;dialog.remove();resolve(false);}
     });
   }
-  let indicator=null, active=null, hideTimer=null;
-  function paint(job){
-    if(active!==job)return;
-    const {box,steps,title,detail}=job;
-    title.textContent=job.failed?"Request needs attention":job.cancelled?"Action cancelled":job.finished?(job.confirmed?"Completed":job.sent?"Request finished":"Action finished"):job.verb;
-    detail.textContent=job.failed?"Review the error message.":job.cancelled?"No confirmed operation was started.":job.finished?(job.confirmed?"The application confirmed the result.":job.sent?"Check the operation result on this page.":"No server request was recorded."):job.inflight?"Waiting for server response…":job.received?"Processing returned data…":"Preparing action…";
-    const states=[job.cancelled?"pending":"done",job.failed?"error":job.inflight?"running":job.received?"done":job.sent?"running":job.finished?"pending":"current",job.failed?"error":job.finished?(job.confirmed?"done":job.received?"current":"pending"):job.received&&!job.inflight?"running":"pending"];
-    steps.forEach((step,i)=>{step.dataset.state=states[i];step.firstChild.textContent=states[i]==="done"?"✓":states[i]==="error"?"!":states[i]==="running"?"":String(i+1);});
-    box.dataset.state=job.failed?"error":job.finished?"finished":"running";
-    box.querySelector(".connect-process-dismiss").hidden=!job.finished;
-  }
+  let active=null;
   function begin(){
     const trigger=document.activeElement?.closest?.("button");
     const label=(trigger?.textContent.trim()||trigger?.title||"").toLowerCase();
     const verb=/delete|remove|revoke/.test(label)?"Deleting…":/upload/.test(label)?"Uploading…":/download/.test(label)?"Downloading…":/save|create|add|assign/.test(label)?"Saving…":/connect|start|authorize/.test(label)?"Connecting…":/generate|prepare/.test(label)?"Preparing…":/refresh|check|load|search/.test(label)?"Loading…":/approve|submit/.test(label)?"Submitting…":"Processing…";
+    const job={trigger,sent:0,cancelled:false,finished:false};
+    active=job;
     if(trigger){trigger.dataset.loadingLabel=verb;trigger.setAttribute("aria-busy","true");trigger.classList.add("connect-ui-working");}
-    clearTimeout(hideTimer);indicator?.remove();
-    const box=make("div","connect-process-notice connect-process-timeline"),title=make("strong",null,verb),detail=make("small"),heading=make("div","connect-process-heading"),close=make("button","connect-process-dismiss","×");
-    box.setAttribute("role","status");box.setAttribute("aria-live","polite");close.type="button";close.setAttribute("aria-label","Dismiss progress");close.hidden=true;close.addEventListener("click",()=>{box.remove();if(indicator===box)indicator=null;});
-    heading.append(title,close);
-    const list=make("ol","connect-process-steps"),steps=["Action started","Server request","Review operation result"].map(text=>{const li=make("li"),marker=make("span","connect-process-marker");marker.setAttribute("aria-hidden","true");li.append(marker,make("span",null,text));list.append(li);return li;});
-    box.append(heading,detail,list);document.body.append(box);indicator=box;
-    const job={box,title,detail,steps,verb,sent:0,received:0,inflight:0,failed:false,confirmed:false,cancelled:false,finished:false};
-    active=job;paint(job);
-    return ()=>{if(job.finished)return;job.finished=true;if(trigger){trigger.classList.remove("connect-ui-working");delete trigger.dataset.loadingLabel;trigger.removeAttribute("aria-busy");}paint(job);if(active===job){active=null;hideTimer=setTimeout(()=>{box.remove();if(indicator===box)indicator=null;},job.failed?12000:6500);}};
+    return ()=>{if(job.finished)return;job.finished=true;if(trigger){trigger.classList.remove("connect-ui-working");delete trigger.dataset.loadingLabel;trigger.removeAttribute("aria-busy");}if(active===job)active=null;};
   }
   async function request(...args){
-    const job=active;
-    if(job){job.sent++;job.inflight++;paint(job);}
-    try{const response=await fetch(...args);if(job){job.received++;if(!response.ok)job.failed=true;}return response;}
-    catch(error){if(job)job.failed=true;throw error;}
-    finally{if(job){job.inflight--;paint(job);}}
+    if(active)active.sent++;
+    return fetch(...args);
   }
   function notify(message,type="error"){
     if(!message)return;
-    if(active){if(type==="error")active.failed=true;else if(type==="success")active.confirmed=true;paint(active);}
-    document.querySelector(".connect-ui-toast")?.remove();clearTimeout(noticeTimer);
-    const toast=make("div","connect-ui-toast");toast.dataset.type=type;toast.setAttribute("role",type==="error"?"alert":"status");
-    const copy=make("div");copy.append(make("strong",null,type==="error"?"Request could not be completed":"Completed"),make("p",null,String(message)));
-    const close=make("button","connect-toast-close","×");close.type="button";close.setAttribute("aria-label","Dismiss notification");close.addEventListener("click",()=>toast.remove());toast.append(copy,close);document.body.append(toast);if(type!=="error")noticeTimer=setTimeout(()=>toast.remove(),6500);
+    // Results stay inside the current form, never in a floating overlay.
+    document.querySelector(".connect-inline-feedback")?.remove();
+    const trigger=active?.trigger;
+    const root=document.querySelector("main.layout > section,main.client-shell > section:not([hidden])");
+    const anchor=trigger?.isConnected?trigger.closest(".connect-section-body,article,.doc-toolbar,section"):null;
+    const host=anchor&&!anchor.closest("[hidden]")?anchor:root;
+    if(!host)return;
+    const notice=make("div","connect-inline-feedback");
+    notice.dataset.type=type;
+    notice.setAttribute("role",type==="error"?"alert":"status");
+    const copy=make("span",null,String(message)),close=make("button","connect-inline-dismiss","×");
+    close.type="button";close.setAttribute("aria-label","Dismiss message");close.addEventListener("click",()=>notice.remove());
+    notice.append(copy,close);
+    host.append(notice);
   }
   window.ConnectUI={confirm,begin,notify,request};
 })();
