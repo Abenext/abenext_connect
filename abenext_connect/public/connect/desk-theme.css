@@ -106,3 +106,25 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 .layout .connect-inline-workflow .connect-workflow-content .accounting-fields{margin-top:6px}
 .layout .connect-inline-workflow .connect-workflow-content .doc-actions{margin-top:10px}
 @media(max-width:650px){.layout .connect-inline-workflow .connect-workflow-content{padding:10px}.layout .connect-inline-workflow .connect-process-steps li{gap:6px}}
+
+/* Compact ERPNext-style form controls and link fields, without changing list tables. */
+:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) label{font-size:13px;font-weight:500;color:#52606d;line-height:1.45}
+:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:not([type=checkbox]):not([type=radio]):not([type=file]),:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) textarea{box-sizing:border-box;background:#edf7f9;border:1px solid #cfd9e2;border-radius:7px;color:#263442;padding:7px 11px;min-height:34px;width:100%;margin-top:5px;box-shadow:none}
+:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:not([type=checkbox]):not([type=radio]):not([type=file]):required,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select:required{background:#e8ebec;border-right:3px solid #bcd397}
+:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input[readonly],:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:disabled,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select:disabled{background:#eceeef;border-color:#e0e4e7;border-right:3px solid #cec8ef;color:#71767d}
+:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:not([type=checkbox]):not([type=radio]):focus,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select:focus,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) textarea:focus{background:#fff;border-color:#93b8db;outline:1px solid #93b8db;outline-offset:0}
+:is(.layout,.client-shell) details.connect-section>summary{background:#f5f7f8;color:#6554e9;min-height:42px;padding:9px 14px;border-radius:5px}
+:is(.layout,.client-shell) details.connect-section[open]>summary{background:#f5f7f8;border-bottom:1px solid #e5e7f5}
+:is(.layout,.client-shell) .connect-section-copy strong,:is(.layout,.client-shell) .connect-section-service-heading h2{color:#6554e9}
+:is(.layout,.client-shell) .desk-link-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;margin:0!important;opacity:0!important;clip-path:inset(50%);pointer-events:none}
+:is(.layout,.client-shell) .desk-link-field{position:relative;min-width:0;display:block;width:100%;margin-top:5px}
+:is(.layout,.client-shell) .desk-link-field input.desk-link-input{box-sizing:border-box;width:100%;height:34px;min-height:34px;margin:0;background:#e8ebec;border:1px solid #ccd6de;border-right:3px solid #bcd397;border-radius:7px;padding:6px 29px 6px 11px;font-size:13px;font-weight:400;color:#263442}
+:is(.layout,.client-shell) .desk-link-field input.desk-link-input:focus{outline:1px solid #93b8db;outline-offset:0;background:#fff;border-color:#93b8db;border-right-width:3px}
+:is(.layout,.client-shell) .desk-link-field input.desk-link-input:disabled{background:#eceeef;border-color:#e0e4e7;border-right-color:#cec8ef;color:#71767d;cursor:not-allowed}
+.desk-link-arrow{position:absolute;right:12px;top:13px;width:7px;height:7px;border-bottom:1.5px solid #64748b;border-right:1.5px solid #64748b;transform:rotate(45deg);pointer-events:none}
+.desk-link-options{position:absolute;z-index:90;top:calc(100% + 4px);left:0;right:0;max-height:220px;overflow:auto;background:white;border:1px solid #d4dce5;border-radius:7px;box-shadow:0 6px 20px #16243b16;padding:4px;overscroll-behavior:contain}
+.desk-link-options[hidden]{display:none!important}
+.desk-link-option{padding:8px 10px;font-size:13px;font-weight:400;line-height:1.4;color:#263442;cursor:pointer;border-radius:4px;overflow-wrap:anywhere}
+.desk-link-option:hover,.desk-link-option.is-highlighted{background:#edf3fc;color:#2458b5}
+.desk-link-option[aria-selected=true]{font-weight:600;background:#eef5ec;color:#21623e}
+.desk-link-empty{padding:10px;color:#64748b;font-size:12px;font-weight:400}
