@@ -460,3 +460,23 @@ body:has(.connect-confirm-dialog[open]) .connect-process-notice{visibility:hidde
 .layout button.connect-ui-working,.client-shell button.connect-ui-working{cursor:progress}
 .layout button.connect-ui-working::after,.client-shell button.connect-ui-working::after{content:"";display:inline-block;width:12px;height:12px;box-sizing:border-box;vertical-align:-2px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:connect-feedback-spin .8s linear infinite}
 @media(prefers-reduced-motion:reduce){.layout button.connect-ui-working::after,.client-shell button.connect-ui-working::after{animation:none}}
+
+/* Approved compact action icons and operation-specific loading buttons. */
+.layout .connect-table-icon-group{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.layout table .connect-table-icon-group button.connect-table-icon{box-sizing:border-box;display:inline-grid;place-items:center;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;margin:0;border:1px solid #d7e0ec;border-radius:8px;background:#fff;color:#526178;box-shadow:none}
+.layout table .connect-table-icon-group button.connect-table-icon svg{width:17px;height:17px;pointer-events:none}
+.layout table .connect-table-icon-group button.connect-table-icon:hover:not(:disabled){background:#f4f7fb;border-color:#a6b7ce;color:#142138}
+.layout table .connect-table-icon-group button[data-action=delete]{color:#b42318;border-color:#f1d0cc;background:#fff}
+.layout table .connect-table-icon-group button[data-action=delete]:hover:not(:disabled){background:#fff1ef;border-color:#d99b95;color:#941c14}
+.layout table .connect-table-icon-group button:disabled{opacity:.45;cursor:not-allowed}
+.layout .connect-table-icon-group button:focus-visible{outline:2px solid #c20d49;outline-offset:2px}
+.layout .connect-record-table th:last-child,#customer-app .customer-list-table th:last-child{width:110px}
+.connect-table-menu .connect-menu-icon-item{display:flex;align-items:center;gap:9px}
+.connect-table-menu .connect-menu-icon-item svg{width:16px;height:16px;flex:0 0 16px}
+.layout button.connect-ui-working:not(.connect-table-icon):not(.connect-table-more),.client-shell button.connect-ui-working{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:0!important;min-height:38px;border-radius:8px;background:#c30b49!important;color:#fff!important;border-color:#c30b49!important;opacity:1!important}
+.layout button.connect-ui-working:not(.connect-table-icon):not(.connect-table-more)::before,.client-shell button.connect-ui-working::before{content:attr(data-loading-label);font-size:13px;font-weight:600;line-height:20px;order:2}
+.layout button.connect-ui-working:not(.connect-table-icon):not(.connect-table-more)::after,.client-shell button.connect-ui-working::after{order:1;margin:0;flex:0 0 14px;width:14px;height:14px;border-color:#ffffff60;border-top-color:#fff}
+.layout button.connect-ui-working:not(.connect-table-icon):not(.connect-table-more)>*,.client-shell button.connect-ui-working>*{display:none}
+.layout button.connect-ui-working[data-action=delete],.layout button.connect-ui-working[data-loading-label="Deleting…"]{background:#b42318!important;border-color:#b42318!important;color:#fff!important}
+.layout table .connect-table-icon-group button.connect-ui-working svg{display:none}
+.layout table .connect-table-icon-group button.connect-ui-working::after{margin:0;width:14px;height:14px}
