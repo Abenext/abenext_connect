@@ -57,7 +57,7 @@
     el("desktop-write-status").textContent=result.reason;
     for(const row of result.plans){const p=document.createElement("p");p.textContent=row.reference+" · "+row.operation+" · "+row.journal_state+" · "+row.prepared_at;if(row.journal_state==="Pending"){
       const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,sessionBase);el("desktop-write-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
-      const start=document.createElement("button");start.textContent="Prepare live posting QWC";start.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Authorize one actual "+row.operation+" "+row.reference+" in the selected Desktop company?"))return;const data=await rpc("prepare_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_DESKTOP_POST"},true,sessionBase);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;download(data.qwc);el("desktop-write-status").textContent="Live posting window opened for "+Math.floor(data.expires_in/60)+" minutes. Run this QWC in the approved company; posting is not yet confirmed.";}));p.append(" ",start);
+      const start=document.createElement("button");start.textContent="Prepare live posting QWC";start.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Authorize one actual "+row.operation+" "+row.reference+" in the selected Desktop company?"))return;const data=await rpc("prepare_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_DESKTOP_POST"},true,sessionBase);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;window.ConnectServiceProgress.reveal(app,"desktop-credentials");download(data.qwc);el("desktop-write-status").textContent="Live posting window opened for "+Math.floor(data.expires_in/60)+" minutes. Run this QWC in the approved company; posting is not yet confirmed.";}));p.append(" ",start);
     }el("desktop-write-list").append(p);}
   }
   el("desktop-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));await loadPlans();}));
@@ -71,7 +71,7 @@
   el("desktop-register").addEventListener("click",()=>perform(async()=>{
     if(!await window.ConnectUI.confirm("Generate or rotate read-only registration credentials? Prior password will stop working."))return;
     const data=await rpc("register",{configuration:cfg(),company_file:el("desktop-file").value,requested:el("desktop-requested").checked,confirmation:"REGISTER_PERSISTENT_READ_ONLY"},true);
-    show(data);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;download(data.qwc);
+    show(data);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;window.ConnectServiceProgress.reveal(app,"desktop-credentials");download(data.qwc);
   }));
   el("desktop-download").addEventListener("click",()=>perform(async()=>download((await rpc("download_qwc",{configuration:cfg()},true)).qwc)));
   el("desktop-revoke").addEventListener("click",()=>perform(async()=>{
