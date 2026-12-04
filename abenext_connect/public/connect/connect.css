@@ -480,3 +480,36 @@ body:has(.connect-confirm-dialog[open]) .connect-process-notice{visibility:hidde
 .layout button.connect-ui-working[data-action=delete],.layout button.connect-ui-working[data-loading-label="Deleting…"]{background:#b42318!important;border-color:#b42318!important;color:#fff!important}
 .layout table .connect-table-icon-group button.connect-ui-working svg{display:none}
 .layout table .connect-table-icon-group button.connect-ui-working::after{margin:0;width:14px;height:14px}
+
+/* Three-field form rows, adapting to available panel width rather than screen alone. */
+.layout .accounting-fields,.layout .connect-field-row,.client-shell .accounting-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(185px,calc((100% - 24px)/3))),1fr));gap:12px;margin:12px 0 16px;align-items:start}
+.layout .accounting-fields>label,.layout .connect-field-row>.connect-field,.client-shell .accounting-fields>label{min-width:0;overflow-wrap:anywhere}
+.layout .connect-field-row>.connect-field label{display:block;margin:0 0 6px;font-size:13px;font-weight:650}
+.layout .connect-field-row input:not([type=checkbox]),.layout .connect-field-row select,.layout .accounting-fields input:not([type=checkbox]),.layout .accounting-fields select{box-sizing:border-box;width:100%;min-width:0;min-height:38px;font-size:13px}
+.layout .connect-field-row>.connect-field:has(textarea),.layout .accounting-fields>label:has(textarea),.layout .connect-field-row>.connect-field:has(input[type=file]),.layout .accounting-fields>label:has(input[type=file]),.layout .connect-field-row>.connect-field-full{grid-column:1/-1}
+#qb-app .qb-grid{max-width:none;width:100%}
+#qb-app .qb-grid .connect-field-row label{margin:0 0 6px}
+#qb-app .qb-grid .connect-field-row input,#qb-app .qb-grid .connect-field-row select{height:38px;padding:7px 10px;font-size:13px}
+#qb-app .qb-grid .qb-actions button{min-height:38px;padding:8px 14px;font-size:13px;font-weight:600;border-radius:8px}
+#qb-app .qb-grid .qb-check{align-items:flex-start;line-height:1.5}
+.connect-process-notice.connect-process-timeline{display:block;width:340px;padding:16px 18px;bottom:20px;right:20px;border-radius:12px}
+.connect-process-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.connect-process-heading strong{font-size:15px}
+.connect-process-dismiss{border:0;background:transparent;font-size:20px;color:#526178;padding:0 3px;cursor:pointer}
+.connect-process-dismiss[hidden]{display:none!important}
+.connect-process-steps{list-style:none;margin:12px 0 0;padding:0}
+.connect-process-steps li{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:center;position:relative;padding:0 0 13px;font-size:12px;color:#64748b}
+.connect-process-steps li:last-child{padding:0}
+.connect-process-steps li:not(:last-child)::after{content:"";position:absolute;left:9px;top:22px;bottom:3px;width:2px;background:#e3e8ef}
+.connect-process-marker{box-sizing:border-box;display:grid;place-items:center;width:20px;height:20px;border:1.5px solid #d2dae6;border-radius:50%;background:#fff;font-weight:650;font-size:11px}
+.connect-process-steps li[data-state=done] .connect-process-marker{background:#18834d;color:white;border-color:#18834d;font-size:14px}
+.connect-process-steps li[data-state=current] .connect-process-marker{background:#fce8f1;color:#b00d43;border-color:#c30b49}
+.connect-process-steps li[data-state=running] .connect-process-marker{border:2px solid #f0cedb;border-top-color:#c30b49;animation:connect-feedback-spin .8s linear infinite}
+.connect-process-steps li[data-state=error] .connect-process-marker{background:#b42318;color:white;border-color:#b42318}
+.connect-process-steps li[data-state=done]{color:#187447}
+.connect-process-steps li[data-state=running],.connect-process-steps li[data-state=current]{color:#b00d43;font-weight:600}
+.connect-process-steps li[data-state=error]{color:#b42318}
+.connect-process-timeline[data-state=error]{border-left:4px solid #b42318}
+body:has(.connect-process-timeline) .connect-ui-toast{bottom:auto;top:20px}
+@media(prefers-reduced-motion:reduce){.connect-process-steps li[data-state=running] .connect-process-marker{animation:none}}
+@media(max-width:650px){.layout .accounting-fields,.layout .connect-field-row,.client-shell .accounting-fields{grid-template-columns:minmax(0,1fr)}}
