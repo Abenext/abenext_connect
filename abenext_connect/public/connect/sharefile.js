@@ -76,6 +76,10 @@
     if(!rows.length){box.textContent="No prepared uploads.";return;}
     for(const row of rows){const p=document.createElement("p");p.textContent=row.filename+" · "+row.journal_state+" · "+row.size+" bytes"+(row.auto_state?" · "+row.auto_state:"")+(row.remote_id?" · Remote ID: "+row.remote_id:"");
       if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){const b=document.createElement("button");b.textContent="Schedule one test upload";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Schedule one approved test-folder upload under current export policy? Activation remains gated."))return;await rpc("request",{plan:row.name,confirmation:"SCHEDULE_ONE_APPROVED_TEST_UPLOAD"},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}
+      if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){
+        const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,sync);el("sf-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
+        const upload=document.createElement("button");upload.textContent="Upload approved live file";upload.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Upload "+row.filename+" to the selected live folder without overwrite?"))return;await rpc("dispatch_production_upload",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_SHAREFILE_UPLOAD"},true,sync);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",upload);
+      }
       if(row.auto_state==="Requested"){const b=document.createElement("button");b.textContent="Cancel schedule";b.addEventListener("click",()=>perform(async()=>{await rpc("cancel",{plan:row.name},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}box.append(p);}
   }
   el("sf-upload-draft").addEventListener("change",controls);
