@@ -3,7 +3,20 @@
   const app=document.getElementById("online-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.online_api.";
   const exportBase="/api/method/abenext_connect.finance.online_export_api.";
-  let busy=false,current=null,capture=null;
+  let busy=false,current=null,capture=null,phase=-1,failed=-1;
+  const timeline=window.ConnectServiceProgress.create(app,[
+    ["Save credentials","Save Intuit application settings for the selected company."],
+    ["Verify company connection","Authorize and verify the company through Intuit."],
+    ["Read master records","Capture the selected master types page by page."],
+    ["Save master snapshot","Complete capture and store verified identity data."]
+  ]);
+  function updateProgress(){
+    const complete=!!(capture?.done&&capture?.snapshot),connected=!!current?.connected;
+    const states=[current?.configured?"done":"pending",connected?"done":"pending",connected&&complete?"done":"pending",connected&&complete?"done":"pending"];
+    if(phase>=0)states[phase]="running";else if(failed>=0)states[failed]="error";
+    timeline(states,[null,connected?"Company authorization recorded ("+(current.environment||"environment unknown")+").":null,capture?capture.records+" identities collected"+(capture.done?"":"; continue import."):null,complete?"Snapshot returned by server.":null]);
+  }
+  const actionStages={"online-save":0,"online-connect":1,"online-start":2,"online-next":2};
   const cfg=()=>el("online-company").value;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -22,13 +35,13 @@
     el("online-plan").disabled=busy||!current?.connected||!el("online-review").value;
     el("online-next").disabled=busy||!current?.connected||!capture||capture.done;
   }
-  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("online-status").textContent=e.message;}finally{finish();busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;updateProgress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("online-status").textContent=e.message;}finally{phase=-1;updateProgress();finish();busy=false;controls();}}
   function show(data){
-    current=data;capture=null;el("online-env").value=data.environment||"Sandbox";el("online-realm").value=data.realm_id||"";
+    current=data;capture=null;updateProgress();el("online-env").value=data.environment||"Sandbox";el("online-realm").value=data.realm_id||"";
     el("online-client").value=data.client_id||"";el("online-secret").value="";el("online-redirect").value=data.redirect_uri||"";
     el("online-status").textContent=data.status||"Select company";el("online-progress").textContent="";el("online-results").replaceChildren();el("online-review").replaceChildren(new Option("Select review",""));el("online-plan-results").replaceChildren();
   }
-  function progress(data){capture=data;el("online-progress").textContent=data.records+" identities collected · "+(data.done?"Capture saved":data.current_kind);}
+  function progress(data){capture=data;updateProgress();el("online-progress").textContent=data.records+" identities collected · "+(data.done?"Capture saved":data.current_kind);}
   el("online-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));}));
   el("online-save").addEventListener("click",()=>perform(async()=>{
     if(!await window.ConnectUI.confirm("Authorize read-only application use of this exact QuickBooks company? Replace existing local credentials."))return;
