@@ -17,7 +17,7 @@
     el("probe-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":state==="waiting"?"↗":"○";
     el("probe-live-progress").hidden=state!=="running";
     el("probe-live-meta").textContent=meta;
-    for(const step of el("probe-live-steps").children){const i=Number(step.dataset.stage);step.dataset.status=i<stage||stage===4?"done":i===stage?"current":"pending";}
+    for(const step of el("probe-live-steps").children){const i=Number(step.dataset.stage);step.dataset.status=i<stage||stage===4?"done":i===stage?(state==="error"?"error":state==="running"?"running":"current"):"pending";}
     const list=el("probe-live-counts");list.replaceChildren();list.hidden=!counts;
     if(counts){for(const [key,value] of Object.entries(counts)){const card=document.createElement("div"),label=document.createElement("span"),number=document.createElement("strong");label.textContent=({Customer:"Customers",Vendor:"Vendors",Account:"Accounts",Item:"Items",ItemService:"Service items"})[key]||key;number.textContent=String(value);card.append(label,number);list.append(card);}}
   }
@@ -144,7 +144,7 @@
       el("saved").value = current ? current.name : ""; return;
     }
     perform(async () => {
-      try { populate(name ? await request("get_configuration", {name}) : null); await refreshSnapshots(); message(""); }
+      try { populate(name ? await request("get_configuration", {name}) : null); await refreshSnapshots(); await refreshSchedule(); message(""); }
       catch (error) { el("saved").value = current ? current.name : ""; throw error; }
     });
   });
@@ -274,11 +274,32 @@
   function clearScheduleCredentials() {
     scheduledQwc = null; el("schedule-password").value = ""; el("schedule-credentials").hidden = true;
   }
-  async function refreshSchedule() {
-    const data = await request("status", {}, false, scheduleEndpoint);
-    el("schedule-status").textContent = data.enabled ? "Enabled · " + data.interval_minutes + " min · " + data.status : "Disabled or expired · " + data.status;
-    if (!data.enabled) clearScheduleCredentials();
+  let schedulePolling=false;
+  function showSchedule(state,title,detail,states){
+    el("schedule-live").dataset.state=state;
+    el("schedule-live-title").textContent=title;
+    el("schedule-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":"○";
+    el("schedule-status").textContent=detail;
+    for(const [i,step] of Array.from(el("schedule-live-steps").children).entries())step.dataset.status=states[i]||"pending";
   }
+  async function refreshSchedule() {
+    const selected=current?.name;
+    const data = await request("status", {}, false, scheduleEndpoint);
+    if(current?.name!==selected)return;
+    if(!data.enabled){showSchedule("idle","Schedule inactive",data.status,["current","pending","pending"]);clearScheduleCredentials();return;}
+    if(!selected||data.configuration!==selected){showSchedule("waiting","Another company has an active schedule","Select the company assigned to the active site-wide scheduled test.",["pending","pending","pending"]);return;}
+    const detail=data.interval_minutes+" min · "+data.status;
+    if(data.status==="Snapshot saved")showSchedule("success","Scheduled snapshot saved",detail,["done","done","done"]);
+    else if(data.status==="Reading")showSchedule("running","Reading QuickBooks records",detail,["done","running","pending"]);
+    else if(data.status==="Read failed or closed")showSchedule("error","Scheduled read needs attention",detail,["done","error","pending"]);
+    else showSchedule("waiting","Waiting for Web Connector",detail,["done","current","pending"]);
+  }
+  setInterval(async()=>{
+    if(document.hidden||busy||polling||schedulePolling||dirty||!current||current.provider!=="Desktop"||!app.querySelector(".qb-diagnostics")?.open)return;
+    schedulePolling=true;
+    try{await refreshSchedule();}catch(error){showSchedule("error","Unable to check schedule","Use Refresh status to retry.",["pending","error","pending"]);}
+    finally{schedulePolling=false;}
+  },10000);
   el("schedule-enable").addEventListener("click", () => perform(async () => {
     if (!current || dirty || !el("probe-consent").checked) return;
     if (!await window.ConnectUI.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
