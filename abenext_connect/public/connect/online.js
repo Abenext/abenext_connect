@@ -50,7 +50,10 @@
     const rows=await rpc("snapshots",{configuration:cfg()}),box=el("online-results");box.replaceChildren();
     for(const row of rows){const p=document.createElement("p");p.textContent=row.captured_at+" · "+row.total+" identities · "+Object.entries(row.counts).map(([k,v])=>k+": "+v).join(" · ");box.append(p);}
   }));
-  function showPlans(rows){const box=el("online-plan-results");box.replaceChildren();for(const row of rows){const p=document.createElement("p");p.textContent=row.entity+" · "+row.reference+" · "+row.currency+" "+row.total+" · "+(row.journal_state||row.state)+(row.remote_id?" · Remote ID: "+row.remote_id:"");box.append(p);}}
+  function showPlans(rows){const box=el("online-plan-results");box.replaceChildren();for(const row of rows){const p=document.createElement("p");p.textContent=row.entity+" · "+row.reference+" · "+row.currency+" "+row.total+" · "+(row.journal_state||row.state)+(row.remote_id?" · Remote ID: "+row.remote_id:"");if(row.journal_state==="Pending"&&current?.environment==="Production"){
+      const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,exportBase);el("online-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
+      const send=document.createElement("button");send.textContent="Post approved live transaction";send.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Post "+row.entity+" "+row.reference+" ("+row.currency+" "+row.total+") to the selected live QuickBooks company?"))return;await rpc("dispatch_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_ACCOUNTING_POST"},true,exportBase);showPlans(await rpc("history",{configuration:cfg()},false,exportBase));}));p.append(" ",send);
+    }box.append(p);}}
   el("online-review").addEventListener("change",controls);
   el("online-review-load").addEventListener("click",()=>perform(async()=>{
     const rows=await rpc("available",{configuration:cfg()},false,exportBase);
