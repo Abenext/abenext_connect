@@ -132,6 +132,11 @@
  }));
  function clearWebhook(){for(const id of ["comm-webhook-url","comm-webhook-account","comm-webhook-secret","comm-webhook-token"])el(id).value="";el("comm-webhook-requested").checked=false;el("comm-webhook-status").textContent="";}
  function renderWebhook(result){el("comm-webhook-url").value=result.callback_url;el("comm-webhook-account").value=result.provider_account;el("comm-webhook-requested").checked=result.requested;el("comm-webhook-status").textContent=(result.configured?"Signing configuration saved":"Not configured")+" · "+(result.receive_enabled?"Receive permitted by gates; provider delivery not verified":"Receive blocked by licensing or verification");}
+ el("comm-engage-status").addEventListener("click",()=>perform(async()=>{
+   const state=await rpc("engage_status",{},false,callBase);
+   el("comm-engage-open").hidden=!state.installed;
+   el("comm-engage-result").textContent=!state.installed?"Engage is not installed on this site.":state.status_unavailable?"Engage runtime status unavailable.":state.live_enabled&&state.dispatch_available?"Engage reports live dispatch available; use its own operator controls.":"Engage live dispatch unavailable.";
+ }));
  function selection(){return {company_scope:v("comm-company"),channel:v("comm-channel")};}
  el("comm-webhook-load").addEventListener("click",()=>perform(async()=>renderWebhook(await rpc("status",selection(),false,webhookBase))));
  el("comm-webhook-save").addEventListener("click",()=>perform(async()=>{
