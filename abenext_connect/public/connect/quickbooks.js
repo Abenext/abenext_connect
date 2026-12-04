@@ -11,6 +11,37 @@
   let scheduledQwc = null;
   let pollTimer=null, polling=false, probeSaved=false, probeTerminal=false;
   function stopPolling(){if(pollTimer!==null)clearTimeout(pollTimer);pollTimer=null;}
+  const workflowStates=new Map();
+  function openStep(id,index){
+    const steps=el(id);
+    for(const row of steps.children){
+      const expanded=Number(row.dataset.stage)===index;
+      const button=row.querySelector(".connect-service-jump");
+      row.querySelector(".connect-workflow-content").hidden=!expanded;
+      button.setAttribute("aria-expanded",String(expanded));
+      row.querySelector(".connect-service-jump-arrow").textContent=expanded?"⌄":"›";
+      row.classList.toggle("is-expanded",expanded);
+    }
+  }
+  function paintSteps(id,states){
+    const steps=el(id);
+    Array.from(steps.children).forEach((row,i)=>{
+      const state=states[i]||"pending";
+      row.dataset.status=state;row.dataset.state=state;
+      row.querySelector(".connect-process-marker").textContent=state==="done"?"✓":state==="error"?"!":state==="running"?"":String(i+1);
+    });
+    const next=states.findIndex(state=>state!=="done");
+    const previous=workflowStates.get(id);
+    workflowStates.set(id,next);
+    // Follow a real change of stage, but never re-open a manually closed
+    // row on every poll. An all-done process remains inspectable.
+    if(previous!==next)openStep(id,next<0?states.length-1:next);
+  }
+  for(const id of ["probe-live-steps","schedule-live-steps"]){
+    for(const row of el(id).children)row.querySelector(".connect-service-jump").addEventListener("click",event=>{
+      openStep(id,event.currentTarget.getAttribute("aria-expanded")==="true"?-1:Number(row.dataset.stage));
+    });
+  }
   function sectionStatus(id,state,text){const node=el(id);node.dataset.state=state;node.textContent=text;}
   function live(state,title,detail,stage=0,meta="",counts=null){
     sectionStatus("qb-connection-state",state,state==="idle"?"Ready":title);
@@ -19,7 +50,7 @@
     el("probe-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":state==="waiting"?"↗":"○";
     el("probe-live-progress").hidden=state!=="running";
     el("probe-live-meta").textContent=meta;
-    for(const step of el("probe-live-steps").children){const i=Number(step.dataset.stage);step.dataset.status=i<stage||stage===4?"done":i===stage?(state==="error"?"error":state==="running"?"running":"current"):"pending";}
+    paintSteps("probe-live-steps",Array.from(el("probe-live-steps").children,(step,i)=>i<stage||stage===4?"done":i===stage?(state==="error"?"error":state==="running"?"running":"current"):"pending"));
     const list=el("probe-live-counts");list.replaceChildren();list.hidden=!counts;
     if(counts){for(const [key,value] of Object.entries(counts)){const card=document.createElement("div"),label=document.createElement("span"),number=document.createElement("strong");label.textContent=({Customer:"Customers",Vendor:"Vendors",Account:"Accounts",Item:"Items",ItemService:"Service items"})[key]||key;number.textContent=String(value);card.append(label,number);list.append(card);}}
   }
@@ -94,6 +125,7 @@
     stopPolling(); probe = null; completeSnapshot = false; probeSaved=false; probeTerminal=false; live("idle","Ready to connect","Start a read-only diagnostic to check your company."); el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
   }
   function populate(doc) {
+    workflowStates.clear();
     clearProbe();
     resetSnapshots(); clearScheduleCredentials();
     el("check-review").replaceChildren(new Option("Select approved review","")); el("check-history-results").replaceChildren();
@@ -291,7 +323,7 @@
     el("schedule-live-title").textContent=title;
     el("schedule-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":"○";
     el("schedule-status").textContent=detail;
-    for(const [i,step] of Array.from(el("schedule-live-steps").children).entries())step.dataset.status=states[i]||"pending";
+    paintSteps("schedule-live-steps",states);
   }
   async function refreshSchedule() {
     const selected=current?.name;
@@ -311,14 +343,15 @@
     try{await refreshSchedule();}catch(error){showSchedule("error","Unable to check schedule","Use Refresh status to retry.",["pending","error","pending"]);}
     finally{schedulePolling=false;}
   },10000);
-  el("qb-open-connection").addEventListener("click",()=>{el("qb-connection-section").open=true;el("probe-company-file").focus();});
+  el("qb-open-connection").addEventListener("click",()=>{el("qb-connection-section").open=true;openStep("probe-live-steps",0);el("probe-company-file").focus();});
+  el("qb-open-history").addEventListener("click",()=>{el("qb-history-section").open=true;el("qb-history-section").querySelector("summary").focus();});
   el("schedule-enable").addEventListener("click", () => perform(async () => {
     if (!current || dirty || !el("probe-consent").checked) return;
     if (!await window.ConnectUI.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
     clearScheduleCredentials(); clearProbe();
     const data = await request("enable", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "SCHEDULED_READ_ONLY_TEST"}, true, scheduleEndpoint);
     scheduledQwc = data.qwc; el("schedule-password").value = data.password; el("schedule-credentials").hidden = false;
-    await refreshSchedule();
+    await refreshSchedule(); openStep("schedule-live-steps",0);
   }));
   el("schedule-download").addEventListener("click", () => {
     if (!scheduledQwc) return;
