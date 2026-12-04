@@ -15,10 +15,9 @@
 <div class="accounting-fields">
 <label>QuickBooks configuration<select id="doc-company"><option value="">Select a saved configuration</option></select></label>
 <label>Saved documents<select id="doc-saved"><option value="">Select a saved document</option></select></label>
-<label>New original (PDF, PNG, JPEG, max 5 MiB)<input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
-</div>
-<label><input id="doc-consent" type="checkbox"> I am authorized to store this trusted test document and have an original backup.</label>
-<div class="doc-actions"><button id="doc-upload" type="button" class="cta">Upload private draft</button><button id="doc-refresh" type="button">Refresh list</button><button id="doc-remove" type="button" disabled>Remove test draft</button></div>
+</div><div id="doc-upload-panel"><label>New original (PDF, PNG, JPEG, max 5 MiB)<input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
+<div id="doc-upload-actions"><label><input id="doc-consent" type="checkbox"> I am authorized to store this trusted test document and have an original backup.</label>
+<div class="doc-actions"><button id="doc-upload" type="button" class="cta">Upload private draft</button></div></div></div><div class="doc-actions"><button id="doc-refresh" type="button">Refresh list</button><button id="doc-remove" type="button" disabled>Remove test draft</button></div>
 <p id="doc-status" role="status" aria-live="polite"></p>
 </article>
 <div class="doc-workspace" id="doc-workspace" hidden>
