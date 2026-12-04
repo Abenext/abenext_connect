@@ -536,3 +536,36 @@ body:has(.connect-process-timeline) .connect-ui-toast{bottom:auto;top:20px}
 .layout .connect-service-panel .accounting-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(185px,calc((100% - 24px)/3))),1fr))}
 @media(max-width:650px){.layout .connect-service-panel .accounting-fields{grid-template-columns:minmax(0,1fr)}.connect-service-step-status{white-space:normal}}
 @media(prefers-reduced-motion:reduce){.connect-service-heading .connect-step-number[data-state=running]{animation:none}}
+
+/* Compact workspace baseline and non-floating feedback. */
+:root{--sidebar:224px;--bg:#f7f8fa;--border:#e1e6ed}
+body{font-size:14px;line-height:1.5}
+.layout>section{padding:22px 26px 30px}
+.layout>section>h1{font-size:29px;line-height:1.2;letter-spacing:-.035em;margin-bottom:6px}
+.layout>section>.eyebrow{font-size:10px;margin-bottom:6px}
+.layout>section>.page-intro{font-size:13px;margin-bottom:20px}
+.layout>nav.connect-sidebar{padding:18px 12px;gap:3px}
+.layout>nav.connect-sidebar>a{font-size:13px;padding:9px 10px;min-height:36px;border-radius:6px}
+.layout>nav.connect-sidebar .nav-label{padding:12px 10px 4px}
+.connect-sidebar-brand{padding-bottom:14px;margin-bottom:6px}
+.connect-sidebar-brand .connect-brand img{width:95px}
+.connect-sidebar-brand .connect-brand strong{font-size:17px}
+.layout article{box-shadow:none;border-radius:10px}
+.layout .connect-record-detail-bar{padding:4px 0 8px;margin-bottom:12px}
+.layout .connect-record-detail-bar h2{font-size:19px;margin:0}
+.layout .connect-service-progress{background:white;border-color:#e1e6ed;padding:14px 16px;margin-bottom:14px}
+.layout .connect-service-progress .connect-process-steps li{padding-bottom:7px}
+.layout .connect-service-progress .connect-process-steps li:last-child{padding-bottom:0}
+.layout .connect-service-progress-copy small{display:block;background:transparent;color:#64748b;padding:0;border-radius:0;margin:2px 0 0;font-size:12px;font-weight:400;line-height:1.4}
+.layout .connect-service-progress-copy button.connect-service-jump{display:grid;grid-template-columns:minmax(0,1fr) 12px;width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:0 8px 6px 0;border-radius:6px;box-shadow:none;gap:0 10px}
+.layout .connect-service-progress-copy button.connect-service-jump strong,.layout .connect-service-progress-copy button.connect-service-jump small{grid-column:1}
+.layout .connect-service-progress-copy button.connect-service-jump .connect-service-jump-arrow{grid-column:2;grid-row:1/3;align-self:center;color:#64748b;font-size:19px}
+.layout .connect-service-progress-copy button.connect-service-jump:hover:not(:disabled){background:#f4f6f9}
+.connect-section{scroll-margin-top:16px}
+.layout .connect-inline-feedback,.client-shell .connect-inline-feedback{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:12px 0 0;padding:10px 12px;border:1px solid #e8c9c5;border-radius:6px;background:#fff7f6;color:#9b2822;font-size:13px;overflow-wrap:anywhere}
+.layout .connect-inline-feedback[data-type=success],.client-shell .connect-inline-feedback[data-type=success]{background:#f4faf6;color:#16653f;border-color:#c7e2d0}
+.layout .connect-inline-feedback button.connect-inline-dismiss,.client-shell .connect-inline-feedback button.connect-inline-dismiss{flex:0 0 24px;padding:0;border:0;background:transparent;color:inherit;font-size:18px;line-height:22px;min-height:24px;height:24px;box-shadow:none}
+.connect-process-notice,.connect-ui-toast{display:none!important}
+#overview .connect-simple-action{min-height:86px;padding:14px 16px;border-radius:10px;box-shadow:none}
+#overview .connect-overview-metric{min-height:96px;border-radius:10px;box-shadow:none}
+@media(max-width:760px){.layout>section{padding:16px}.layout>nav.connect-sidebar{padding:8px}.layout>nav.connect-sidebar>a{white-space:nowrap}}
