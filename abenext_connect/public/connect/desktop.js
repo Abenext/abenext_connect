@@ -22,7 +22,7 @@
     el("desktop-write-refresh").disabled=busy||!cfg();
     el("desktop-write-reserve").disabled=busy||!cfg()||!current?.current||!el("desktop-write-review").value;
   }
-  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("desktop-status").textContent=e.message;}finally{busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("desktop-status").textContent=e.message;}finally{finish();busy=false;controls();}}
   function clear(){el("desktop-credentials").hidden=true;el("desktop-password").value="";el("desktop-user").value="";}
   function show(data){
     current=data;clear();el("desktop-file").value=data.company_file||"";
@@ -45,25 +45,25 @@
     el("desktop-write-status").textContent=result.reason;
     for(const row of result.plans){const p=document.createElement("p");p.textContent=row.reference+" · "+row.operation+" · "+row.journal_state+" · "+row.prepared_at;if(row.journal_state==="Pending"){
       const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,sessionBase);el("desktop-write-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
-      const start=document.createElement("button");start.textContent="Prepare live posting QWC";start.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Authorize one actual "+row.operation+" "+row.reference+" in the selected Desktop company?"))return;const data=await rpc("prepare_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_DESKTOP_POST"},true,sessionBase);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;download(data.qwc);el("desktop-write-status").textContent="Live posting window opened for "+Math.floor(data.expires_in/60)+" minutes. Run this QWC in the approved company; posting is not yet confirmed.";}));p.append(" ",start);
+      const start=document.createElement("button");start.textContent="Prepare live posting QWC";start.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Authorize one actual "+row.operation+" "+row.reference+" in the selected Desktop company?"))return;const data=await rpc("prepare_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_DESKTOP_POST"},true,sessionBase);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;download(data.qwc);el("desktop-write-status").textContent="Live posting window opened for "+Math.floor(data.expires_in/60)+" minutes. Run this QWC in the approved company; posting is not yet confirmed.";}));p.append(" ",start);
     }el("desktop-write-list").append(p);}
   }
   el("desktop-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));await loadPlans();}));
   el("desktop-write-review").addEventListener("change",controls);
   el("desktop-write-refresh").addEventListener("click",()=>perform(loadPlans));
   el("desktop-write-reserve").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Reserve one posting plan only? No QuickBooks transaction will be sent."))return;
+    if(!await window.ConnectUI.confirm("Reserve one posting plan only? No QuickBooks transaction will be sent."))return;
     await rpc("reserve",{configuration:cfg(),review:el("desktop-write-review").value,confirmation:"RESERVE_DESKTOP_CREATE_ONLY"},true,writeBase);
     await loadPlans();
   }));
   el("desktop-register").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Generate or rotate read-only registration credentials? Prior password will stop working."))return;
+    if(!await window.ConnectUI.confirm("Generate or rotate read-only registration credentials? Prior password will stop working."))return;
     const data=await rpc("register",{configuration:cfg(),company_file:el("desktop-file").value,requested:el("desktop-requested").checked,confirmation:"REGISTER_PERSISTENT_READ_ONLY"},true);
     show(data);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;download(data.qwc);
   }));
   el("desktop-download").addEventListener("click",()=>perform(async()=>download((await rpc("download_qwc",{configuration:cfg()},true)).qwc)));
   el("desktop-revoke").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Revoke this registration and its current password?"))return;
+    if(!await window.ConnectUI.confirm("Revoke this registration and its current password?"))return;
     await rpc("revoke",{configuration:cfg()},true);show(await rpc("status",{configuration:cfg()}));
   }));
   el("desktop-hide").addEventListener("click",clear);
