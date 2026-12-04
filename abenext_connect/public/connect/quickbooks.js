@@ -11,7 +11,9 @@
   let scheduledQwc = null;
   let pollTimer=null, polling=false, probeSaved=false, probeTerminal=false;
   function stopPolling(){if(pollTimer!==null)clearTimeout(pollTimer);pollTimer=null;}
+  function sectionStatus(id,state,text){const node=el(id);node.dataset.state=state;node.textContent=text;}
   function live(state,title,detail,stage=0,meta="",counts=null){
+    sectionStatus("qb-connection-state",state,state==="idle"?"Ready":title);
     const panel=el("probe-live");panel.dataset.state=state;
     el("probe-live-title").textContent=title;el("probe-live-detail").textContent=detail;
     el("probe-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":state==="waiting"?"↗":"○";
@@ -98,7 +100,14 @@
     el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
-    if(doc?.provider==="Desktop")app.querySelector(".qb-diagnostics").open=true;
+    el("qb-desktop-tools").hidden=doc?.provider!=="Desktop";
+    el("qb-company-section").open=true;
+    el("qb-connection-section").open=false;
+    el("qb-schedule-section").open=false;
+    el("qb-history-section").open=false;
+    sectionStatus("qb-company-state",doc?"success":"idle",doc?"Saved":"Not saved");
+    sectionStatus("qb-history-state","idle","No snapshot selected");
+    sectionStatus("qb-schedule-state","idle","Checking…");
     el("qb-next").hidden=!doc;
     el("qb-connect-next").href=doc?.provider==="Online"?"/connect-online":"/connect-desktop";
     if (doc) for (const field of fields) {
@@ -148,7 +157,7 @@
       catch (error) { el("saved").value = current ? current.name : ""; throw error; }
     });
   });
-  el("qb-form").addEventListener("input", () => { dirty = true; clearProbe(); providerHelp(); controls(); message("Unsaved changes."); });
+  el("qb-form").addEventListener("input", () => { dirty = true; clearProbe(); sectionStatus("qb-company-state","waiting","Unsaved changes"); providerHelp(); controls(); message("Unsaved changes."); });
   el("qb-form").addEventListener("submit", event => {
     event.preventDefault();
     perform(async () => {
@@ -159,7 +168,7 @@
       const payload = {values};
       if (current) Object.assign(payload, {name: current.name, modified: current.modified});
       const doc = await request("save_configuration", payload, true);
-      populate(doc); await refresh(doc.name); await refreshSnapshots();
+      populate(doc); await refresh(doc.name); await refreshSnapshots(); await refreshSchedule();
       message("Company saved. Assign it to a customer, then connect QuickBooks.");window.ConnectUI.notify("Company configuration saved.","success");
     });
   });
@@ -241,8 +250,9 @@
   }
   async function refreshSnapshots(selected = "") {
     resetSnapshots();
-    if (!current) return;
+    if (!current || current.provider!=="Desktop") return;
     const rows = await request("list_snapshots", {name: current.name}, false, snapshotEndpoint);
+    sectionStatus("qb-history-state",rows.length?"success":"idle",rows.length?rows.length+" saved":"No snapshots");
     for (const row of rows) el("saved-snapshot").add(new Option(row.captured_at + " · " + row.total + " records · +" + row.changes.added + " / changed " + row.changes.changed, row.name));
     if (selected) { el("saved-snapshot").value = selected; await loadSnapshot(0); }
   }
@@ -276,6 +286,7 @@
   }
   let schedulePolling=false;
   function showSchedule(state,title,detail,states){
+    sectionStatus("qb-schedule-state",state,title);
     el("schedule-live").dataset.state=state;
     el("schedule-live-title").textContent=title;
     el("schedule-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":"○";
@@ -295,11 +306,12 @@
     else showSchedule("waiting","Waiting for Web Connector",detail,["done","current","pending"]);
   }
   setInterval(async()=>{
-    if(document.hidden||busy||polling||schedulePolling||dirty||!current||current.provider!=="Desktop"||!app.querySelector(".qb-diagnostics")?.open)return;
+    if(document.hidden||busy||polling||schedulePolling||dirty||!current||current.provider!=="Desktop"||el("qb-desktop-tools").closest("[hidden]"))return;
     schedulePolling=true;
     try{await refreshSchedule();}catch(error){showSchedule("error","Unable to check schedule","Use Refresh status to retry.",["pending","error","pending"]);}
     finally{schedulePolling=false;}
   },10000);
+  el("qb-open-connection").addEventListener("click",()=>{el("qb-connection-section").open=true;el("probe-company-file").focus();});
   el("schedule-enable").addEventListener("click", () => perform(async () => {
     if (!current || dirty || !el("probe-consent").checked) return;
     if (!await window.ConnectUI.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
