@@ -9,6 +9,27 @@
   const probeEndpoint = "/api/method/abenext_connect.finance.desktop_probe.";
   let current = null, busy = false, dirty = false, probe = null, completeSnapshot = false, offset = 0, snapshotTotal = 0;
   let scheduledQwc = null;
+  let pollTimer=null, polling=false, probeSaved=false, probeTerminal=false;
+  function stopPolling(){if(pollTimer!==null)clearTimeout(pollTimer);pollTimer=null;}
+  function live(state,title,detail,stage=0,meta="",counts=null){
+    const panel=el("probe-live");panel.dataset.state=state;
+    el("probe-live-title").textContent=title;el("probe-live-detail").textContent=detail;
+    el("probe-live-icon").textContent=state==="success"?"✓":state==="error"?"!":state==="running"?"":state==="waiting"?"↗":"○";
+    el("probe-live-progress").hidden=state!=="running";
+    el("probe-live-meta").textContent=meta;
+    for(const step of el("probe-live-steps").children){const i=Number(step.dataset.stage);step.dataset.status=i<stage||stage===4?"done":i===stage?"current":"pending";}
+    const list=el("probe-live-counts");list.replaceChildren();list.hidden=!counts;
+    if(counts){for(const [key,value] of Object.entries(counts)){const card=document.createElement("div"),label=document.createElement("span"),number=document.createElement("strong");label.textContent=({Customer:"Customers",Vendor:"Vendors",Account:"Accounts",Item:"Items",ItemService:"Service items"})[key]||key;number.textContent=String(value);card.append(label,number);list.append(card);}}
+  }
+  function queuePoll(delay=2500){
+    stopPolling();if(!probe||dirty||probeTerminal||probeSaved)return;
+    pollTimer=setTimeout(async()=>{
+      pollTimer=null;if(!probe||dirty||probeTerminal||probeSaved)return;
+      if(busy||polling){queuePoll();return;}
+      try{await refreshProbeStatus();}catch(e){if(probe&&!probeTerminal&&!probeSaved){el("probe-live-meta").textContent="Status check interrupted. Retrying automatically.";}}
+      finally{queuePoll();}
+    },delay);
+  }
   const scheduleEndpoint = "/api/method/abenext_connect.finance.desktop_schedule.";
   const exportEndpoint = "/api/method/abenext_connect.finance.export_preview_api.";
   const checkEndpoint = "/api/method/abenext_connect.finance.transaction_check_api.";
@@ -25,7 +46,7 @@
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
     el("probe-company-file").disabled = busy; el("probe-mode").disabled = busy;
-    el("save-snapshot").disabled = busy || dirty || !probe || !completeSnapshot;
+    el("save-snapshot").disabled = busy || dirty || !probe || !completeSnapshot || probeSaved;
     el("saved-snapshot").disabled = busy || dirty || !current;
     el("snapshot-prev").disabled = busy || dirty || !el("saved-snapshot").value || offset === 0;
     el("snapshot-next").disabled = busy || dirty || !el("saved-snapshot").value || offset + 50 >= snapshotTotal;
@@ -42,7 +63,7 @@
     el("schedule-enable").disabled = busy || dirty || !current || current.provider !== "Desktop" || !["15 minutes","30 minutes","Hourly"].includes(current.frequency) || !el("probe-company-file").value.trim() || !el("probe-consent").checked;
     el("schedule-disable").disabled = busy;
     el("schedule-refresh").disabled = busy;
-    el("download-qwc").disabled = busy || dirty || !probe;
+    el("download-qwc").disabled = busy || dirty || !probe || probeTerminal;
     el("probe-status").disabled = busy || dirty || !probe;
   }
   async function request(method, data = {}, post = false, base = endpoint) {
@@ -68,7 +89,7 @@
       : "Use the company name shown in your QuickBooks Online account.";
   }
   function clearProbe() {
-    probe = null; completeSnapshot = false; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
+    stopPolling(); probe = null; completeSnapshot = false; probeSaved=false; probeTerminal=false; live("idle","Ready to connect","Start a read-only diagnostic to check your company."); el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
   }
   function populate(doc) {
     clearProbe();
@@ -77,6 +98,7 @@
     el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
+    if(doc?.provider==="Desktop")app.querySelector(".qb-diagnostics").open=true;
     el("qb-next").hidden=!doc;
     el("qb-connect-next").href=doc?.provider==="Online"?"/connect-online":"/connect-desktop";
     if (doc) for (const field of fields) {
@@ -153,13 +175,16 @@
     el("window-message").textContent = result.enabled ? "Test window open (approximately " + Math.ceil(result.expires_in / 60) + " minutes remaining)." : "Test window closed.";
   }
   el("stop-probe").addEventListener("click", () => perform(async () => {
-    await request("stop", {}, true, probeEndpoint); clearProbe(); el("probe-consent").checked = false; await refreshWindow();
+    await request("stop", {}, true, probeEndpoint); clearProbe(); el("probe-consent").checked = false; await refreshWindow(); live("idle","Test window closed","Start a new diagnostic when needed.");
   }));
   el("prepare-probe").addEventListener("click", () => perform(async () => {
     clearProbe();
     if (!current || dirty || current.provider !== "Desktop" || !el("probe-consent").checked) return;
-    const result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value, review: el("check-review").value || null}, true, probeEndpoint);
+    live("running","Preparing connection","Creating a temporary Web Connector registration.",0);
+    let result;
+    try { result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value, review: el("check-review").value || null}, true, probeEndpoint); } catch(error){live("error","Could not prepare connection",error.message);throw error;}
     probe = {username: result.username, qwc: result.qwc};
+    live("waiting","Waiting for Web Connector","Download the QWC, add it on Windows, enter the password and select Update Selected.",1,"Automatic status check every 2.5 seconds");queuePoll(1000);
     el("probe-password").value = result.password;
     el("probe-credentials").hidden = false;
     el("probe-message").textContent = "Temporary diagnostic ready. Download the QWC and run Web Connector within 15 minutes."; await refreshWindow();
@@ -170,11 +195,21 @@
     const link = document.createElement("a"); link.href = url; link.download = "Abenext-Connect-Diagnostic.qwc";
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  el("probe-status").addEventListener("click", () => perform(async () => {
-    if (!probe || !current || dirty) return;
-    const result = await request("status", {name: current.name, username: probe.username}, false, probeEndpoint);
+  async function refreshProbeStatus(){
+    if (!probe || !current || dirty || polling || probeSaved) return;
+    const token=probe, configuration=current.name;
+    polling=true;
+    try {
+    const result = await request("status", {name: configuration, username: token.username}, false, probeEndpoint);
+    if(probe!==token||current?.name!==configuration||dirty||probeSaved)return;
+    const status=result.status, progress=result.progress;
+    const meta=progress?progress.completed_types+" of "+progress.types+" master types completed · "+progress.total+" records read · "+progress.pages+" pages":"";
+    if(Number.isFinite(result.expires_in))el("window-message").textContent="Test window: "+Math.ceil(result.expires_in/60)+" min remaining.";
+    if(result.connection_verified){probeTerminal=true;stopPolling();live("success",result.snapshot?"Snapshot complete":"Diagnostic complete",result.snapshot?"QuickBooks data read successfully. Save the snapshot below.":"The requested diagnostic finished successfully.",result.snapshot?3:4,meta,result.snapshot?.counts);}
+    else if(status==="Failed"||status==="Expired or unavailable"){probeTerminal=true;stopPolling();live("error",status,result.error||"Start a new diagnostic if needed.",2,meta,progress?.counts);}
+    else if(status==="Waiting for Web Connector"){live("waiting",status,"Run Update Selected in QuickBooks Web Connector on Windows.",1,"Checking automatically · "+Math.ceil((result.expires_in||0)/60)+" min remaining");}
+    else{live("running",result.company_verified?"Reading QuickBooks data":"Verifying QuickBooks company",status+(progress?.current_type?" · "+progress.current_type:""),2,meta,progress?.counts);}
     el("probe-message").textContent = result.status + (result.error ? " — " + result.error : "");
-    await refreshWindow();
     completeSnapshot = Boolean(result.snapshot);
     const output = el("master-preview");
     output.replaceChildren();
@@ -190,15 +225,14 @@
     if (result.transaction_result) {
       const p = document.createElement("p"); p.textContent = result.transaction_result.outcome + " · " + result.transaction_result.matches.length + " same-party matches · " + result.transaction_result.other_party_count + " other-party matches. No posting authorized."; output.append(p);
     }
-    if (result.snapshot) {
-      const p = document.createElement("p");
-      p.textContent = "Complete snapshot: " + result.snapshot.total + " records. " + Object.entries(result.snapshot.counts).map(([k,v]) => k + ": " + v).join(" · ");
-      output.append(p);
-    }
+
     if (result.connection_verified || result.status === "Failed" || result.status === "Expired or unavailable") {
       el("probe-password").value = ""; el("probe-credentials").hidden = true;
     }
-  }));
+    controls();
+    }finally{polling=false;}
+  }
+  el("probe-status").addEventListener("click",()=>perform(refreshProbeStatus));
   function resetSnapshots() {
     offset = 0; snapshotTotal = 0;
     el("saved-snapshot").replaceChildren(new Option("Select a saved snapshot", ""));
@@ -225,9 +259,13 @@
   }
   el("save-snapshot").addEventListener("click", () => perform(async () => {
     if (!completeSnapshot || !probe || dirty || !current) return;
-    const row = await request("save_snapshot", {name: current.name, username: probe.username}, true, snapshotEndpoint);
-    await refreshSnapshots(row.name);
+    live("running","Saving snapshot","Saving verified master identity records locally.",3);
+    let row;
+    try{row=await request("save_snapshot", {name: current.name, username: probe.username}, true, snapshotEndpoint);}catch(error){live("error","Snapshot not saved",error.message,3);throw error;}
+    probeSaved=true;stopPolling();completeSnapshot=false;
+    live("success","Snapshot saved",row.total+" master records saved locally. No accounting transactions posted.",4);
     el("probe-message").textContent = "Saved private master snapshot: " + row.total + " records.";
+    await refreshSnapshots(row.name);
   }));
   el("saved-snapshot").addEventListener("change", () => perform(() => loadSnapshot(0)));
   el("snapshot-prev").addEventListener("click", () => perform(() => loadSnapshot(Math.max(0, offset-50))));
