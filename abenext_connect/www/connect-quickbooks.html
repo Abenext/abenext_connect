@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickBooks setup | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=workflow-3">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=live-progress-1">
+<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=workflow-4">
 </head>
 <body>
 <header>{% include 'templates/includes/connect_brand.html' %}<small>QuickBooks</small></header>
@@ -63,12 +63,12 @@
 <h2>Saved master snapshots</h2><p>Private test records; not live ERP masters.</p><label for="saved-snapshot">Snapshot history</label><select id="saved-snapshot"><option value="">No snapshots selected</option></select><div id="snapshot-results" aria-live="polite"></div><div class="qb-actions"><button type="button" id="snapshot-prev" disabled>Previous 50</button><button type="button" id="snapshot-next" disabled>Next 50</button></div>
 <h2>Automatic read test</h2><p>One scheduled read-only test per site, expires after 24 hours. Select 15 minutes, 30 minutes or Hourly, save configuration and enter the exact company file above. Replaces any prior test. No accounting writes.</p>
 <div class="qb-actions"><button type="button" id="schedule-enable" disabled>Generate scheduled QWC</button><button type="button" id="schedule-disable">Disable schedule</button><button type="button" id="schedule-refresh">Refresh status</button></div>
-<p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p>
+<div id="schedule-live" class="qb-live" data-state="idle"><div class="qb-live-heading"><span id="schedule-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">Automatic read test</span><h3 id="schedule-live-title">Checking schedule</h3><p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p></div></div><div class="qb-live-steps" id="schedule-live-steps"><span data-stage="0">Generate scheduled registration</span><span data-stage="1">Web Connector reads company records</span><span data-stage="2">Verified snapshot saved</span></div></div>
 <div id="schedule-credentials" hidden><label for="schedule-password">Scheduled test password (shown once)</label><input id="schedule-password" readonly autocomplete="off" spellcheck="false"><button type="button" id="schedule-download">Download scheduled .qwc</button><p>Import this separate registration, enter its password, authorize QuickBooks read/write access for FileID registration (scheduled accounting requests remain query-only), and select Update Selected first. Enable Auto-Run only after a successful manual test. Keep Web Connector available. Disable and remove registration when finished.</p></div>
 <p>Online authorization is managed in the QuickBooks Online connection screen.</p>
 </article></details>
 </div>
 </section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=3" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=2" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=workflow-3" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=feedback-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=3" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=2" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=workflow-4" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=feedback-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/connect-login?next=/connect-quickbooks">Sign in</a></main>{% endif %}
 </body></html>
