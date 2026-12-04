@@ -22,7 +22,7 @@
     el("online-plan").disabled=busy||!current?.connected||!el("online-review").value;
     el("online-next").disabled=busy||!current?.connected||!capture||capture.done;
   }
-  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("online-status").textContent=e.message;}finally{busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("online-status").textContent=e.message;}finally{finish();busy=false;controls();}}
   function show(data){
     current=data;capture=null;el("online-env").value=data.environment||"Sandbox";el("online-realm").value=data.realm_id||"";
     el("online-client").value=data.client_id||"";el("online-secret").value="";el("online-redirect").value=data.redirect_uri||"";
@@ -31,7 +31,7 @@
   function progress(data){capture=data;el("online-progress").textContent=data.records+" identities collected · "+(data.done?"Capture saved":data.current_kind);}
   el("online-company").addEventListener("change",()=>perform(async()=>{show({});if(cfg())show(await rpc("status",{configuration:cfg()}));}));
   el("online-save").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Authorize read-only application use of this exact QuickBooks company? Replace existing local credentials."))return;
+    if(!await window.ConnectUI.confirm("Authorize read-only application use of this exact QuickBooks company? Replace existing local credentials."))return;
     const secret=el("online-secret").value;el("online-secret").value="";
     show(await rpc("configure",{configuration:cfg(),environment:el("online-env").value,realm_id:el("online-realm").value,client_id:el("online-client").value,client_secret:secret,confirmation:"AUTHORIZED_ONLINE_READ"},true));
   }));
@@ -41,7 +41,7 @@
     window.location.assign(url.href);
   }));
   el("online-disconnect").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Disconnect locally? Existing snapshots remain."))return;
+    if(!await window.ConnectUI.confirm("Disconnect locally? Existing snapshots remain."))return;
     await rpc("disconnect",{configuration:cfg()},true);show(await rpc("status",{configuration:cfg()}));
   }));
   el("online-start").addEventListener("click",()=>perform(async()=>progress(await rpc("begin_capture",{configuration:cfg()},true))));
@@ -52,7 +52,7 @@
   }));
   function showPlans(rows){const box=el("online-plan-results");box.replaceChildren();for(const row of rows){const p=document.createElement("p");p.textContent=row.entity+" · "+row.reference+" · "+row.currency+" "+row.total+" · "+(row.journal_state||row.state)+(row.remote_id?" · Remote ID: "+row.remote_id:"");if(row.journal_state==="Pending"&&current?.environment==="Production"){
       const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,exportBase);el("online-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
-      const send=document.createElement("button");send.textContent="Post approved live transaction";send.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Post "+row.entity+" "+row.reference+" ("+row.currency+" "+row.total+") to the selected live QuickBooks company?"))return;await rpc("dispatch_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_ACCOUNTING_POST"},true,exportBase);showPlans(await rpc("history",{configuration:cfg()},false,exportBase));}));p.append(" ",send);
+      const send=document.createElement("button");send.textContent="Post approved live transaction";send.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Post "+row.entity+" "+row.reference+" ("+row.currency+" "+row.total+") to the selected live QuickBooks company?"))return;await rpc("dispatch_production",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_ACCOUNTING_POST"},true,exportBase);showPlans(await rpc("history",{configuration:cfg()},false,exportBase));}));p.append(" ",send);
     }box.append(p);}}
   el("online-review").addEventListener("change",controls);
   el("online-review-load").addEventListener("click",()=>perform(async()=>{
@@ -60,7 +60,7 @@
     el("online-review").replaceChildren(new Option("Select review",""),...rows.map(r=>new Option(r.draft.slice(0,16)+" · "+r.name.slice(0,12),r.name)));
   }));
   el("online-plan").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Prepare blocked posting candidate only? No financial writes."))return;
+    if(!await window.ConnectUI.confirm("Prepare blocked posting candidate only? No financial writes."))return;
     showPlans([await rpc("prepare",{review:el("online-review").value,confirmation:"PREPARE_ONLINE_BLOCKED_ONLY"},true,exportBase)]);
   }));
   el("online-plan-history").addEventListener("click",()=>perform(async()=>showPlans(await rpc("history",{configuration:cfg()},false,exportBase))));
