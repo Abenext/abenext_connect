@@ -120,10 +120,10 @@
   }
   async function perform(action) {
     if (busy) return;
-    busy = true; controls();
+    busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await action(); }
-    catch (error) { message(error.message); }
-    finally { busy = false; controls(); }
+    catch(error){window.ConnectUI.notify(error.message); message(error.message); }
+    finally{finish(); busy = false; controls(); }
   }
   el("saved").connectDelete = (name, label, report) => perform(async () => {
     if (dirty) { report("Save or discard unsaved changes first."); return; }
