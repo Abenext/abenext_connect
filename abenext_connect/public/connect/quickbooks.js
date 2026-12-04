@@ -64,8 +64,8 @@
   }
   function providerHelp() {
     el("provider-help").textContent = el("provider").value === "Desktop"
-      ? "Enter a recognizable company name. Web Connector identity verification is pending."
-      : "Enter a recognizable company name. Intuit OAuth company verification is pending.";
+      ? "Use the company name shown in QuickBooks on your Windows computer."
+      : "Use the company name shown in your QuickBooks Online account.";
   }
   function clearProbe() {
     probe = null; completeSnapshot = false; el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
@@ -77,6 +77,8 @@
     el("probe-company-file").value = ""; el("probe-consent").checked = false;
     el("qb-form").reset();
     current = doc;
+    el("qb-next").hidden=!doc;
+    el("qb-connect-next").href=doc?.provider==="Online"?"/connect-online":"/connect-desktop";
     if (doc) for (const field of fields) {
       const input = el(field);
       if (input.type === "checkbox") input.checked = Boolean(doc[field]);
@@ -123,7 +125,7 @@
       if (current) Object.assign(payload, {name: current.name, modified: current.modified});
       const doc = await request("save_configuration", payload, true);
       populate(doc); await refresh(doc.name); await refreshSnapshots();
-      message("Configuration saved. Provider connection has not been verified.");
+      message("Company saved. Assign it to a customer, then connect QuickBooks.");
     });
   });
   el("check").addEventListener("click", () => perform(async () => {
