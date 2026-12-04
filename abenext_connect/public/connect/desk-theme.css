@@ -26,7 +26,7 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 .connect-sidebar-brand .connect-brand{gap:6px}
 .connect-sidebar-brand .connect-brand a{padding:3px 4px}
 .connect-sidebar-brand .connect-brand img{width:104px;max-height:38px}
-.connect-sidebar-brand .connect-brand strong{color:#242629;font:650 15px/1.4 inherit;letter-spacing:-.02em}
+.connect-sidebar-brand .connect-brand strong{color:#242629;font-family:inherit;font-size:15px;font-weight:650;line-height:1.4;letter-spacing:-.02em}
 .layout>nav.connect-sidebar .nav-label{color:#85898f;font-size:10px;font-weight:600;letter-spacing:.065em;padding:14px 9px 5px}
 .layout>nav.connect-sidebar a{color:#4c5056;font-size:13px;font-weight:500;border-radius:6px;line-height:18px}
 .layout>nav.connect-sidebar>a,.layout>nav.connect-sidebar .connect-nav-advanced>a{padding:8px 10px;min-height:34px;gap:10px}
