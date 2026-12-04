@@ -77,7 +77,7 @@
     } else {
       url += "?" + new URLSearchParams(data);
     }
-    const response = await fetch(url, options);
+    const response = await window.ConnectUI.request(url, options);
     if (!response.ok) throw new Error("Request failed. Check your session, permissions and configuration, then reload if needed.");
     const result = await response.json();
     if (!("message" in result)) throw new Error("Unexpected response. Reload and try again.");
