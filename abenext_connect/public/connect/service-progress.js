@@ -1,41 +1,58 @@
 (() => {
   "use strict";
   const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-  // Each service owns its evidence. This component only renders it.
-  function create(app, definitions){
+  const revealers=new WeakMap();
+  function create(app,definitions){
     const first=app.querySelector(".connect-service-panel");
     if(!first)return ()=>{};
-    const panel=make("div","connect-service-progress");
-    const head=make("div","connect-service-progress-heading");
-    const title=make("strong",null,"Connection progress"),counter=make("span",null,"");
-    head.append(title,counter);
-    const list=make("ol","connect-process-steps");
-    panel.append(head,list);
-    first.prepend(panel);
-    const targets={"sf-app":["sf-save","sf-connect","sf-map","sf-preview","sf-import"],"desktop-app":["desktop-register","desktop-register","desktop-download"],"online-app":["online-save","online-connect","online-start","online-start"]}[app.id]||[];
+    const panel=make("div","connect-service-progress connect-inline-workflow");
+    const head=make("div","connect-service-progress-heading"),counter=make("span",null,"");
+    head.append(make("strong",null,"Connection progress"),counter);
+    const list=make("ol","connect-process-steps");panel.append(head,list);first.prepend(panel);
+    let opened=-1,mounted=false,latest=definitions.map(()=> "pending"),lastCompany=null;
     const items=definitions.map(([title,description],index)=>{
       const li=make("li"),marker=make("span","connect-process-marker"),copy=make("div","connect-service-progress-copy"),name=make("strong",null,title),detail=make("small",null,description);
-      marker.setAttribute("aria-hidden","true");
-      const target=targets[index];
-      if(target){
-        const link=make("button","connect-service-jump");link.type="button";
-        link.append(name,detail,make("span","connect-service-jump-arrow","›"));
-        link.addEventListener("click",()=>{
-          const control=document.getElementById(target);
-          if(!control||!app.contains(control)||control.closest("[hidden]"))return;
-          for(let parent=control.parentElement;parent&&parent!==app;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
-          const section=control.closest(".connect-section");
-          (section||control).scrollIntoView({block:"start",behavior:"auto"});
-          if(!control.disabled)control.focus({preventScroll:true});else section?.querySelector("summary")?.focus({preventScroll:true});
-        });
-        copy.append(link);
-      }else copy.append(name,detail);
-      li.append(marker,copy);list.append(li);
-      return {li,marker,detail,description};
+      const link=make("button","connect-service-jump"),arrow=make("span","connect-service-jump-arrow","›"),body=make("div","connect-workflow-content");
+      const id=app.id+"-workflow-"+index;
+      marker.setAttribute("aria-hidden","true");link.type="button";link.setAttribute("aria-expanded","false");link.setAttribute("aria-controls",id);arrow.setAttribute("aria-hidden","true");body.id=id;body.hidden=true;
+      link.append(name,detail,arrow);copy.append(link,body);li.append(marker,copy);list.append(li);
+      link.addEventListener("click",()=>open(opened===index?-1:index));
+      return {li,marker,detail,description,link,arrow,body};
+    });
+    function open(index){
+      opened=index;
+      items.forEach((item,i)=>{
+        const expanded=i===index;
+        item.body.hidden=!expanded;
+        item.link.setAttribute("aria-expanded",String(expanded));
+        item.arrow.textContent=expanded?"⌄":"›";
+        item.li.classList.toggle("is-expanded",expanded);
+      });
+    }
+    function mount(){
+      const groups=Array.from(app.querySelectorAll("[data-progress-content]"));
+      if(!items.every((_,i)=>groups.some(g=>Number(g.dataset.progressContent)===i)))return;
+      const sources=new Set(groups.map(g=>g.closest("article.connect-service-panel")).filter(Boolean));
+      for(const group of groups)items[Number(group.dataset.progressContent)].body.append(group);
+      for(const source of sources){
+        source.dataset.sectionMounted="1";
+        source.querySelector(":scope > .connect-service-heading")?.remove();
+        if(source!==first)source.hidden=true;
+      }
+      mounted=true;open(latest.findIndex(s=>s!=="done"));
+    }
+    // Record-directory moves the existing articles synchronously. Mount after
+    // that move and before section-workspace wraps any remaining panels.
+    if(document.readyState==="complete")mount();
+    else document.addEventListener("DOMContentLoaded",mount,{once:true});
+    revealers.set(app,target=>{
+      const node=typeof target==="string"?document.getElementById(target):target;
+      const index=items.findIndex(item=>item.body.contains(node));
+      if(index>=0)open(index);
     });
     function update(states,details=[]){
-      const firstPending=states.findIndex(s=>s!=="done");
-      const done=states.filter(s=>s==="done").length;
+      latest=states.slice();
+      const firstPending=states.findIndex(s=>s!=="done"),done=states.filter(s=>s==="done").length;
       counter.textContent=done+" of "+items.length+" completed";
       items.forEach(({li,marker,detail,description},i)=>{
         const state=states[i]||"pending";
@@ -43,18 +60,11 @@
         marker.textContent=state==="done"?"✓":state==="error"?"!":state==="running"?"":String(i+1);
         detail.textContent=details[i]||description;
       });
-      // Keep large section numbers in sync with the actual process where marked.
-      for(const badge of app.querySelectorAll("[data-service-step]")){
-        const i=Number(badge.dataset.serviceStep),state=states[i]||"pending";
-        badge.dataset.state=state==="pending"&&i===firstPending?"current":state;
-        badge.dataset.number ||= badge.textContent.trim();
-        badge.textContent=state==="done"?"✓":state==="error"?"!":state==="running"?"":badge.dataset.number;
-        const heading=badge.parentElement;let status=heading.querySelector(".connect-service-step-status");if(!status){status=make("span","connect-service-step-status");heading.append(status);}
-        status.dataset.state=badge.dataset.state;status.textContent=({done:"Completed",running:"Processing…",error:"Needs attention",current:"Next step",pending:"Pending"})[badge.dataset.state];
-      }
+      const select=app.querySelector("#sf-company,#desktop-company,#online-company");
+      const company=select?.value||"";
+      if(mounted&&company!==lastCompany){lastCompany=company;open(firstPending);}
     }
-    update(definitions.map(()=> "pending"));
-    return update;
+    update(latest);return update;
   }
-  window.ConnectServiceProgress={create};
+  window.ConnectServiceProgress={create,reveal:(app,target)=>revealers.get(app)?.(target)};
 })();
