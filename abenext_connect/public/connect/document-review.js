@@ -212,7 +212,7 @@
   el("doc-remove").addEventListener("click",()=>perform(async()=>{
     if (!active || !await window.ConnectUI.confirm("Remove this private test copy and review draft? Your external original is not affected.")) return;
     await rpc("remove_draft",{name:active.name,expected_revision:active.revision,confirmation:"DELETE_TEST_DRAFT"},true);
-    reset(); await refresh(); el("doc-status").textContent="Test draft removed.";
+    reset(); await refresh(); el("doc-status").textContent="Test draft removed.";window.ConnectUI.notify("Private test draft removed.","success");
   }));
   async function refreshOCR() {
     if (!active) return;
