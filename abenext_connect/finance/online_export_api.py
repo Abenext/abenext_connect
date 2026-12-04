@@ -1,8 +1,4 @@
-"""Prepare immutable Online posting candidate, never dispatch.
-
-Stable identity and journal reservation prevent separate plans for one
-company/document number from becoming unrelated future operations.
-"""
+"""Prepare immutable Online posting candidates and explicitly gated sandbox dispatch."""
 import json
 from abenext_connect import entitlements
 from abenext_connect.sync import dispatch
@@ -24,9 +20,12 @@ DOCTYPE="Abenext Connect Online Export Plan"
 
 def _view(row):
     candidate=json.loads(row.candidate_json)
+    journal_state=frappe.db.get_value(store.DOCTYPE,row.operation_key,"state") or "Journal missing"
     return {"name":row.name,"review":row.review,"operation_key":row.operation_key,
             "reference":candidate["reference"],"entity":candidate["entity"],"total":candidate["total"],
             "currency":candidate["currency"],"state":row.state,"prepared_at":str(row.prepared_at),
+            "journal_state":journal_state,"remote_id":row.get("remote_id") or "",
+            "remote_revision":row.get("remote_revision") or "",
             "dispatch_enabled":False,"duplicate_check":json.loads(row.duplicate_json)}
 
 
