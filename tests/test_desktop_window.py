@@ -137,6 +137,25 @@ class WindowTests(unittest.TestCase):
                 self.assertEqual(body, ("QuickBooks Web Connector endpoint" if method == "GET" else "",))
                 self.assertIsNone(self.p._active())
 
+    def test_snapshot_progress_is_aggregate_and_scoped(self):
+        capture = self.p.importer.new_state(["Customer", "Account"])
+        capture.update(index=1, pages=1, rows=[{"kind": "Customer", "name": "Private name"}])
+        self.state.update(mode="snapshot", import_state=capture,
+                          company_verified=True, status="Reading snapshot")
+        self.p._write(self.user, self.state)
+        doc = types.SimpleNamespace(name="config1", modified="revision1",
+                                    check_permission=lambda permission: None)
+        with patch.object(self.p.frappe, "get_doc", return_value=doc, create=True):
+            result = self.p.status("config1", self.user)
+            self.assertEqual(result["progress"], {"counts": {"Customer": 1, "Account": 0},
+                "total": 1, "completed_types": 1, "types": 2, "current_type": "Account", "pages": 1})
+            self.assertTrue(result["company_verified"])
+            self.assertFalse(result["connection_verified"])
+            self.assertIsNone(result["snapshot"])
+            self.assertNotIn("Private name", str(result))
+            doc.modified = "changed"
+            self.assertEqual(self.p.status("config1", self.user)["status"], "Expired or unavailable")
+
     def test_old_window_replaced(self):
         self.cache.set_value(self.p.ACTIVE, "c" * 32)
         with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": types.SimpleNamespace(authenticate=lambda *args: None)}):
