@@ -13,7 +13,7 @@
     const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Verify current snapshot, assignment and proposed fields.");
     return (await r.json()).message;
   }
-  async function perform(fn){if(busy)return;busy=true;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=true;try{await fn();}catch(e){el("master-status").textContent=e.message;}finally{busy=false;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=false;}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=true;try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("master-status").textContent=e.message;}finally{finish();busy=false;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=false;}}
   async function queue(){
     const rows=await rpc("queue"),box=el("master-queue");box.replaceChildren();
     const table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
@@ -30,7 +30,7 @@
         const start=document.createElement("button"),check=document.createElement("button"),history=document.createElement("button"),clear=document.createElement("button");
         start.textContent="Generate read-only preflight QWC";check.textContent="Check preflight status";history.textContent="Operation history";clear.textContent="Clear displayed credentials";
         start.addEventListener("click",()=>perform(async()=>{
-          if(!window.confirm("Open temporary read-only master preflight? No QuickBooks write."))return;
+          if(!await window.ConnectUI.confirm("Open temporary read-only master preflight? No QuickBooks write."))return;
           const result=await rpc("start",{master_request:row.name},true,preflightBase);session=result.username;
           const url=URL.createObjectURL(new Blob([result.qwc],{type:"application/xml"})),link=document.createElement("a");
           link.href=url;link.download="Abenext-master-preflight.qwc";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -45,7 +45,7 @@
         const output=document.createElement("pre"),check=document.createElement("button"),history=document.createElement("button");
         check.textContent="Run Online read-only preflight";history.textContent="Operation history";
         check.addEventListener("click",()=>perform(async()=>{
-          if(!window.confirm("Read current QuickBooks Online master identities? No remote writes."))return;
+          if(!await window.ConnectUI.confirm("Read current QuickBooks Online master identities? No remote writes."))return;
           output.textContent=JSON.stringify(await rpc("prepare",{master_request:row.name,confirmation:"READ_ONLY_ONLINE_MASTER_PREFLIGHT"},true,"/api/method/abenext_connect.finance.online_master_preflight_api."),null,2);
         }));
         history.addEventListener("click",()=>perform(async()=>{output.textContent=JSON.stringify(await rpc("history",{master_request:row.name},false,preflightBase),null,2);}));
@@ -76,7 +76,7 @@
       for(const r of rows)el("master-source").append(new Option(r.captured_at+" · "+r.row_count+" records",r.name));
     }));
     el("master-submit").addEventListener("click",()=>perform(async()=>{
-      if(!window.confirm("Submit proposed master change for independent review? No provider write."))return;
+      if(!await window.ConnectUI.confirm("Submit proposed master change for independent review? No provider write."))return;
       await rpc("submit",{configuration:v("master-company"),snapshot:v("master-source"),kind:v("master-type"),operation:v("master-operation"),name:v("master-name"),source_id:v("master-id"),email:v("master-email"),phone:v("master-phone"),account_type:v("master-account"),income_id:v("master-income"),sales_price:v("master-price")},true);
       await queue();
     }));
