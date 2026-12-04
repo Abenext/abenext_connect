@@ -2,6 +2,7 @@
  "use strict";
  const app=document.getElementById("communications-app");if(!app)return;
  const el=id=>document.getElementById(id),v=id=>el(id).value,base="/api/method/abenext_connect.communications.api.",customerBase="/api/method/abenext_connect.customer_api.";
+ const liveTwilioBase="/api/method/abenext_connect.communications.live_twilio.";
  const webhookBase="/api/method/abenext_connect.communications.webhook_api.";
  const replyBase="/api/method/abenext_connect.communications.reply_api.",emailBase="/api/method/abenext_connect.communications.email_api.";
  const attachmentBase="/api/method/abenext_connect.communications.attachment_api.",deliveryBase="/api/method/abenext_connect.communications.delivery_api.";
@@ -36,7 +37,7 @@
    const selected=channels.find(r=>r.name===v("comm-channel"));
    for(const id of ["comm-email-auto-request","comm-email-auto-status","comm-email-auto-save"])el(id).disabled=busy||!selected||selected.provider!=="Frappe Email";
    for(const id of ["comm-media-version","comm-media-token","comm-media-configure"])el(id).disabled=busy||!selected||selected.provider!=="Meta WhatsApp";
-   for(const id of ["comm-twilio-media-key","comm-twilio-media-secret","comm-twilio-media-save","comm-twilio-live-sender","comm-twilio-live-sid","comm-twilio-live-import"])el(id).disabled=busy||!selected||selected.provider!=="Twilio WhatsApp";
+   for(const id of ["comm-twilio-media-key","comm-twilio-media-secret","comm-twilio-media-save","comm-twilio-live-sender","comm-twilio-live-sid","comm-twilio-live-import","comm-twilio-window-recipient","comm-twilio-window-url","comm-twilio-window-arm","comm-twilio-window-status","comm-twilio-window-stop"])el(id).disabled=busy||!selected||selected.provider!=="Twilio WhatsApp";
    el("comm-call-prepare").disabled=busy||!v("comm-company")||!v("comm-call-member");
    el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
    const extra=!!selected&&["360dialog WhatsApp","Gupshup WhatsApp","Infobip WhatsApp","Vonage WhatsApp","Sinch WhatsApp"].includes(selected.provider);
@@ -86,6 +87,7 @@
    }
    for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
      const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body+(row.provider_status?" · Provider: "+row.provider_status:"");
+     if(row.commissioning_send_enabled&&!row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send live reply";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Send this exact approved WhatsApp reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send_reply",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_COMMISSIONING_REPLY"},true,liveTwilioBase);await loadInbox();}));p.append(" ",b);}
      if(row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send one approved reply";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Send this exact consented reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY"},true,row.provider==="360dialog WhatsApp"?"/api/method/abenext_connect.communications.extra_send_api.":sendBase);await loadInbox();}));p.append(" ",b);}
      if(row.delivery_refresh_enabled){const b=document.createElement("button");b.textContent="Refresh Twilio delivery";b.addEventListener("click",()=>perform(async()=>{await rpc("refresh_twilio_delivery",{company_scope:v("comm-company"),draft:row.name},true,sendBase);await loadInbox();}));p.append(" ",b);}outbox.append(p);
    }
@@ -159,6 +161,7 @@
  }
  function clearChannelDetails(){
    el("comm-email-auto-request").checked=false;el("comm-email-auto-result").textContent="";
+   el("comm-twilio-window-recipient").value="";el("comm-twilio-window-url").value="";el("comm-twilio-window-result").textContent="";
    el("comm-twilio-live-sender").value="";el("comm-twilio-live-sid").value="";el("comm-twilio-live-status").textContent="";
    clearExtra();el("comm-media-token").value="";el("comm-media-version").value="";el("comm-twilio-media-key").value="";el("comm-twilio-media-secret").value="";clearBot();
  }
@@ -235,6 +238,24 @@
    if(!window.confirm("Confirm the exact Twilio account and API key."))return;
    try{await rpc("configure_twilio",{...selection(),api_key_sid:v("comm-twilio-media-key"),api_key_secret:v("comm-twilio-media-secret"),confirmation:"CONFIRM_TWILIO_MEDIA_ACCOUNT"},true,mediaBase);}
    finally{el("comm-twilio-media-secret").value="";}
+ }));
+ function renderTwilioWindow(row){
+   el("comm-twilio-window-url").value=row.callback_url||"";
+   if(row.recipient)el("comm-twilio-window-recipient").value=row.recipient;
+   el("comm-twilio-window-result").textContent=row.enabled?"Window enabled · "+Math.ceil(row.expires_in/60)+" min remaining. Provider verification pending.":"Live window disabled.";
+ }
+ el("comm-twilio-window-arm").addEventListener("click",()=>perform(async()=>{
+   const recipient=v("comm-twilio-window-recipient").trim();
+   if(!window.confirm("Enable signed live WhatsApp intake and individual approved replies for "+recipient+" for one hour?"))return;
+   await rpc("arm",{...selection(),recipient,confirmation:"AUTHORIZE_ONE_HOUR_TWILIO_COMMISSIONING"},true,liveTwilioBase);
+   renderTwilioWindow(await rpc("status",selection(),false,liveTwilioBase));await loadInbox();
+ }));
+ el("comm-twilio-window-status").addEventListener("click",()=>perform(async()=>{
+   renderTwilioWindow(await rpc("status",selection(),false,liveTwilioBase));await loadInbox();
+ }));
+ el("comm-twilio-window-stop").addEventListener("click",()=>perform(async()=>{
+   await rpc("disarm",selection(),true,liveTwilioBase);
+   renderTwilioWindow(await rpc("status",selection(),false,liveTwilioBase));await loadInbox();
  }));
  el("comm-twilio-live-import").addEventListener("click",()=>perform(async()=>{
    el("comm-twilio-live-status").textContent="";
