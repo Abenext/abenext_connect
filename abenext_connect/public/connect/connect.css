@@ -218,3 +218,48 @@ header small{font-size:12px}
 .connect-simple-action .connect-module-icon-ap{background:#eaf7f0;color:#228357}
 .connect-simple-action .connect-module-icon-sf{background:#eaf5ff;color:#1279c5}
 .connect-simple-action .connect-module-icon-cp{background:#f0edfb;color:#7253b7}
+
+
+/* Engage-aligned dashboard: compact quick access and truthful saved-record metrics. */
+body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:var(--muted)}
+.connect-dashboard-breadcrumb strong{font-weight:750;color:var(--navy)}
+.connect-admin-label{display:inline-flex;align-items:center;margin-left:auto;background:#fce5ef;color:#b40047;font-weight:650;font-size:12px;padding:9px 13px;border-radius:9px;white-space:nowrap}
+#overview .connect-engage-hero{position:relative;isolation:isolate;overflow:hidden;min-height:218px;display:flex;align-items:center;padding:30px 34px;background:linear-gradient(105deg,#fff 15%,#fff 43%,#fcecf3 100%);margin:0 0 22px}
+.connect-hero-copy{position:relative;z-index:1;max-width:70%}
+#overview .connect-engage-hero h1{font-size:clamp(34px,4vw,52px);font-weight:800;letter-spacing:-.055em;margin:9px 0 12px}
+#overview .connect-engage-hero .eyebrow{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0;font-size:11px;letter-spacing:.13em}
+.connect-hero-dot{width:8px;height:8px;border-radius:50%;background:#d80d58;box-shadow:0 0 0 4px #fbe3ed}
+.connect-hero-rule{width:20px;height:1px;background:#e4a7bf}
+.connect-hero-copy>p:not(.eyebrow){font-size:15px;line-height:1.6;max-width:570px;margin:0 0 18px}
+.connect-hero-footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.connect-hero-footer>span{font-size:12px;color:var(--muted)}
+.connect-hero-art{position:absolute;z-index:0;right:0;bottom:0;width:43%;height:100%;pointer-events:none}
+.connect-overview-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:25px}
+.connect-overview-metric{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:14px;min-width:0;min-height:116px;padding:19px 20px;border:1px solid var(--border);border-radius:16px;background:#fff;color:var(--navy);text-decoration:none;box-shadow:0 5px 15px #14243e08}
+.connect-overview-metric:after{content:"";position:absolute;z-index:-1;right:-25px;bottom:-55px;width:140px;height:105px;background:var(--metric-tint,#fcecf3);border-radius:70% 0 0 0;transform:rotate(-15deg)}
+.connect-overview-metric.metric-qb{--metric-tint:#edf7eb}
+.connect-overview-metric.metric-sf{--metric-tint:#eaf3ff}
+.connect-metric-symbol{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border-radius:13px;background:var(--metric-tint,#fce5ef);color:var(--cta)}
+.connect-metric-symbol svg{width:26px;height:26px;stroke-linecap:round;stroke-linejoin:round}
+.metric-qb .connect-metric-symbol{color:#2ca01c}
+.metric-sf .connect-metric-symbol{color:#1279c5}
+.connect-metric-symbol img{width:35px;height:35px;object-fit:contain}
+.connect-metric-copy{min-width:0;border-left:1px solid var(--border);padding-left:13px}
+.connect-metric-copy h3{font-size:14px;margin:0 0 4px}
+.connect-metric-copy strong{display:block;font-size:20px;font-weight:750;line-height:1.2;margin-bottom:7px}
+.connect-metric-status{display:inline-block;background:#eef2f7;color:#526177;font-size:11px;font-weight:650;padding:4px 8px;border-radius:6px}
+#overview .connect-simple-actions{gap:14px}
+#overview .connect-simple-action{display:flex;flex-direction:row;align-items:center;gap:14px;min-height:104px;padding:17px 18px;border-radius:14px;box-shadow:0 4px 12px #14243e05;transition:border-color .15s,box-shadow .15s}
+#overview .connect-simple-action:hover,#overview .connect-overview-metric:hover{border-color:#e1a5bc;box-shadow:0 7px 20px #14243e0c}
+#overview .connect-simple-action .connect-module-icon{width:46px;height:46px;flex:0 0 46px}
+#overview .connect-module-icon-qb svg{width:43px;height:43px}
+#overview .connect-module-icon-wa svg{width:32px;height:32px}
+#overview .connect-module-icon-sf{background:#f2f6fa}
+#overview .connect-module-icon-sf img{display:block;width:40px;height:40px;object-fit:contain}
+.connect-action-copy{flex:1;min-width:0}
+#overview .connect-action-copy h3{font-size:16px;margin:0 0 5px;font-weight:750}
+#overview .connect-action-copy p{font-size:12.5px;line-height:1.45;margin:0}
+.connect-action-arrow{font-size:24px;line-height:1;color:var(--cta);flex:0 0 auto}
+@media(max-width:1100px){.connect-overview-metrics{gap:10px}.connect-overview-metric{padding:14px;gap:10px}.connect-metric-symbol{width:38px;height:38px;flex-basis:38px}.connect-hero-copy{max-width:72%}}
+@media(max-width:760px){.connect-overview-metrics{grid-template-columns:1fr}.connect-hero-copy{max-width:100%}.connect-hero-art{display:none}#overview .connect-engage-hero{min-height:0;padding:22px}.connect-admin-label{white-space:normal}#overview .connect-simple-action{min-height:90px}}
+@media(prefers-reduced-motion:reduce){#overview .connect-simple-action{transition:none}}
