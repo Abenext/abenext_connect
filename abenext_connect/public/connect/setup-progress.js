@@ -20,7 +20,7 @@
   const status=create("p","connect-setup-status");status.setAttribute("role","status");
   const list=create("ol","connect-setup-list");body.append(intro,filters,track,status,list);root.append(heading,body);
   const previous=section.querySelector(".connect-next-steps");
-  if(previous)previous.replaceWith(root);else{const intro=section.querySelector(":scope > .page-intro");if(intro)intro.after(root);else section.prepend(root);}
+  if(dashboard){previous?.remove();const hero=section.querySelector(".connect-dashboard-hero");if(hero)hero.after(root);else section.prepend(root);}else{const intro=section.querySelector(":scope > .page-intro");if(intro)intro.after(root);else section.prepend(root);}
   let selectedCustomer="",selectedConfig="",busy=false,loaded=false,timer=null;
   function options(field,rows,value,placeholder){field.replaceChildren(new Option(placeholder,""),...rows.map(r=>new Option(r.label,r.name)));field.value=value||"";}
   function render(data){
