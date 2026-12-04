@@ -71,7 +71,7 @@
     const wrap=node("div",undefined,"accounting-table-wrap");
     const table=node("table",undefined,"accounting-table connect-record-table");
     const thead=node("thead"), header=node("tr");
-    for(const col of [...spec.columns,"Action"])header.append(node("th",col));
+    for(const col of [...spec.columns,"Actions"])header.append(node("th",col));
     thead.append(header);
     const tbody=node("tbody");table.append(thead,tbody);wrap.append(table);
     const empty=node("div",undefined,"connect-list-empty");
@@ -109,7 +109,7 @@
           row.append(cell);
         }
         const action=node("td"), open=button("Open",()=>choose(opt.value,raw));
-        open.disabled=select.disabled||opt.disabled;action.append(open);row.append(action);tbody.append(row);
+        open.disabled=select.disabled||opt.disabled;action.className="connect-table-action-cell";const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,[open]):open;more.disabled=open.disabled;action.append(more);row.append(action);tbody.append(row);
       }
       empty.hidden=matched.length>0;
       emptyText.textContent=needle?"No matching records.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
