@@ -1,0 +1,105 @@
+/* Abenext Connect — Frappe Desk-inspired light theme.
+ * Presentation only; no change to permissions, provider APIs or data.
+ * Loaded last, after legacy page styles, to avoid competing theme rules.
+ */
+:root {
+  color-scheme: light;
+  --navy:#202124;
+  --muted:#62676e;
+  --border:#e3e5e7;
+  --bg:#f8f9fa;
+  --cta:#242629;
+  --hover:#111315;
+  --light:#eceeef;
+  --sidebar:216px;
+  --desk-accent:#c20d49;
+  --desk-blue:#2458b5;
+}
+body{background:var(--bg);color:var(--navy);font:14px/1.5 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1,h2,h3{font-family:inherit;letter-spacing:-.025em}
+body>header{background:#fff;color:var(--navy);border-bottom:1px solid var(--border);min-height:58px;padding:10px 22px;gap:12px}
+body>header small,body>header .connect-brand strong{color:var(--navy)}
+body:has(>main.layout>nav.connect-sidebar)>header{min-height:58px;padding:12px 24px}
+body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 58px)}
+.layout>nav.connect-sidebar{background:#fff;border-color:var(--border);color:var(--navy);padding:18px 12px;gap:3px}
+.connect-sidebar-brand{border-color:var(--border);padding:0 3px 15px;margin:0 0 8px}
+.connect-sidebar-brand .connect-brand{gap:6px}
+.connect-sidebar-brand .connect-brand a{padding:3px 4px}
+.connect-sidebar-brand .connect-brand img{width:104px;max-height:38px}
+.connect-sidebar-brand .connect-brand strong{color:#242629;font:650 15px/1.4 inherit;letter-spacing:-.02em}
+.layout>nav.connect-sidebar .nav-label{color:#85898f;font-size:10px;font-weight:600;letter-spacing:.065em;padding:14px 9px 5px}
+.layout>nav.connect-sidebar a{color:#4c5056;font-size:13px;font-weight:500;border-radius:6px;line-height:18px}
+.layout>nav.connect-sidebar>a,.layout>nav.connect-sidebar .connect-nav-advanced>a{padding:8px 10px;min-height:34px;gap:10px}
+.layout>nav.connect-sidebar a:hover,.layout>nav.connect-sidebar a:focus-visible{background:#f2f3f4;color:#202124}
+.layout>nav.connect-sidebar a[aria-current=page],.layout>nav.connect-sidebar .connect-nav-advanced>a[aria-current=page]{background:#e9ebed;color:#202124;font-weight:650}
+.layout>nav.connect-sidebar a[aria-current=page] .connect-nav-icon{color:var(--desk-accent)}
+.connect-nav-icon{width:16px;height:16px;flex-basis:16px}
+.connect-nav-advanced>summary{color:#62676e;font-size:12px;padding:9px;cursor:pointer}
+.connect-sidebar-footer{border-color:var(--border)}
+.connect-sidebar-footer small{color:#85898f}
+.layout>section{padding:24px 28px 32px;max-width:1560px}
+.layout>section>h1{font-size:25px;font-weight:650;letter-spacing:-.035em;line-height:1.25;margin-bottom:5px}
+.layout>section>.eyebrow{color:#73777c;font-size:11px;letter-spacing:0;text-transform:none;margin-bottom:6px}
+.layout>section>.page-intro{font-size:13px;color:var(--muted);margin:0 0 22px}
+.layout article,.client-shell article,.client-grid aside{border:1px solid var(--border);border-radius:8px;box-shadow:none;background:white}
+.layout article{padding:16px}
+.layout .connect-record-detail-bar,.layout .connect-record-heading,#customer-app .customer-list-heading{margin-bottom:14px}
+.layout .connect-record-detail-bar h2,.layout .connect-record-heading h2,#customer-app .customer-list-heading h2{font-size:18px;font-weight:650;letter-spacing:-.02em}
+.layout .connect-record-heading p,#customer-app .customer-list-heading p{color:#73777c;font-size:12px}
+.layout button:not(.connect-ui-working):not(.connect-table-icon):not(.connect-table-more),.client-shell button:not(.connect-ui-working):not(.connect-table-icon):not(.connect-table-more){font-size:13px;font-weight:550;border-radius:6px}
+.layout .cta,.client-shell .cta,.connect-login .cta{background:var(--cta);border-color:var(--cta);color:white;font-size:13px;font-weight:600;padding:8px 13px;border-radius:6px}
+.layout button.cta:hover:not(:disabled),.client-shell button.cta:hover:not(:disabled){background:var(--hover)}
+.layout .doc-actions button:not(.cta):not(.connect-ui-working),.layout .qb-actions button:not(.cta):not(.connect-ui-working){padding:7px 12px;min-height:34px;line-height:18px}
+.layout input:not([type=checkbox]):not([type=radio]),.layout select,.layout textarea,.client-shell input:not([type=checkbox]):not([type=radio]),.client-shell select,.client-shell textarea{background:#f4f5f6;border:1px solid transparent;border-radius:6px;padding:7px 10px;font-size:13px;min-height:34px;color:#242629}
+.layout input:not([type=checkbox]):not([type=radio]):focus,.layout select:focus,.layout textarea:focus,.client-shell input:not([type=checkbox]):not([type=radio]):focus,.client-shell select:focus,.client-shell textarea:focus{background:#fff;border-color:#b1b6bc;outline:2px solid #d9dde1;outline-offset:1px}
+.layout input[readonly],.client-shell input[readonly]{color:#62676e;background:#f0f1f2}
+.layout input[type=checkbox],.client-shell input[type=checkbox]{accent-color:#242629;width:16px;height:16px;min-width:16px}
+.layout .accounting-fields label,.layout .connect-field-row label{font-weight:500;font-size:13px}
+.layout .accounting-fields,.layout .connect-field-row,.layout .connect-service-panel .accounting-fields,.client-shell .accounting-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(180px,calc((100% - 28px)/3))),1fr));gap:14px;margin:12px 0 16px}
+.layout .connect-record-filters,#customer-app .customer-list-filters,.layout .connect-channel-filters{gap:8px;margin-bottom:14px}
+.layout .connect-record-filters input[type=search],.layout .connect-list-search-row input[type=search],#customer-app #customer-search{background-color:#f4f5f6;border-color:#e5e6e7;border-radius:6px;padding-left:34px;font-size:13px;height:34px;min-height:34px;max-height:34px}
+.layout table.connect-record-table th,.layout table.accounting-table th,#customer-app .customer-list-table th,.client-shell table th{background:#f5f6f7;color:#5c6167;font-size:12px;font-weight:550;padding:10px 14px;border-color:var(--border)}
+.layout table.connect-record-table td,.layout table.accounting-table td,#customer-app .customer-list-table td,.client-shell table td{color:#242629;font-size:13px;padding:10px 14px;line-height:20px;border-color:#ebecef;vertical-align:middle}
+.layout table.connect-record-table tbody tr:hover td,#customer-app .customer-list-table tbody tr:hover td,.layout table.accounting-table tbody tr:hover td{background:#f7f8f9}
+.layout table.connect-record-table tbody tr.is-selected td{background:#eef2f6}
+#customer-app .customer-list-table button.customer-name-link,.layout .connect-record-table button.connect-record-name{color:#30343a;font-weight:600}
+#customer-app .customer-list-table button.customer-name-link:hover,.layout .connect-record-table button.connect-record-name:hover{color:var(--desk-blue)}
+.layout .connect-list-empty,#customer-app #customer-list-empty.connect-list-empty{min-height:96px;border-radius:8px;border-color:var(--border);background:#fff;padding:18px;gap:12px}
+.layout .connect-list-empty::after{display:none}
+.layout .connect-list-empty-icon{color:#85898f}
+.layout details.connect-section,.client-shell details.connect-section{border-radius:7px;margin-bottom:10px;border-color:var(--border)}
+.layout details.connect-section>summary,.client-shell details.connect-section>summary{min-height:50px;padding:10px 14px;border-radius:7px;gap:12px}
+.layout details.connect-section[open]>summary,.client-shell details.connect-section[open]>summary{background:#f7f8f9;border-color:var(--border);border-radius:7px 7px 0 0}
+.layout .connect-section-copy strong,.client-shell .connect-section-copy strong,.layout .connect-section-service-heading h2{font-size:14px;font-weight:600}
+.layout .connect-section-copy small,.layout .connect-section-service-heading p{font-size:12px;color:#73777c}
+.layout .connect-section-state[data-state=waiting]{color:#986000}
+.layout details.connect-advanced{border-color:var(--border);border-radius:7px}
+.layout .connect-service-progress{background:#fff;border-color:var(--border);border-radius:7px}
+.layout .connect-service-progress-heading strong{font-size:14px;font-weight:600}
+.layout .connect-service-progress-copy button.connect-service-jump{font-weight:500}
+.layout .connect-service-progress-copy button.connect-service-jump:hover:not(:disabled){background:#f4f5f6}
+#communications-app .connect-comm-tabs{display:flex;flex-wrap:wrap;gap:20px;margin:16px 0 20px;padding:0 0 0 2px;border-bottom:1px solid var(--border)}
+#communications-app .connect-comm-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 3px;min-height:36px;box-shadow:none;background:transparent;gap:0;color:#62676e}
+#communications-app .connect-comm-tabs button strong{font-size:13px;font-weight:550}
+#communications-app .connect-comm-tabs button span{display:none}
+#communications-app .connect-comm-tabs button[aria-selected=true],#communications-app .connect-comm-tabs button[aria-pressed=true]{border-bottom-color:#242629;background:transparent;color:#242629}
+#overview .connect-desk-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:0 0 24px}
+#overview .connect-desk-heading h1{font-size:25px;font-weight:650;margin:0 0 5px}
+#overview .connect-desk-heading p{font-size:13px;margin:0;color:var(--muted)}
+#overview .connect-overview-metric{min-height:92px;padding:15px;border:1px solid var(--border);border-radius:8px;box-shadow:none}
+#overview .connect-overview-metric::after{display:none}
+#overview .connect-overview-metrics{gap:12px;margin-bottom:24px}
+#overview .connect-simple-actions{gap:12px}
+#overview .connect-simple-action{min-height:88px;padding:14px;border-radius:8px;border-color:var(--border);box-shadow:none}
+#overview .connect-simple-action:hover,#overview .connect-overview-metric:hover{border-color:#b9bec5;box-shadow:none;background:#fcfcfd}
+#overview .connect-action-copy h3{font-size:14px;font-weight:600}
+#overview .connect-action-copy p{font-size:12px}
+#overview .connect-section-heading{font-size:16px;font-weight:600;margin-bottom:12px}
+.connect-admin-label{background:#f1f2f3;color:#62676e;font-weight:500;padding:5px 9px;border-radius:5px}
+.client-shell .client-hero{background:#fff;border:1px solid var(--border);border-radius:8px;padding:18px}
+.client-shell .client-hero h1{font-size:24px}
+.client-shell .client-grid aside button[aria-current=true]{background:#eceeef;border-color:#d5d9dc;color:#242629}
+.connect-confirm-dialog{border-radius:9px}
+.connect-confirm-dialog .connect-ui-primary{background:#242629}
+.connect-confirm-dialog .connect-ui-primary:hover{background:#111315}
+@media(max-width:760px){.layout>section{padding:16px}.layout>nav.connect-sidebar{padding:8px;border-bottom:1px solid var(--border)}.layout>nav.connect-sidebar a{white-space:nowrap}.layout .accounting-fields,.layout .connect-field-row,.layout .connect-service-panel .accounting-fields,.client-shell .accounting-fields{grid-template-columns:minmax(0,1fr)}#overview .connect-desk-heading{align-items:flex-start}}
