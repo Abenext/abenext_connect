@@ -112,13 +112,56 @@ def dispatch_sandbox(plan,confirmation):
     probe._admin()
     if confirmation!="AUTHORIZE_ONE_SANDBOX_ACCOUNTING_POST":
         frappe.throw("Confirm one sandbox posting.",frappe.ValidationError)
+    return _dispatch(plan,production=False)
+
+
+def _owner_approved(row,cfg,company,owner,connection):
+    # Owner must approve the exact frozen plan, tenant, realm and connection
+    # generation in site configuration. No commercial entitlement is issued.
+    key=rules.fingerprint("online-production-owner-v1",row.name,row.review_digest,
+        owner.name,company.name,cfg.name,str(cfg.modified),connection.realm_id,
+        connection.connection_generation)
+    allowed=frappe.conf.get("abenext_connect_online_owner_approved_operations")
+    if (frappe.conf.get("abenext_connect_online_production_write_verified") is not True
+        or not isinstance(allowed,list) or key not in allowed):
+        raise PermissionError("Exact owner-approved production operation required")
+
+
+@frappe.whitelist(methods=["POST"])
+def production_approval_reference(plan):
+    probe._admin()
+    row=frappe.get_doc(DOCTYPE,plan)
+    cfg,company,owner=online._context(row.configuration)
+    connection=online._doc(cfg,company,owner)
+    if connection.environment!="Production" or row.customer!=owner.name or row.company_scope!=company.name:
+        raise PermissionError("Current production plan required")
+    return {"approval_reference":rules.fingerprint("online-production-owner-v1",row.name,row.review_digest,
+        owner.name,company.name,cfg.name,str(cfg.modified),connection.realm_id,
+        connection.connection_generation),"authorized":False}
+
+
+@frappe.whitelist(methods=["POST"])
+def dispatch_production(plan,confirmation):
+    probe._admin()
+    if confirmation!="AUTHORIZE_ONE_REAL_ACCOUNTING_POST":
+        raise ValueError("Confirm this exact real accounting transaction")
+    return _dispatch(plan,production=True)
+
+
+def _dispatch(plan,*,production):
+    probe._admin()
+    environment="Production" if production else "Sandbox"
     initial=frappe.get_doc(DOCTYPE,plan)
     cfg,company,owner=online._context(initial.configuration)
-    if online._doc(cfg,company,owner).environment!="Sandbox":
-        frappe.throw("Only sandbox posting is available.",frappe.PermissionError)
-    entitlements.require_scoped("connect.finance",owner.name,company.name)
-    if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
-        frappe.throw("Sandbox write infrastructure not verified.",frappe.PermissionError)
+    connection=online._doc(cfg,company,owner)
+    if connection.environment!=environment or initial.customer!=owner.name or initial.company_scope!=company.name:
+        raise PermissionError("Current company and environment required")
+    if production:
+        _owner_approved(initial,cfg,company,owner,connection)
+    else:
+        entitlements.require_scoped("connect.finance",owner.name,company.name)
+        if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
+            raise PermissionError("Sandbox write infrastructure not verified")
     # Re-run existing independent approval and duplicate preflight.
     prepared=prepare(initial.review,"PREPARE_ONLINE_BLOCKED_ONLY")
     if prepared["name"]!=initial.name:frappe.throw("Plan identity changed.",frappe.ValidationError)
@@ -137,37 +180,42 @@ def dispatch_sandbox(plan,confirmation):
         def authorize():
             current,co,ow=online._context(row.configuration)
             live=online._doc(current,co,ow)
-            entitlements.require_scoped("connect.finance",ow.name,co.name)
+            if production:
+                _owner_approved(row,current,co,ow,live)
+            else:
+                entitlements.require_scoped("connect.finance",ow.name,co.name)
+                if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
+                    raise PermissionError("Sandbox infrastructure not verified")
             review=approvals._read(row.review)
             doc=drafts._doc(review.draft)
             validation=json.loads(review.validation_payload)
             payload=json.loads(review.review_payload)
-            if (frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True
-                or live.environment!="Sandbox" or not live.authorized or live.connection_generation!=generation
+            if (live.environment!=environment or not live.authorized or live.connection_generation!=generation
                 or live.realm_id!=connection.realm_id or co.name!=company.name or ow.name!=owner.name
                 or str(current.modified)!=str(cfg.modified) or review.review_digest!=row.review_digest
                 or review.status!="Approved for review" or doc.review_status!=review.status
                 or doc.content_digest!=review.source_digest or int(doc.review_revision)!=review.draft_revision
                 or not approvals._assigned(current.name,str(current.modified),review.reviewer)
+                or review.decided_by!=review.reviewer
                 or not rules.independent(review.decided_by,review.submitted_by,review.reviewer)
                 or rules.freeze(payload,current.name,review.draft_revision,review.source_digest,"",validation)!=row.review_digest
                 or rules.freeze(json.loads(doc.review_payload),current.name,review.draft_revision,review.source_digest,"",validation)!=row.review_digest):
-                raise ValueError("Current sandbox approval required")
+                raise ValueError("Current accounting approval required")
             snapshot,records=snapshots.load(doc,validation["online_snapshot"])
             if engine.prepare(payload,current.name,review.source_digest,review.submitted_by,records)!=candidate:
                 raise ValueError("Frozen candidate changed")
         def preflight():
             from . import online_protocol as q
-            q.company_info("Sandbox",connection.realm_id,bearer,cfg.company_hint)
-            if engine.check_duplicate("Sandbox",connection.realm_id,bearer,candidate)["matches"]:raise ValueError("Possible duplicate")
+            q.company_info(environment,connection.realm_id,bearer,cfg.company_hint)
+            if engine.check_duplicate(environment,connection.realm_id,bearer,candidate)["matches"]:raise ValueError("Possible duplicate")
             online_write.wire(candidate)
             return candidate
         def verify(evidence,ack):
-            proof=online_write.read_back("Sandbox",connection.realm_id,bearer,evidence,ack)
+            proof=online_write.read_back(environment,connection.realm_id,bearer,evidence,ack,production=production)
             frappe.db.set_value(DOCTYPE,row.name,{"remote_id":proof["id"],"remote_revision":proof["sync_token"]})
             return proof["verified"]
         result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=expected,scope=scope,
             authorize=authorize,preflight=preflight,
-            transmit=lambda evidence:online_write.create("Sandbox",connection.realm_id,bearer,evidence,expected),
+            transmit=lambda evidence:online_write.create(environment,connection.realm_id,bearer,evidence,expected,production=production),
             read_back=verify)
         return result
