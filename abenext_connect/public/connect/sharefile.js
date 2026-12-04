@@ -28,7 +28,7 @@
     for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
     el("sf-upload-prepare").disabled=blocked||!el("sf-upload-draft").value;
   }
-  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("sf-status").textContent=e.message;}finally{busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{finish();busy=false;controls();}}
   function show(data){
     current=data;el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
@@ -39,7 +39,7 @@
   el("sf-company").addEventListener("change",()=>perform(load));
   for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder","sf-import-id"])el(id).addEventListener("input",controls);
   el("sf-save").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Replace ShareFile configuration and existing local tokens?"))return;
+    if(!await window.ConnectUI.confirm("Replace ShareFile configuration and existing local tokens?"))return;
     const secret=el("sf-secret").value;el("sf-secret").value="";
     show(await rpc("configure",{configuration:el("sf-company").value,subdomain:el("sf-account").value,client_id:el("sf-client").value,client_secret:secret,confirmation:"SHAREFILE_READ_TEST"},true));
   }));
@@ -49,7 +49,7 @@
     window.location.assign(url.href);
   }));
   el("sf-disconnect").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Remove local ShareFile access tokens? External files remain unchanged."))return;
+    if(!await window.ConnectUI.confirm("Remove local ShareFile access tokens? External files remain unchanged."))return;
     await rpc("disconnect",{configuration:el("sf-company").value},true);await load();
   }));
   el("sf-map").addEventListener("click",()=>perform(async()=>show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:el("sf-folder").value.trim()},true))));
@@ -74,7 +74,7 @@
     for(const row of rows){const p=document.createElement("p"),a=document.createElement("a");p.textContent=row.filename+" · "+row.status+" · "+row.size+" bytes · ";a.href="/connect-document-review";a.textContent="Open accounting workspace";p.append(a);box.append(p);}
   }
   el("sf-import").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Import this authorized trusted file into private local test storage? No remote changes."))return;
+    if(!await window.ConnectUI.confirm("Import this authorized trusted file into private local test storage? No remote changes."))return;
     const row=await rpc("import_file",{configuration:el("sf-company").value,remote_id:el("sf-import-id").value.trim(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports);showImports([row]);
   }));
   el("sf-history").addEventListener("click",()=>perform(async()=>showImports(await rpc("history",{configuration:el("sf-company").value},false,imports))));
@@ -83,10 +83,10 @@
     const box=el("sf-upload-results");box.replaceChildren();
     if(!rows.length){box.textContent="No prepared uploads.";return;}
     for(const row of rows){const p=document.createElement("p");p.textContent=row.filename+" · "+row.journal_state+" · "+row.size+" bytes"+(row.auto_state?" · "+row.auto_state:"")+(row.remote_id?" · Remote ID: "+row.remote_id:"");
-      if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){const b=document.createElement("button");b.textContent="Schedule one test upload";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Schedule one approved test-folder upload under current export policy? Activation remains gated."))return;await rpc("request",{plan:row.name,confirmation:"SCHEDULE_ONE_APPROVED_TEST_UPLOAD"},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}
+      if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){const b=document.createElement("button");b.textContent="Schedule one test upload";b.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Schedule one approved test-folder upload under current export policy? Activation remains gated."))return;await rpc("request",{plan:row.name,confirmation:"SCHEDULE_ONE_APPROVED_TEST_UPLOAD"},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}
       if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){
         const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,sync);el("sf-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
-        const upload=document.createElement("button");upload.textContent="Upload approved live file";upload.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Upload "+row.filename+" to the selected live folder without overwrite?"))return;await rpc("dispatch_production_upload",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_SHAREFILE_UPLOAD"},true,sync);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",upload);
+        const upload=document.createElement("button");upload.textContent="Upload approved live file";upload.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Upload "+row.filename+" to the selected live folder without overwrite?"))return;await rpc("dispatch_production_upload",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_SHAREFILE_UPLOAD"},true,sync);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",upload);
       }
       if(row.auto_state==="Requested"){const b=document.createElement("button");b.textContent="Cancel schedule";b.addEventListener("click",()=>perform(async()=>{await rpc("cancel",{plan:row.name},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}box.append(p);}
   }
@@ -96,7 +96,7 @@
     el("sf-upload-draft").replaceChildren(new Option("Select original",""),...rows.map(r=>new Option(r.original_name,r.name)));
   }));
   el("sf-upload-prepare").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Prepare this approved original for future upload? No remote write."))return;
+    if(!await window.ConnectUI.confirm("Prepare this approved original for future upload? No remote write."))return;
     showUploads([await rpc("prepare_upload",{configuration:cfg(),draft:el("sf-upload-draft").value,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync)]);
   }));
   el("sf-upload-history").addEventListener("click",()=>perform(async()=>showUploads(await rpc("upload_history",{configuration:cfg()},false,sync))));
