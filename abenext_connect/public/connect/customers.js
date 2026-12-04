@@ -33,7 +33,7 @@
     for(const id of ["portal-folder-save","portal-folder-load","portal-folder-select"])el(id).disabled=busy||!value("member-select");
     el("portal-folder-place").disabled=busy||!value("member-select")||!value("grant-select");
   }
-  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("customer-status").textContent=e.message;}finally{busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("customer-status").textContent=e.message;}finally{finish();busy=false;controls();}}
   function screen(mode){
     el("customer-directory").hidden=mode!=="list";
     el("customer-create-panel").hidden=mode!=="new";
@@ -58,7 +58,7 @@
       const open=document.createElement("button");open.type="button";open.textContent="Open";open.addEventListener("click",()=>perform(()=>openCustomer(row)));
       const remove=document.createElement("button");remove.type="button";remove.textContent="Delete";remove.className="connect-menu-danger";
       remove.addEventListener("click",()=>perform(async()=>{
-        if(!window.confirm("Permanently delete "+row.customer_name+" ("+row.customer_code+")? Only unused customers without linked records can be deleted."))return;
+        if(!await window.ConnectUI.confirm("Permanently delete "+row.customer_name+" ("+row.customer_code+")? Only unused customers without linked records can be deleted."))return;
         el("customer-status").textContent="Checking linked records…";
         const result=await rpc("delete_customer",{customer:row.name,expected_modified:row.modified,confirmation:"DELETE_UNUSED_CONNECT_CUSTOMER"},true);
         if(!result.deleted){el("customer-status").textContent=result.reason||"Customer cannot be deleted.";return;}
@@ -127,7 +127,7 @@
     el("storage-status").textContent=data.documents+" / "+data.max_documents+" documents · "+(data.bytes/1048576).toFixed(2)+" / "+data.max_mib+" MiB · "+(data.operator_verified?"Infrastructure verification flag set":"Backup/restore verification required")+(data.enabled?" · Intake policy enabled":" · Intake policy disabled");
   }
   el("storage-save").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Save this customer storage policy? Disabling stops new private-storage intake, not downloads of existing originals."))return;
+    if(!await window.ConnectUI.confirm("Save this customer storage policy? Disabling stops new private-storage intake, not downloads of existing originals."))return;
     await rpc("configure",{customer:value("customer-select"),max_documents:Number(value("storage-count")),max_mib:Number(value("storage-mib")),enabled:el("storage-enable").checked,confirmation:"CONFIRM_CUSTOMER_STORAGE_POLICY"},true,storageBase);
     await loadStorage();
   }));
@@ -140,7 +140,7 @@
     el("customer-name").value="";el("customer-code").value="";el("customer-search").value="";el("customer-filter").value="All";directoryStart=0;await backToList();el("customer-status").textContent="Customer registered.";
   }));
   el("company-bind").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Confirm this customer owns the existing configuration and all its associated data. Binding is permanent."))return;
+    if(!await window.ConnectUI.confirm("Confirm this customer owns the existing configuration and all its associated data. Binding is permanent."))return;
     const row=await rpc("bind_company",{customer:value("customer-select"),configuration:value("company-config"),company_name:value("company-name"),confirmation:"CONFIRM_EXISTING_COMPANY_OWNERSHIP"},true);
     await refreshCompanies(row.name);el("customer-status").textContent="Company bound.";
   }));
@@ -149,15 +149,15 @@
     await refreshMembers(row.name);await readiness();el("customer-status").textContent="Membership saved; portal still blocked.";
   }));
   el("member-revoke").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Revoke this membership and all document grants?"))return;
+    if(!await window.ConnectUI.confirm("Revoke this membership and all document grants?"))return;
     const membership=value("member-select");await rpc("revoke_member",{membership},true);await refreshMembers(membership);await readiness();
   }));
   el("grant-create").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Confirm this exact original can be shared with this user."))return;
+    if(!await window.ConnectUI.confirm("Confirm this exact original can be shared with this user."))return;
     await rpc("grant_document",{membership:value("member-select"),draft:value("grant-draft"),confirmation:"EXPLICIT_CUSTOMER_DOCUMENT_SHARE"},true);await refreshGrants();await readiness();el("customer-status").textContent="Grant saved; customer access remains blocked.";
   }));
   el("grant-revoke").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Revoke this document grant?"))return;
+    if(!await window.ConnectUI.confirm("Revoke this document grant?"))return;
     await rpc("revoke_document",{grant:value("grant-select")},true);await refreshGrants();await readiness();
   }));
   async function loadPortalFolders(selected=""){
@@ -171,7 +171,7 @@
     await loadPortalFolders(row.name);
   }));
   el("portal-folder-place").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Move this existing document grant into the selected member folder?"))return;
+    if(!await window.ConnectUI.confirm("Move this existing document grant into the selected member folder?"))return;
     await rpc("place_grant",{grant:value("grant-select"),folder:value("portal-folder-select")},true,portalBase);
     el("portal-folder-status").textContent="Grant placement saved.";
   }));
