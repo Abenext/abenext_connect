@@ -146,3 +146,26 @@ header small{font-size:12px}
 #customer-app #customer-page-size{width:76px;margin:0}
 #customer-app #customer-list-empty{padding:30px 12px;text-align:center}
 @media(max-width:650px){#customer-app .customer-list-filters{grid-template-columns:1fr 1fr}#customer-app #customer-search{grid-column:1/-1}#customer-app .customer-list-footer{flex-wrap:wrap}#customer-app .customer-list-heading{align-items:flex-start}}
+
+
+/* Shared record directories: use the same list-first visual language on each workspace. */
+.connect-record-directory{min-width:0;margin:0 0 18px}
+.accounting-fields>.connect-record-directory{grid-column:1/-1}
+.connect-record-heading,.connect-record-detail-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px}
+.connect-record-heading h2,.connect-record-detail-bar h2{margin:0 0 4px;font-size:20px}
+.connect-record-heading p{margin:0;color:var(--muted);font-size:13px}
+.connect-record-heading .cta{flex-shrink:0}
+.connect-record-filters{display:flex;gap:10px;align-items:center}
+.connect-record-filters input{flex:1}
+.connect-record-table th{padding:12px 14px;background:#f3f6fa;color:#526177;font-size:12px;font-weight:700}
+.connect-record-table td{padding:13px 14px;overflow-wrap:anywhere}
+.connect-record-table tr:hover td,.connect-record-table tr.is-selected td{background:#f7f9fc}
+.layout .connect-record-table button.connect-record-name{border:0;background:transparent;color:var(--navy);font-weight:700;padding:0;text-align:left}
+.layout .connect-record-table button.connect-record-name:hover{color:var(--cta);text-decoration:underline;background:transparent}
+.connect-record-empty{text-align:center;padding:20px 12px;color:var(--muted)}
+.connect-record-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:13px;color:var(--muted)}
+.connect-record-footer span{margin-right:auto}
+.connect-record-detail-bar{padding:10px 0}
+.connect-record-detail-bar h2{overflow-wrap:anywhere}
+.connect-record-detail[hidden],.connect-record-directory[hidden]{display:none!important}
+@media(max-width:650px){.connect-record-heading,.connect-record-detail-bar{align-items:flex-start;flex-wrap:wrap}.connect-record-footer{flex-wrap:wrap}}
