@@ -74,7 +74,12 @@
     for(const col of [...spec.columns,"Action"])header.append(node("th",col));
     thead.append(header);
     const tbody=node("tbody");table.append(thead,tbody);wrap.append(table);
-    const empty=node("p","No records available.", "connect-record-empty");
+    const empty=node("div",undefined,"connect-list-empty");
+    const emptyIcon=node("span",undefined,"connect-list-empty-icon");emptyIcon.setAttribute("aria-hidden","true");
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),path=document.createElementNS("http://www.w3.org/2000/svg","path");
+    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linejoin","round");
+    path.setAttribute("d","M3 3h18v18H3z M3 9h18 M3 15h18 M12 3v18");svg.append(path);emptyIcon.append(svg);
+    const emptyCopy=node("div"),emptyTitle=node("strong","No Data Found"),emptyText=node("p","No records available.");emptyCopy.append(emptyTitle,emptyText);empty.append(emptyIcon,emptyCopy);empty.setAttribute("role","status");
     const footer=node("div",undefined,"connect-record-footer"), info=node("span");
     let page=0;
     const prev=button("Previous",()=>{page=Math.max(0,page-1);render();});
@@ -107,7 +112,7 @@
         open.disabled=select.disabled||opt.disabled;action.append(open);row.append(action);tbody.append(row);
       }
       empty.hidden=matched.length>0;
-      empty.textContent=needle?"No matching records.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
+      emptyText.textContent=needle?"No matching records.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
       info.textContent=matched.length?(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,matched.length)+" of "+matched.length:"0 records";
       prev.disabled=page===0;next.disabled=(page+1)*pageSize>=matched.length;
       if(openNew)openNew.disabled=select.disabled;
