@@ -54,7 +54,16 @@
       link.className="customer-name-link";link.textContent=row.customer_name;link.addEventListener("click",()=>perform(()=>openCustomer(row)));name.append(link);
       const code=document.createElement("td");code.textContent=row.customer_code;
       const status=document.createElement("td"),pill=document.createElement("span");pill.className="customer-state "+(row.enabled?"is-active":"is-disabled");pill.textContent=row.enabled?"Active":"Disabled";status.append(pill);
-      const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>perform(()=>openCustomer(row)));action.append(open);
+      const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>perform(()=>openCustomer(row)));action.className="connect-customer-actions";
+      const remove=document.createElement("button");remove.type="button";remove.className="connect-delete-button";remove.textContent="Delete";remove.setAttribute("aria-label","Delete customer "+row.customer_name);
+      remove.addEventListener("click",()=>perform(async()=>{
+        if(!window.confirm("Permanently delete "+row.customer_name+" ("+row.customer_code+")? Only unused customers without linked records can be deleted."))return;
+        el("customer-status").textContent="Checking linked records…";
+        const result=await rpc("delete_customer",{customer:row.name,expected_modified:row.modified,confirmation:"DELETE_UNUSED_CONNECT_CUSTOMER"},true);
+        if(!result.deleted){el("customer-status").textContent=result.reason||"Customer cannot be deleted.";return;}
+        await loadDirectory();el("customer-status").textContent="Customer deleted successfully.";
+      }));
+      action.append(open,remove);
       tr.append(name,code,status,action);body.append(tr);
     }
   }
