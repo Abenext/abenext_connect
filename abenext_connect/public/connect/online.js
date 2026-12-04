@@ -10,7 +10,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Check customer ownership, realm, configuration and Intuit access.");
+    const r=await window.ConnectUI.request(url,opts);if(!r.ok)throw Error("Request failed. Check customer ownership, realm, configuration and Intuit access.");
     return (await r.json()).message;
   }
   function controls(){
