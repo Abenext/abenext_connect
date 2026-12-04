@@ -48,10 +48,10 @@
   }
   async function perform(fn) {
     if (busy) return;
-    busy = true; controls();
+    busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch (error) { el("doc-status").textContent = error.message; }
-    finally { busy = false; controls(); }
+    catch(error){window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
