@@ -136,3 +136,22 @@ def mark_reviewed(company_scope,sample):
                 "reviewed_at":now_datetime()})
             frappe.db.commit()
         return _sample_view(frappe.get_doc(SAMPLE,row.name))
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_channel(company_scope, channel, expected_revision, confirmation):
+    """Remove an unused registration, never a connected account or its history."""
+    probe._admin()
+    if confirmation != "DELETE_UNUSED_CONNECT_CHANNEL":
+        frappe.throw("Explicit confirmation required.", frappe.ValidationError)
+    with probe._lock():
+        row = c._get(CHANNEL, channel)
+        _bound(row, company_scope)
+        if str(row.revision) != str(expected_revision):
+            return {"deleted": False, "reason": "Channel changed. Refresh the list."}
+        reason = c._linked_record_blocker(CHANNEL, row.name, {"channel", "channel_id"})
+        if reason:
+            return {"deleted": False, "reason": reason}
+        frappe.delete_doc(CHANNEL, row.name, ignore_permissions=True)
+        frappe.db.commit()
+    return {"deleted": True}
