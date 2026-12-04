@@ -12,9 +12,25 @@
     const list=make("ol","connect-process-steps");
     panel.append(head,list);
     first.prepend(panel);
-    const items=definitions.map(([title,description])=>{
+    const targets={"sf-app":["sf-save","sf-connect","sf-map","sf-preview","sf-import"],"desktop-app":["desktop-register","desktop-register","desktop-download"],"online-app":["online-save","online-connect","online-start","online-start"]}[app.id]||[];
+    const items=definitions.map(([title,description],index)=>{
       const li=make("li"),marker=make("span","connect-process-marker"),copy=make("div","connect-service-progress-copy"),name=make("strong",null,title),detail=make("small",null,description);
-      marker.setAttribute("aria-hidden","true");copy.append(name,detail);li.append(marker,copy);list.append(li);
+      marker.setAttribute("aria-hidden","true");
+      const target=targets[index];
+      if(target){
+        const link=make("button","connect-service-jump");link.type="button";
+        link.append(name,detail,make("span","connect-service-jump-arrow","›"));
+        link.addEventListener("click",()=>{
+          const control=document.getElementById(target);
+          if(!control||!app.contains(control)||control.closest("[hidden]"))return;
+          for(let parent=control.parentElement;parent&&parent!==app;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
+          const section=control.closest(".connect-section");
+          (section||control).scrollIntoView({block:"start",behavior:"auto"});
+          if(!control.disabled)control.focus({preventScroll:true});else section?.querySelector("summary")?.focus({preventScroll:true});
+        });
+        copy.append(link);
+      }else copy.append(name,detail);
+      li.append(marker,copy);list.append(li);
       return {li,marker,detail,description};
     });
     function update(states,details=[]){
