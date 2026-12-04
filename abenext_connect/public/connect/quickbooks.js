@@ -280,7 +280,7 @@
   }
   el("schedule-enable").addEventListener("click", () => perform(async () => {
     if (!current || dirty || !el("probe-consent").checked) return;
-    if (!window.confirm("Authorize up to 24 hours of scheduled read-only snapshots for this company? This replaces the previous test.")) return;
+    if (!window.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
     clearScheduleCredentials(); clearProbe();
     const data = await request("enable", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "SCHEDULED_READ_ONLY_TEST"}, true, scheduleEndpoint);
     scheduledQwc = data.qwc; el("schedule-password").value = data.password; el("schedule-credentials").hidden = false;
