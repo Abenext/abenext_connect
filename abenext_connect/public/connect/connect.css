@@ -346,3 +346,9 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 .layout .connect-list-empty[hidden]{display:none!important}
 .layout .connect-record-footer,.layout .customer-list-footer{padding:5px 0}
 @media(max-width:650px){.layout .connect-list-empty,#customer-app #customer-list-empty.connect-list-empty{padding:20px 16px;gap:12px;min-height:120px}.layout .connect-list-empty::after{opacity:.35}.layout .connect-record-filters input[type=search],.layout .connect-channel-filters input[type=search],#customer-app #customer-search{flex-basis:100%;max-width:none}.layout .accounting-table th,.layout .accounting-table td{padding:12px}}
+
+/* Destructive action remains visibly distinct from Open. */
+#customer-app .connect-customer-actions{white-space:nowrap}
+#customer-app .connect-customer-actions button+button{margin-left:8px}
+#customer-app .connect-customer-actions .connect-delete-button{color:#b42318;border-color:#f0c6c2;background:#fff}
+#customer-app .connect-customer-actions .connect-delete-button:hover:not(:disabled){background:#fff1f0;border-color:#b42318}
