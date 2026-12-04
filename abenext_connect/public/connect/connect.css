@@ -347,16 +347,46 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 .layout .connect-record-footer,.layout .customer-list-footer{padding:5px 0}
 @media(max-width:650px){.layout .connect-list-empty,#customer-app #customer-list-empty.connect-list-empty{padding:20px 16px;gap:12px;min-height:120px}.layout .connect-list-empty::after{opacity:.35}.layout .connect-record-filters input[type=search],.layout .connect-channel-filters input[type=search],#customer-app #customer-search{flex-basis:100%;max-width:none}.layout .accounting-table th,.layout .accounting-table td{padding:12px}}
 
-/* Customer table: consistent, clearly separated row actions. */
-#customer-app .connect-customer-actions{white-space:nowrap}
-#customer-app .connect-customer-action-group{display:flex;align-items:center;gap:18px;justify-content:flex-end}
-#customer-app .customer-list-table th:last-child{text-align:right;padding-right:16px;width:180px}
-#customer-app .connect-customer-actions button+button{margin-left:0}
-#customer-app .customer-list-table .connect-customer-action-group button{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;min-height:38px;border-radius:9px;font-size:13px;line-height:1.2;transition:background .15s,border-color .15s,color .15s}
-#customer-app .customer-list-table .connect-open-button{background:#fce8f1;border:1px solid #f1d0de;color:#ac1248;padding:0 14px;font-weight:650}
-#customer-app .customer-list-table .connect-open-button:hover:not(:disabled){background:#c81048;color:white;border-color:#c81048}
-#customer-app .customer-list-table .connect-delete-button{color:#b42318;border:1px solid #f3d3d0;background:#fff5f4;width:38px;min-width:38px;padding:0}
-#customer-app .customer-list-table .connect-delete-button:hover:not(:disabled){background:#b42318;border-color:#b42318;color:white}
-#customer-app .connect-customer-action-group svg{width:17px;height:17px;flex:0 0 17px}
-#customer-app .connect-customer-action-group button:focus-visible{outline:2px solid #c81048;outline-offset:3px}
-@media(prefers-reduced-motion:reduce){#customer-app .connect-customer-action-group button{transition:none}}
+
+/* Flat inventory lists: white workspace, quiet separators and contextual actions. */
+#customer-app:has(#customer-directory:not([hidden]))>section,
+#communications-app:has(#comm-panel-channels:not([hidden]))>section,
+.layout:has(article.connect-record-directory:not([hidden]))>section{background:#fff;max-width:none}
+#customer-app #customer-directory .customer-directory,
+.layout article.connect-record-directory,
+#communications-app #comm-panel-channels>.connect-channel-inventory{padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;margin:0 0 24px}
+#customer-app #customer-directory .customer-list-heading{margin-bottom:26px}
+#customer-app .customer-list-heading h2,.layout .connect-record-heading h2{font-size:23px;font-weight:700;letter-spacing:-.025em}
+.layout .connect-record-heading{margin-bottom:24px}
+#customer-app .customer-list-filters,.layout .connect-channel-filters,.layout .connect-record-filters{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:0 0 25px}
+.layout .connect-list-search-row,.layout .connect-list-filter-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:100%}
+.layout .connect-list-search-row{max-width:580px}
+.layout .connect-list-search-row input[type=search],.layout .connect-record-filters input[type=search],#customer-app #customer-search{height:48px;flex:1 1 250px;max-width:440px;border-color:#dce4ef;border-radius:14px;font-size:14px;font-weight:400;min-width:0}
+.layout .connect-list-filter-row select,.layout .connect-list-filter-row button{min-height:34px;height:34px;border:1px solid #ccd6e5;border-radius:6px;background:#fff;color:#526178;font-size:12px;font-weight:500;padding:0 12px}
+.layout .connect-list-filter-row select{max-width:240px}
+.layout .connect-filter-label{font-size:13px;font-weight:650;color:#26364e;padding-right:5px}
+.layout .connect-list-search-row button,.layout .connect-record-filters>button{min-height:40px;border-radius:8px;font-size:13px;font-weight:600}
+.layout .accounting-table-wrap:has(.connect-record-table),#customer-app #customer-directory .accounting-table-wrap{margin:0 0 18px;overflow-x:auto}
+.layout table.connect-record-table th,.layout table.accounting-table th,#customer-app .customer-list-table th{background:#f6f7f9;color:#18263a;font-size:14px;font-weight:550;padding:13px 18px;border-radius:0!important;border-bottom:1px solid #e0e7f1}
+.layout table.connect-record-table td,.layout table.accounting-table td,#customer-app .customer-list-table td{background:#fff;padding:20px 18px;border-bottom:1px solid #e0e7f1;color:#24334a;font-size:14px;font-weight:400;vertical-align:top}
+.layout table.connect-record-table tbody tr:hover td,#customer-app .customer-list-table tbody tr:hover td{background:#fafbfc}
+.layout table.connect-record-table tbody tr.is-selected td{background:#fff6fa}
+#customer-app .customer-list-table button.customer-name-link,.layout .connect-record-table button.connect-record-name{color:var(--cta);font-size:14px;line-height:1.5;font-weight:600;background:none;border:0;padding:0;margin:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#customer-app .customer-list-table button.customer-name-link:hover,.layout .connect-record-table button.connect-record-name:hover{text-decoration:underline;color:var(--hover);background:none}
+#customer-app .customer-state{padding:0;background:none;border:0;font-size:13px;font-weight:500;gap:8px}
+#customer-app .customer-state.is-active{color:#187447;background:none}
+#customer-app .customer-state:before{width:7px;height:7px}
+.layout .connect-record-table th:last-child,#customer-app .customer-list-table th:last-child{width:92px;text-align:center;white-space:nowrap}
+.layout .connect-table-action-cell,#customer-app .connect-customer-actions{text-align:center;vertical-align:middle;white-space:nowrap}
+.layout table.connect-record-table .connect-table-more,#customer-app .customer-list-table .connect-table-more{display:inline-grid;place-items:center;padding:0;min-height:34px;height:34px;width:34px;border:0;background:transparent;color:var(--cta);border-radius:7px}
+.layout .connect-table-more svg{width:21px;height:21px}
+.layout table.connect-record-table .connect-table-more:hover,#customer-app .customer-list-table .connect-table-more:hover{background:#fce8f1}
+.connect-table-menu{position:fixed;z-index:10000;min-width:156px;max-width:calc(100vw - 16px);padding:5px;background:#fff;border:1px solid #dce3ed;border-radius:9px;box-shadow:0 8px 24px #14243e20}
+.connect-table-menu button{display:block;width:100%;padding:9px 13px;text-align:left;border:0;background:white;font:inherit;font-size:13px;font-weight:500;color:#25344a;border-radius:5px;cursor:pointer}
+.connect-table-menu button:hover:not(:disabled),.connect-table-menu button:focus-visible{background:#f4f6fa;outline:0}
+.connect-table-menu button.connect-menu-danger{color:#b42318}
+.connect-table-menu button.connect-menu-danger:hover:not(:disabled){background:#fff1f0}
+.connect-table-menu button:disabled{opacity:.5;cursor:not-allowed}
+.layout .connect-channel-count{font-size:13px;color:var(--muted);margin:12px 0}
+.layout .connect-record-footer,.layout .customer-list-footer{margin-top:8px}
+@media(max-width:650px){.layout table.connect-record-table td,.layout table.accounting-table td,#customer-app .customer-list-table td{padding:14px 12px}.layout table.connect-record-table th,.layout table.accounting-table th,#customer-app .customer-list-table th{padding:12px}.layout .connect-list-search-row input[type=search],#customer-app #customer-search{flex-basis:100%;max-width:none}}
