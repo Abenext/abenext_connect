@@ -8,7 +8,27 @@
     trigger.setAttribute("aria-expanded","false");
     if(restore&&trigger.isConnected&&!trigger.disabled)trigger.focus();
   }
+  const paths={
+    view:"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    edit:"M4 20l4-1 12-12-4-4L4 15z M14 5l4 4",
+    download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
+    delete:"M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7"
+  };
+  function kind(text){return /^(open|view|preview)$/i.test(text)?"view":/^(edit)$/i.test(text)?"edit":/^(download)$/i.test(text)?"download":/^(delete|remove)$/i.test(text)?"delete":null;}
+  function icon(type){
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),p=document.createElementNS(svg.namespaceURI,"path");
+    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");p.setAttribute("d",paths[type]);svg.append(p);return svg;
+  }
   function create(label,actions){
+    if(actions.length<=3&&actions.length&&actions.every(a=>kind(a.textContent.trim()))){
+      const group=document.createElement("div");group.className="connect-table-icon-group";group.setAttribute("role","group");group.setAttribute("aria-label",label);
+      const initial=actions.map(a=>a.disabled);
+      actions.forEach((a,i)=>{
+        const text=a.textContent.trim(),type=kind(text);a.classList.add("connect-table-icon");a.dataset.action=type;a.title=text;a.setAttribute("aria-label",text+" — "+label);a.replaceChildren(icon(type));group.append(a);
+      });
+      Object.defineProperty(group,"disabled",{get:()=>actions.every(a=>a.disabled),set:value=>actions.forEach((a,i)=>a.disabled=Boolean(value)||initial[i])});
+      return group;
+    }
     const trigger=document.createElement("button");
     trigger.type="button";trigger.className="connect-table-more";
     trigger.setAttribute("aria-label",label);trigger.setAttribute("aria-haspopup","true");trigger.setAttribute("aria-expanded","false");trigger.title=label;
@@ -22,7 +42,7 @@
       const menu=document.createElement("div");menu.className="connect-table-menu";menu.setAttribute("role","group");menu.setAttribute("aria-label",label);
       for(const action of actions){
         // The original button owns the existing event handler and permission checks.
-        const item=document.createElement("button");item.type="button";item.textContent=action.textContent;item.className=action.className;item.disabled=action.disabled||trigger.disabled;
+        const item=document.createElement("button");item.type="button";item.textContent=action.textContent;item.className=action.className;const type=kind(action.textContent.trim());if(type){item.prepend(icon(type));item.classList.add("connect-menu-icon-item");}item.disabled=action.disabled||trigger.disabled;
         item.addEventListener("click",()=>{if(trigger.disabled||action.disabled){close();return;}close(true);action.click();});menu.append(item);
       }
       document.body.append(menu);active={trigger,menu};trigger.setAttribute("aria-expanded","true");
