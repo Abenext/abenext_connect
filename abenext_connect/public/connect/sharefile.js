@@ -55,10 +55,18 @@
   el("sf-map").addEventListener("click",()=>perform(async()=>show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:el("sf-folder").value.trim()},true))));
   el("sf-preview").addEventListener("click",()=>perform(async()=>{
     const data=await rpc("preview_folder",{configuration:el("sf-company").value},true);
-    const list=document.createElement("ul");
-    for(const row of data.items){const li=document.createElement("li");li.textContent=row.name+" · "+row.type+" · "+row.id;const b=document.createElement("button");b.type="button";b.textContent="Select ID";b.addEventListener("click",()=>{if(!busy){el("sf-import-id").value=row.id;controls();}});li.append(" ",b);list.append(li);}
-    const p=document.createElement("p");p.textContent=data.items.length+" items in bounded preview"+(data.more?"; additional items may exist.":".");
-    el("sf-results").replaceChildren(p,list);
+    const wrap=document.createElement("div"),table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
+    wrap.className="accounting-table-wrap";table.className="accounting-table connect-record-table";
+    for(const title of ["Name","Type","Action"]){const th=document.createElement("th");th.textContent=title;header.append(th);}head.append(header);table.append(head,body);
+    for(const row of data.items){
+      const tr=document.createElement("tr");
+      for(const value of [row.name,row.type]){const td=document.createElement("td");td.textContent=value;tr.append(td);}
+      const action=document.createElement("td"),b=document.createElement("button");b.type="button";b.textContent="Select";
+      b.addEventListener("click",()=>{if(!busy){el("sf-import-id").value=row.id;el("sf-status").textContent="Selected: "+row.name;for(const line of body.children)line.classList.remove("is-selected");tr.classList.add("is-selected");controls();el("sf-import-id").focus();}});action.append(b);tr.append(action);body.append(tr);
+    }
+    wrap.append(table);
+    const p=document.createElement("p");p.textContent=data.items.length+" files and folders listed"+(data.more?"; additional items may exist.":".");
+    el("sf-results").replaceChildren(p,wrap);
   }));
   function showImports(rows){
     const box=el("sf-import-results");box.replaceChildren();
