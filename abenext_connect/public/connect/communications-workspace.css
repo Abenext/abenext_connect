@@ -1,0 +1,35 @@
+/* Dedicated workspace stylesheet, separate from the shared app styles. */
+#communications-app .connect-comm-hero{padding:24px 28px;margin-bottom:20px}
+#communications-app .connect-comm-hero h1{font-size:clamp(30px,4vw,44px);margin:8px 0 12px}
+#communications-app .connect-comm-hero p:last-child{margin:0}
+#communications-app .connect-comm-nav-shell{background:#fff;border:1px solid var(--border,#dbe3ef);border-radius:14px;padding:14px 20px 0;margin:20px 0 0}
+#communications-app .connect-comm-nav-caption{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#66758a;font-weight:700;padding:0 6px 10px}
+#communications-app .connect-comm-tabs{display:flex;align-items:stretch;gap:8px;overflow-x:auto;margin:0;border-bottom:1px solid #e4e9f0;padding:0}
+#communications-app .connect-comm-tabs button[role=tab]{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:10px;flex:0 0 auto;min-height:52px;padding:12px 20px;border:0;border-bottom:3px solid transparent;border-radius:10px 10px 0 0;box-shadow:none;background:transparent;color:#526177;white-space:nowrap;font-size:14px;text-align:center;cursor:pointer}
+#communications-app .connect-comm-tabs button[role=tab] svg{width:20px;height:20px;flex:0 0 20px}
+#communications-app .connect-comm-tabs button[role=tab] span{display:block;font-size:14px;font-weight:650;color:inherit}
+#communications-app .connect-comm-tabs button[role=tab]:hover:not(:disabled){background:#f6f8fb;color:#17263f;border-bottom-color:#d8e0eb}
+#communications-app .connect-comm-tabs button[role=tab][aria-selected=true]{background:#fce8f1;color:#b40047;border-bottom:3px solid #cf0b4d;box-shadow:none}
+#communications-app .connect-comm-tabs button[role=tab][aria-selected=true] span{font-weight:750}
+#communications-app .connect-comm-tabs button[role=tab]:focus-visible{outline:2px solid #c81048;outline-offset:-4px}
+#communications-app .connect-comm-section-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:25px 3px 17px;margin:0}
+#communications-app .connect-comm-breadcrumb{font-size:12px;font-weight:500;color:#67768a;margin:0 0 8px}
+#communications-app .connect-comm-breadcrumb span{color:#15243c;font-weight:700}
+#communications-app .connect-comm-section-heading h2{font-size:clamp(24px,3vw,34px);line-height:1.2;letter-spacing:-.035em;margin:0 0 8px}
+#communications-app #comm-section-description{font-size:14px;line-height:1.5;margin:0;max-width:700px;color:#526177}
+#communications-app .connect-comm-primary-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
+#communications-app .connect-comm-primary-actions .cta{white-space:nowrap}
+#communications-app .connect-company-help{background:#fff4f8;border:1px solid #edc7d8;border-left:4px solid #c81048;border-radius:10px;padding:17px 20px;margin:12px 0}
+#communications-app .connect-company-help strong{display:block;color:#9f1646;font-size:15px}
+#communications-app .connect-company-help p{font-size:13px;line-height:1.6;margin:6px 0 12px;color:#65344a}
+#communications-app .connect-company-help .doc-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:0}
+#communications-app .connect-company-help .doc-actions>a:not(.cta){font-weight:650;color:#b40047}
+#communications-app #comm-status:empty{display:none}
+#communications-app .connect-comm-panel[hidden],#communications-app [hidden]{display:none!important}
+#communications-app .connect-comm-panel>.doc-toolbar{padding:22px 24px;border-radius:14px}
+#communications-app .connect-comm-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+#communications-app .connect-comm-heading h2{margin:0 0 5px}
+#communications-app .connect-comm-heading p{margin:0;font-size:13px}
+#communications-app .connect-service-status:not(:empty){margin:0 0 14px;padding:12px 16px;border:1px solid var(--border,#dbe3ef);border-radius:9px;background:#fff}
+@media(max-width:900px){#communications-app .connect-comm-tabs button[role=tab]{padding:12px 15px}#communications-app .connect-comm-nav-shell{padding:12px 12px 0}}
+@media(max-width:650px){#communications-app .connect-comm-section-heading{flex-direction:column;align-items:flex-start;gap:12px}#communications-app .connect-comm-heading{flex-wrap:wrap}#communications-app .connect-comm-panel>.doc-toolbar{padding:16px}#communications-app .connect-comm-tabs{gap:3px}#communications-app .connect-comm-tabs button[role=tab]{font-size:13px;padding:10px 12px;gap:6px}#communications-app .connect-comm-tabs button[role=tab] span{font-size:13px}#communications-app .connect-comm-hero{padding:20px}}
