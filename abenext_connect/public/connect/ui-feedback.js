@@ -34,7 +34,7 @@
     const {box,steps,title,detail}=job;
     title.textContent=job.failed?"Request needs attention":job.cancelled?"Action cancelled":job.finished?(job.confirmed?"Completed":job.sent?"Request finished":"Action finished"):job.verb;
     detail.textContent=job.failed?"Review the error message.":job.cancelled?"No confirmed operation was started.":job.finished?(job.confirmed?"The application confirmed the result.":job.sent?"Check the operation result on this page.":"No server request was recorded."):job.inflight?"Waiting for server response…":job.received?"Processing returned data…":"Preparing action…";
-    const states=[job.cancelled?"pending":"done",job.failed?"error":job.inflight?"running":job.received?"done":job.sent?"running":job.finished?"pending":"current",job.failed?"error":job.finished?(job.confirmed?"done":job.received?"done":"pending"):job.received&&!job.inflight?"running":"pending"];
+    const states=[job.cancelled?"pending":"done",job.failed?"error":job.inflight?"running":job.received?"done":job.sent?"running":job.finished?"pending":"current",job.failed?"error":job.finished?(job.confirmed?"done":job.received?"current":"pending"):job.received&&!job.inflight?"running":"pending"];
     steps.forEach((step,i)=>{step.dataset.state=states[i];step.firstChild.textContent=states[i]==="done"?"✓":states[i]==="error"?"!":states[i]==="running"?"":String(i+1);});
     box.dataset.state=job.failed?"error":job.finished?"finished":"running";
     box.querySelector(".connect-process-dismiss").hidden=!job.finished;
