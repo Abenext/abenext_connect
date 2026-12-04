@@ -11,7 +11,7 @@ CONVERSATION="Abenext Connect Bot Conversation"
 TURN="Abenext Connect Bot Turn"
 
 def _view(row):
-    return {"name":row.name,"action":row.action,"reply":row.draft_reply or "","state":row.state,
+    return {"name":row.name,"inbound":row.inbound,"action":row.action,"reply":row.draft_reply or "","state":row.state,
             "dispatch_enabled":False,"requires_human_review":True}
 
 @frappe.whitelist(methods=["POST"])
@@ -63,3 +63,33 @@ def history(company_scope):
     rows=frappe.get_all(TURN,filters={"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
         "configuration_revision":str(cfg.modified)},fields=["name"],order_by="creation desc",limit_page_length=100)
     return [_view(c._get(TURN,r.name)) for r in rows]
+
+
+@frappe.whitelist(methods=["POST"])
+def approve_reply(company_scope,turn,consent_note,confirmation):
+    """Convert a reviewed live bot draft into the ordinary consented outbox."""
+    probe._admin()
+    if confirmation!="APPROVE_LIVE_BOT_REPLY":raise ValueError("Explicit draft review required")
+    from . import reply_api
+    with probe._lock():
+        row=c._get(TURN,turn)
+        owner,company,cfg=api._bound(row,company_scope)
+        source=c._get(web.MESSAGE,row.inbound)
+        api._bound(source,company_scope)
+        ch,_,_,_,_,settings=bot_api._context(company_scope,row.channel)
+        conversation=c._get(CONVERSATION,row.conversation)
+        api._bound(conversation,company_scope)
+        if (not settings or int(settings.revision)!=int(row.bot_revision)
+            or source.digest!=row.source_digest or source.channel!=ch.name
+            or conversation.channel!=ch.name or conversation.recipient!=source.sender_address
+            or int(row.channel_revision)!=int(ch.revision)
+            or int(conversation.channel_revision)!=int(ch.revision)
+            or conversation.state!="Open" or row.state!="Open"
+            or row.action not in ("Menu","Reply","Portal guidance","FAQ draft")
+            or not row.draft_reply):
+            raise ValueError("Current unsuppressed bot reply required")
+        consent_api.require(ch,company,source.sender_address,consent_note.strip())
+        inbound=source.name;body=row.draft_reply
+    # The existing prepare API acquires its own site lock and verifies scope,
+    # immutable inbound and one-operation uniqueness. Dispatch rechecks consent.
+    return reply_api.prepare(company_scope,inbound,body,consent_note,True)
