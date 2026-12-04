@@ -9,7 +9,7 @@
     let path=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else path+="?"+new URLSearchParams(data);
-    const r=await fetch(path,opts); if(!r.ok)throw Error("Request failed. Check access, assignment and saved revision.");
+    const r=await window.ConnectUI.request(path,opts); if(!r.ok)throw Error("Request failed. Check access, assignment and saved revision.");
     const out=await r.json(); if(!("message" in out))throw Error("Unexpected response."); return out.message;
   }
   function controls(){
@@ -36,7 +36,7 @@
     for(const c of columns){const th=document.createElement("th");th.textContent=c;head.append(th);}
     el("frozen-head").replaceChildren(head);el("frozen-rows").replaceChildren(...data.review.rows.map(row=>{const tr=document.createElement("tr");for(const c of columns){const td=document.createElement("td");td.textContent=row[c]||"—";tr.append(td);}return tr;}));
     el("approval-detail").hidden=false;
-    const response=await fetch(base+"original?"+new URLSearchParams({name}),{credentials:"same-origin",cache:"no-store"});
+    const response=await window.ConnectUI.request(base+"original?"+new URLSearchParams({name}),{credentials:"same-origin",cache:"no-store"});
     if(!response.ok)throw Error("Original could not be opened.");blob=await response.blob();url=URL.createObjectURL(blob);
     if(blob.type.includes("pdf")){const frame=document.createElement("iframe");frame.title="Original PDF";frame.setAttribute("sandbox","");frame.referrerPolicy="no-referrer";frame.src=url;el("approval-preview").append(frame);}
     else {const img=document.createElement("img");img.alt="Original document";img.src=url;el("approval-preview").append(img);}
