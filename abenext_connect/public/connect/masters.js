@@ -16,6 +16,10 @@
   async function perform(fn){if(busy)return;busy=true;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=true;try{await fn();}catch(e){el("master-status").textContent=e.message;}finally{busy=false;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=false;}}
   async function queue(){
     const rows=await rpc("queue"),box=el("master-queue");box.replaceChildren();
+    const table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
+    table.className="accounting-table connect-record-table";for(const label of ["Master name","Provider","Type","Operation","Status","Action"]){const th=document.createElement("th");th.textContent=label;header.append(th);}head.append(header);table.append(head,body);
+    const wrap=document.createElement("div");wrap.className="accounting-table-wrap";wrap.append(table);box.append(wrap);
+    const empty=document.createElement("p");empty.textContent="No matching master proposals.";empty.className="connect-record-empty";box.append(empty);
     for(const row of rows){
       const item=document.createElement("div"),title=document.createElement("strong"),data=document.createElement("pre");
       title.textContent=row.provider+" · "+row.proposal.kind+" · "+row.proposal.operation+" · "+row.proposal.name+" · "+row.status;
@@ -51,12 +55,19 @@
         const note=document.createElement("textarea");note.placeholder="Review note";note.maxLength=1000;item.append(note);
         for(const decision of ["Approved - blocked","Rejected"]){const b=document.createElement("button");b.textContent=decision;b.addEventListener("click",()=>perform(async()=>{if(!note.value.trim())throw Error("Enter decision note.");await rpc("decide",{name:row.name,decision,note:note.value},true);await queue();}));item.append(b);}
       }
-      box.append(item);
+      const line=document.createElement("tr"),detail=document.createElement("tr"),cell=document.createElement("td");
+      const values=[row.proposal.name,row.provider,row.proposal.kind,row.proposal.operation,row.status];line.dataset.search=values.join(" ").toLocaleLowerCase();
+      for(const value of values){const td=document.createElement("td");td.textContent=value;line.append(td);}
+      const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>{detail.hidden=!detail.hidden;open.textContent=detail.hidden?"Open":"Close";});action.append(open);line.append(action);
+      detail.hidden=true;detail.dataset.detail="1";cell.colSpan=6;cell.append(item);detail.append(cell);body.append(line,detail);
     }
+    function filter(){const needle=el("master-search").value.trim().toLocaleLowerCase();let matches=0;for(const line of body.querySelectorAll("tr[data-search]")){const show=line.dataset.search.includes(needle);line.hidden=!show;if(!show){line.nextElementSibling.hidden=true;line.querySelector("button").textContent="Open";}if(show)matches++;}empty.hidden=matches>0;}
+    el("master-search").oninput=filter;filter();
     el("master-status").textContent=rows.length+" proposals · No financial writes.";
   }
   el("master-refresh").addEventListener("click",()=>perform(queue));
   if(admin){
+    el("master-new").addEventListener("click",()=>{const panel=el("master-create-panel");panel.hidden=!panel.hidden;el("master-new").textContent=panel.hidden?"+ New proposal":"Close proposal form";});
     const v=id=>el(id).value;
     el("master-company").addEventListener("change",()=>perform(async()=>{
       el("master-source").replaceChildren(new Option("Select snapshot",""));
