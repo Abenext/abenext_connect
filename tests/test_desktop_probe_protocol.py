@@ -14,6 +14,20 @@ class DesktopProbeTests(unittest.TestCase):
         self.assertIsNone(root.find("Scheduler"))
         self.assertIsNone(root.find("Password"))
 
+    def test_qwc_metadata_registration_permission(self):
+        xml = p.qwc("https://test.example", "abc", "00000000-0000-0000-0000-000000000001",
+                    "00000000-0000-0000-0000-000000000002", "Diagnostic", registration_write=True)
+        self.assertEqual(ET.fromstring(xml).findtext("IsReadOnly"), "false")
+        self.assertIsNone(ET.fromstring(xml).find("Scheduler"))
+
+    def test_diagnostic_outbound_queries_only(self):
+        query = p.company_query(self.ref, "13", "0")
+        self.assertEqual(p.require_query_only(query), query)
+        self.assertEqual(p.require_query_only(""), "")
+        for tag in ("InvoiceAddRq", "DataExtDefAddRq", "CustomerModRq", "TxnDelRq"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                p.require_query_only(f'<QBXML><QBXMLMsgsRq><{tag}/></QBXMLMsgsRq></QBXML>')
+
     def test_https_required(self):
         with self.assertRaises(ValueError):
             p.qwc("http://test.example", "u", "", "", "")
