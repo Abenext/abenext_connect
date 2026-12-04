@@ -99,23 +99,26 @@ def _customer_delete_blocker(owner):
         return "Customer is linked to the Central Server."
     if frappe.db.exists(COMPANY, {"customer": owner.name}):
         return "Customer has assigned companies. Linked business data must be preserved."
-    # Include Data-based ownership references as well as ordinary Link fields.
-    # A schema or database error fails closed; no force-delete or SQL DELETE.
+    return _linked_record_blocker(CUSTOMER, owner.name, {"customer", "storage_customer"})
+
+
+def _linked_record_blocker(doctype, name, fieldnames):
+    """Conservative reference check, including legacy Data-based ownership fields."""
     for row in frappe.get_all("DocType", filters={"module": "Abenext Connect"},
                               fields=["name", "issingle"]):
-        if row.name == CUSTOMER:
+        if row.name == doctype:
             continue
         meta = frappe.get_meta(row.name)
         for field in meta.fields:
-            if not ((field.fieldname == "customer" and field.fieldtype in ("Data", "Link"))
-                    or (field.fieldtype == "Link" and field.options == CUSTOMER)):
+            if not ((field.fieldname in fieldnames and field.fieldtype in ("Data", "Link"))
+                    or (field.fieldtype == "Link" and field.options == doctype)):
                 continue
             if row.issingle:
-                linked = frappe.db.get_single_value(row.name, field.fieldname) == owner.name
+                linked = frappe.db.get_single_value(row.name, field.fieldname) == name
             else:
-                linked = frappe.db.exists(row.name, {field.fieldname: owner.name})
+                linked = frappe.db.exists(row.name, {field.fieldname: name})
             if linked:
-                return "Customer has linked records in " + row.name + "."
+                return "Linked records must be retained: " + row.name + "."
     return None
 
 
