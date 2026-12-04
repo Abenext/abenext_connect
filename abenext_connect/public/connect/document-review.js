@@ -40,7 +40,7 @@
       options.headers["X-Frappe-CSRF-Token"] = app.dataset.csrf;
       options.body = JSON.stringify(data);
     } else url += "?" + new URLSearchParams(data);
-    const response = await fetch(url, options);
+    const response = await window.ConnectUI.request(url, options);
     if (!response.ok) throw Error("Request failed. Check permissions, document limits and server logs.");
     const result = await response.json();
     if (!("message" in result)) throw Error("Unexpected server response.");
@@ -113,7 +113,7 @@
     el("accounting-type").replaceChildren(...Object.keys(doc.catalog).map(kind => new Option(kind,kind)));
     render(doc.review.kind, doc.review.fields, doc.review.rows);
     el("doc-workspace").hidden = false;
-    const response = await fetch(base+"original?"+new URLSearchParams({name:doc.name}), {credentials:"same-origin",cache:"no-store"});
+    const response = await window.ConnectUI.request(base+"original?"+new URLSearchParams({name:doc.name}), {credentials:"same-origin",cache:"no-store"});
     if (!response.ok) throw Error("Original could not be opened.");
     originalBlob = await response.blob();
     previewUrl = URL.createObjectURL(originalBlob);
