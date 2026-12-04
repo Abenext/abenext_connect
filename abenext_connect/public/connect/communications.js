@@ -66,7 +66,8 @@
    el("comm-attachment-history").replaceChildren();el("comm-delivery-history").replaceChildren();options("comm-attachment-source",[],r=>r.subject);
    clearExtended();el("comm-bot-turn-history").replaceChildren();
    if(!v("comm-company"))return;
-   for(const row of await rpc("history",{company_scope:v("comm-company")},false,conversationBase)){const p=document.createElement("p");p.textContent=row.action+" · "+row.state+" · "+row.reply;el("comm-bot-turn-history").append(p);}
+   for(const row of await rpc("history",{company_scope:v("comm-company")},false,conversationBase)){const p=document.createElement("p");p.textContent=row.action+" · "+row.state+" · "+row.reply;
+     if(row.state==="Open"&&["Menu","Reply","Portal guidance","FAQ draft"].includes(row.action)&&row.reply){const note=document.createElement("input");note.placeholder="Recorded recipient consent reference";note.maxLength=240;const approve=document.createElement("button");approve.textContent="Approve bot reply";approve.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Approve this exact bot draft for the reply outbox? Nothing is sent yet."))return;await rpc("approve_reply",{company_scope:v("comm-company"),turn:row.name,consent_note:note.value,confirmation:"APPROVE_LIVE_BOT_REPLY"},true,conversationBase);await loadInbox();}));p.append(" ",note,approve);}el("comm-bot-turn-history").append(p);}
    for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,webhookBase)){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
      heading.textContent=row.sender+" · "+row.provider;meta.textContent=row.status+" · "+row.source;text.textContent=row.text;
