@@ -78,7 +78,7 @@
       const tr=document.createElement("tr");
       for(const value of [row.name,row.type]){const td=document.createElement("td");td.textContent=value;tr.append(td);}
       const action=document.createElement("td"),b=document.createElement("button");b.type="button";b.textContent="Select";
-      b.addEventListener("click",()=>{if(!busy){el("sf-import-id").value=row.id;el("sf-status").textContent="Selected: "+row.name;for(const line of body.children)line.classList.remove("is-selected");tr.classList.add("is-selected");controls();el("sf-import-id").focus();}});action.append(b);tr.append(action);body.append(tr);
+      b.addEventListener("click",()=>{if(!busy){el("sf-import-id").value=row.id;el("sf-status").textContent="Selected: "+row.name;for(const line of body.children)line.classList.remove("is-selected");tr.classList.add("is-selected");controls();window.ConnectServiceProgress.reveal(app,"sf-import-id");el("sf-import-id").focus();}});action.append(b);tr.append(action);body.append(tr);
     }
     wrap.append(table);
     const p=document.createElement("p");p.textContent=data.items.length+" files and folders listed"+(data.more?"; additional items may exist.":".");
