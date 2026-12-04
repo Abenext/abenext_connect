@@ -141,6 +141,17 @@
     if (!discard()) { el("doc-company").value = active ? active.configuration : ""; return; }
     perform(async () => { reset(); await refresh(); });
   });
+  el("doc-saved").connectDelete = (name, label, report) => perform(async () => {
+    if (dirty) { report("Save or discard unsaved changes first."); return; }
+    try {
+      const doc = await rpc("open_document", {name});
+      if (!window.confirm("Delete private test draft: " + label + "? The original and review history are protected.")) return;
+      await rpc("remove_draft", {name,expected_revision:doc.revision,confirmation:"DELETE_TEST_DRAFT"}, true);
+      if (active && active.name === name) reset();
+      await refresh(active ? active.name : "");
+      report("Test draft deleted.");
+    } catch (error) { report(error.message); }
+  });
   el("doc-saved").addEventListener("change", () => {
     if (!discard()) { el("doc-saved").value = active ? active.name : ""; return; }
     perform(async () => { const name = el("doc-saved").value; if (name) await show(await rpc("open_document", {name})); else reset(); });
