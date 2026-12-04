@@ -9,7 +9,7 @@
     let url=base+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const r=await fetch(url,opts);
+    const r=await window.ConnectUI.request(url,opts);
     if(!r.ok)throw Error(r.status===403?"Customer portal access is not active or permission was revoked.":"Request failed. Contact your administrator.");
     const body=await r.json();if(!("message" in body))throw Error("Invalid response.");return body.message;
   }
