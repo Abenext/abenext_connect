@@ -44,15 +44,22 @@
       const anchor=spec.anchor?byId(spec.anchor):null;
       (anchor||caption).before(panel);
     }
-    function choose(value,text){
-      if(select.disabled)return;
-      const old=select.value;
-      select.value=value;
-      select.dispatchEvent(new Event("change",{bubbles:true}));
-      // Existing handlers may synchronously reject a dirty-form switch.
-      if(select.value!==value){select.value=old;return;}
-      if(detail){detailTitle.textContent=text;panel.hidden=true;detail.hidden=false;}
-      render();
+    let choosing=false;
+    async function choose(value,text){
+      if(select.disabled||choosing)return;
+      choosing=true;
+      try{
+        const old=select.value;
+        if(select.connectBeforeChoose && !(await select.connectBeforeChoose(value)))return;
+        if(select.disabled||select.value!==old)return;
+        select.value=value;
+        select.connectSelectionApproved=true;
+        try{select.dispatchEvent(new Event("change",{bubbles:true}));}
+        finally{select.connectSelectionApproved=false;}
+        if(select.value!==value){select.value=old;return;}
+        if(detail){detailTitle.textContent=text;panel.hidden=true;detail.hidden=false;}
+        render();
+      }finally{choosing=false;}
     }
     if(spec.newRecord){
       openNew=button("+ New "+spec.newRecord,()=>choose("","New "+spec.newRecord),"cta");
