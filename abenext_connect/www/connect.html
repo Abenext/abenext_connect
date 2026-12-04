@@ -7,51 +7,37 @@
   <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css">
 </head>
 <body>
-  <header>{% include 'templates/includes/connect_brand.html' %}<small>Integration workspace · Private development</small></header>
+  <header>{% include 'templates/includes/connect_brand.html' %}<small>Administrator workspace</small></header>
   {% if allowed %}
   <main class="layout">
     {% set active_page = 'overview' %}{% include 'templates/includes/connect_nav.html' %}
     <section id="overview">
-      <div class="connect-dashboard-hero"><p class="eyebrow">Workspace · Finance &amp; documents</p><h1>Connect <span>Dashboard</span></h1><p>Manage QuickBooks, document review and ShareFile integrations in one workspace.</p><small>Private workspace · Administrator only</small></div>
-      <h2 class="connect-section-heading">Live integration setup</h2>
-      <article class="connect-release-status">
-        <p>Actual records on this site. Saved settings do not prove a provider connection, central license or production authorization.</p>
-        <div class="connect-release-grid">
-          {% for item in setup_inventory %}
-          <div><small>{{ item.label | e }}</small><strong>{% if item.count is none %}Unavailable{% else %}{{ item.count }}{% endif %}</strong><p>{{ item.status | e }}</p><a href="{{ item.route | e }}">Open setup</a></div>
-          {% endfor %}
-        </div>
-      </article>
-      <h2 class="connect-section-heading">Quick access</h2>
-      <div class="connect-shortcuts">
-        {% for title,description,url,tag in [
-          ("Customers & Readiness","Register customers and bind companies","/connect-customers","CU"),
-          ("QuickBooks Setup","Configure Desktop or Online connections","/connect-quickbooks","QB"),
-          ("Master Data","Review Add / Update proposals","/connect-masters","MD"),
-          ("Master Synchronization","Compare captured records and resolve conflicts","/connect-master-sync","SY"),
-          ("Documents & OCR","Review private accounting documents","/connect-document-review","DO"),
-          ("Accounting Approvals","Review frozen document evidence","/connect-accounting-approvals","AP"),
-          ("ShareFile","Configure authorized folder access","/connect-sharefile","SF"),
-          ("WhatsApp & Twilio","Configure provider channels, credentials and bot","/connect-communications","WA"),
-          ("Customer Portal","Open the separate customer workspace","/connect-client","CP")
-        ] %}<a class="connect-shortcut" href="{{ url }}"><span class="connect-shortcut-mark" aria-hidden="true">{{ tag }}</span><div><h3>{{ title }}</h3><p>{{ description }}</p></div><span aria-hidden="true" class="connect-shortcut-arrow">›</span></a>{% endfor %}
+      <div class="connect-dashboard-hero connect-simple-hero"><p class="eyebrow">Abenext Connect</p><h1>Your workspace</h1><p>Connect your business tools and manage documents, accounts and messages in one place.</p><a class="cta" href="/connect-customers">Manage customers</a></div>
+      <h2 class="connect-section-heading">What would you like to do?</h2>
+      <div class="connect-simple-actions">
+        {% for title,description,url,tag,action in [
+          ("Customers","Add a customer or manage their companies.","/connect-customers","CU","Open customers"),
+          ("QuickBooks","Connect Desktop or Online accounting.","/connect-quickbooks","QB","Connect QuickBooks"),
+          ("Documents","Upload, review and organize documents.","/connect-document-review","DO","Open documents"),
+          ("Approvals","Review accounting documents before posting.","/connect-accounting-approvals","AP","Review documents"),
+          ("ShareFile","Connect a folder and exchange approved files.","/connect-sharefile","SF","Connect ShareFile"),
+          ("WhatsApp & Email","Manage channels and customer messages.","/connect-communications","WA","Open communications"),
+          ("Customer Portal","Open the separate customer workspace.","/connect-client","CP","Open portal")
+        ] %}<a class="connect-simple-action" href="{{ url }}"><span class="connect-shortcut-mark" aria-hidden="true">{{ tag }}</span><h3>{{ title }}</h3><p>{{ description }}</p><strong>{{ action }} <span aria-hidden="true">›</span></strong></a>{% endfor %}
       </div>
-      <article class="connect-release-status"><h2>Workspace status</h2><div class="connect-release-grid"><div><small>Financial posting</small><strong>Locked</strong></div><div><small>Customer access</small><strong>License required</strong></div><div><small>Provider setup</small><strong>Verification required</strong></div></div><p>Read-only diagnostics and review preparation are available. Production actions remain gated.</p></article>
-      <h2 class="connect-section-heading connect-capabilities-heading">Product capabilities</h2>
-      <p>Workspace availability is not a live provider test or commercial activation. All production entitlements remain disabled.</p>
-      <div class="cards connect-capabilities">
-        {% for item in modules %}
-        <article id="{{ item.code }}"><small class="connect-module-status">{{ item.status }}</small><h2>{{ item.title }}</h2><p>{{ item.description }}</p>{% if item.route %}<a class="connect-module-link" href="{{ item.route }}">Open workspace <span aria-hidden="true">›</span></a>{% else %}<span class="connect-module-pending">No workspace in this release</span>{% endif %}</article>
-        {% endfor %}
-      </div>
-      <article class="connect-testing-guide"><h2>Start integration testing</h2><ol>
-        <li><a href="/connect-quickbooks">Save a test QuickBooks configuration</a> using an authorized test company.</li>
-        <li><a href="/connect-customers">Register a customer and bind its configuration</a>. Verify ownership before binding existing records.</li>
-        <li>Verify <a href="/connect-desktop">Desktop</a> or <a href="/connect-online">Online</a> read-only capture.</li>
-        <li>Review <a href="/connect-masters">master proposals</a> and <a href="/connect-document-review">test documents</a>.</li>
-        <li>Verify <a href="/connect-sharefile">ShareFile</a> authorization and a test folder.</li>
-        <li>Review <a href="/connect-customers">company readiness</a>. Do not enable operator flags without real verification.</li>
-      </ol><p>Use fictional or explicitly authorized test data. No live posting or customer portal activation is authorized by this guide.</p></article>
+      <article class="connect-next-steps"><h2>Getting started</h2><p>Set up each customer before connecting their services. You can return to these steps at any time.</p><ol>
+        <li><a href="/connect-customers">Add your customer</a><span>Register a name and customer code.</span></li>
+        <li><a href="/connect-quickbooks">Add a QuickBooks company</a><span>Choose Desktop or Online, then save and assign the company to your customer.</span></li>
+        <li><a href="/connect-customers">Assign the company to your customer</a><span>Open the customer and select the saved company configuration.</span></li>
+        <li><a href="/connect-sharefile">Connect your other services</a><span>Configure ShareFile or <a href="/connect-communications">WhatsApp and email</a> as needed.</span></li>
+      </ol></article>
+      <details class="connect-advanced"><summary>Administrator details &amp; setup status</summary>
+        <article><h2>Saved setup records</h2><p>These are saved settings, not verified connections.</p><div class="connect-release-grid">
+          {% for item in setup_inventory %}<div><small>{{ item.label | e }}</small><strong>{% if item.count is none %}Unavailable{% else %}{{ item.count }}{% endif %}</strong><p>{{ item.status | e }}</p><a href="{{ item.route | e }}">Open setup</a></div>{% endfor %}
+        </div></article>
+        <article><h2>Release readiness</h2><p>Provider acceptance, production authorization and customer access require separate verification. Central licensing is not activated.</p><div class="cards connect-capabilities">{% for item in modules %}<article id="{{ item.code }}"><small class="connect-module-status">{{ item.status }}</small><h2>{{ item.title }}</h2><p>{{ item.description }}</p>{% if item.route %}<a class="connect-module-link" href="{{ item.route }}">Open workspace</a>{% else %}<span class="connect-module-pending">No workspace in this release</span>{% endif %}</article>{% endfor %}</div></article>
+        <article><h2>Advanced accounting tools</h2><div class="doc-actions"><a href="/connect-desktop">Desktop Connector</a><a href="/connect-online">QuickBooks Online</a><a href="/connect-masters">Master Data</a><a href="/connect-master-sync">Master Synchronization</a></div></article>
+      </details>
     </section>
   </main>
   {% elif is_guest %}
