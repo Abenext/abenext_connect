@@ -168,7 +168,20 @@ def status(name, username):
     state = _read(username)
     if not state or state["configuration"] != doc.name or state.get("configuration_modified") != str(doc.modified):
         return {"status": "Expired or unavailable", "connection_verified": False}
+    # Return only aggregate progress, not partial master identities or credentials.
+    capture = state.get("import_state") if state.get("mode") == "snapshot" else None
+    progress = None
+    if capture is not None:
+        counts = {kind: 0 for kind in capture["kinds"]}
+        for row in capture["rows"]:
+            counts[row["kind"]] += 1
+        progress = {"counts": counts, "total": len(capture["rows"]),
+                    "completed_types": capture["index"], "types": len(capture["kinds"]),
+                    "current_type": "" if capture["done"] else capture["kinds"][capture["index"]],
+                    "pages": capture["pages"]}
     return {"status": state["status"],
+            "progress": progress, "company_verified": bool(state.get("company_verified")),
+            "expires_in": max(0, int(state["expires"] - time.time())),
             "connection_verified": state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete"),
             "snapshot": importer.summary(state["import_state"]) if state["status"] == "Snapshot complete" else None,
             "master_result": state.get("master_result") if state["status"]=="Master preflight complete" else None,
