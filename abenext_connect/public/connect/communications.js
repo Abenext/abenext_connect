@@ -79,7 +79,7 @@
      const tr=make("tr");if(row.name===v("comm-channel"))tr.className="is-selected";
      const name=make("td"),label=make("span",undefined,"connect-channel-brand");label.append(brand(row.provider),make("span",row.provider));name.append(label);
      const action=make("td"),b=make("button","Open");b.type="button";b.disabled=busy;b.addEventListener("click",()=>{if(busy)return;el("comm-channel").value=row.name;el("comm-channel").dispatchEvent(new Event("change"));});action.className="connect-table-action-cell";const remove=make("button","Delete","connect-menu-danger");remove.type="button";remove.disabled=busy;
-     remove.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Delete unused channel "+row.provider+" · "+row.identity+"?"))return;const result=await rpc("delete_channel",{company_scope:v("comm-company"),channel:row.name,expected_revision:row.revision,confirmation:"DELETE_UNUSED_CONNECT_CHANNEL"},true);if(!result.deleted){el("comm-status").textContent=result.reason||"Deletion blocked.";return;}await loadChannels();el("comm-status").textContent="Channel deleted.";}));
+     remove.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Delete unused channel "+row.provider+" · "+row.identity+"?"))return;const result=await rpc("delete_channel",{company_scope:v("comm-company"),channel:row.name,expected_revision:row.revision,confirmation:"DELETE_UNUSED_CONNECT_CHANNEL"},true);if(!result.deleted){el("comm-status").textContent=result.reason||"Deletion blocked.";return;}await loadChannels();el("comm-status").textContent="Channel deleted.";}));
      const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+row.provider+" "+row.identity,[b,remove]):b;more.disabled=busy;action.append(more);
      const identity=make("td"),link=make("button",row.identity||"Open account","connect-record-name");link.type="button";link.disabled=busy;link.addEventListener("click",()=>b.click());identity.append(link);
      tr.append(name,identity,make("td",row.adapter_status||"Saved"),action);body.append(tr);
@@ -185,7 +185,7 @@
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
    updateWorkspace(selected);renderConversations();
  }
- async function perform(fn){if(busy)return;busy=true;controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent&&v("comm-company"))el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
+ async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent&&v("comm-company"))el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){window.ConnectUI.notify(e.message);el("comm-status").textContent=e.message;}finally{finish();busy=false;controls();}}
  async function loadInbox(){
    clearConversations();
    const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
@@ -193,7 +193,7 @@
    clearExtended();el("comm-bot-turn-history").replaceChildren();
    if(!v("comm-company"))return;
    for(const row of await rpc("history",{company_scope:v("comm-company")},false,conversationBase)){const p=document.createElement("p");p.textContent=row.action+" · "+row.state+" · "+row.reply;
-     if(row.state==="Open"&&["Menu","Reply","Portal guidance","FAQ draft"].includes(row.action)&&row.reply){const note=document.createElement("input");note.placeholder="Recorded recipient consent reference";note.maxLength=240;const approve=document.createElement("button");approve.textContent="Approve bot reply";approve.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Approve this exact bot draft for the reply outbox? Nothing is sent yet."))return;await rpc("approve_reply",{company_scope:v("comm-company"),turn:row.name,consent_note:note.value,confirmation:"APPROVE_LIVE_BOT_REPLY"},true,conversationBase);await loadInbox();}));p.append(" ",note,approve);}el("comm-bot-turn-history").append(p);}
+     if(row.state==="Open"&&["Menu","Reply","Portal guidance","FAQ draft"].includes(row.action)&&row.reply){const note=document.createElement("input");note.placeholder="Recorded recipient consent reference";note.maxLength=240;const approve=document.createElement("button");approve.textContent="Approve bot reply";approve.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Approve this exact bot draft for the reply outbox? Nothing is sent yet."))return;await rpc("approve_reply",{company_scope:v("comm-company"),turn:row.name,consent_note:note.value,confirmation:"APPROVE_LIVE_BOT_REPLY"},true,conversationBase);await loadInbox();}));p.append(" ",note,approve);}el("comm-bot-turn-history").append(p);}
    for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,webhookBase)){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
      heading.textContent=row.sender+" · "+row.provider;meta.textContent=row.status+" · "+row.source;text.textContent=row.text;
@@ -202,11 +202,11 @@
      const reply=document.createElement("textarea"),note=document.createElement("input"),button=document.createElement("button");
      reply.placeholder="Draft reply";reply.maxLength=1600;note.placeholder="Documented consent reference";note.maxLength=240;button.textContent="Prepare blocked reply";
      button.addEventListener("click",()=>perform(async()=>{
-       if(!window.confirm("Confirm documented recipient consent and local draft only. No send."))return;
+       if(!await window.ConnectUI.confirm("Confirm documented recipient consent and local draft only. No send."))return;
        await rpc("prepare",{company_scope:v("comm-company"),inbound:row.name,body:reply.value,consent_note:note.value,consent:true},true,replyBase);await loadInbox();
      }));
      function consentButton(granted){const b=document.createElement("button");b.textContent=granted?"Record documented consent":"Revoke consent";b.addEventListener("click",()=>perform(async()=>{
-       if(!window.confirm(granted?"Confirm independently documented recipient consent.":"Confirm recipient opt-out or revocation."))return;
+       if(!await window.ConnectUI.confirm(granted?"Confirm independently documented recipient consent.":"Confirm recipient opt-out or revocation."))return;
        await rpc("update",{company_scope:v("comm-company"),channel:row.channel,recipient:row.sender,granted,evidence:note.value,confirmation:"CONFIRM_DOCUMENTED_RECIPIENT_CONSENT_STATE"},true,consentBase);
        el("comm-status").textContent=granted?"Consent recorded for up to 24 hours.":"Consent revoked.";
      }));return b;}
@@ -215,8 +215,8 @@
    renderConversations();
    for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
      const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body+(row.provider_status?" · Provider: "+row.provider_status:"");
-     if(row.commissioning_send_enabled&&!row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send live reply";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Send this exact approved WhatsApp reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send_reply",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_COMMISSIONING_REPLY"},true,liveTwilioBase);await loadInbox();}));p.append(" ",b);}
-     if(row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send one approved reply";b.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Send this exact consented reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY"},true,row.provider==="360dialog WhatsApp"?"/api/method/abenext_connect.communications.extra_send_api.":sendBase);await loadInbox();}));p.append(" ",b);}
+     if(row.commissioning_send_enabled&&!row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send live reply";b.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Send this exact approved WhatsApp reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send_reply",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_COMMISSIONING_REPLY"},true,liveTwilioBase);await loadInbox();}));p.append(" ",b);}
+     if(row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send one approved reply";b.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Send this exact consented reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY"},true,row.provider==="360dialog WhatsApp"?"/api/method/abenext_connect.communications.extra_send_api.":sendBase);await loadInbox();}));p.append(" ",b);}
      if(row.delivery_refresh_enabled){const b=document.createElement("button");b.textContent="Refresh Twilio delivery";b.addEventListener("click",()=>perform(async()=>{await rpc("refresh_twilio_delivery",{company_scope:v("comm-company"),draft:row.name},true,sendBase);await loadInbox();}));p.append(" ",b);}outbox.append(p);
    }
    const imported=await rpc("inbox",{company_scope:v("comm-company")},false,emailBase);
@@ -250,11 +250,11 @@
  el("comm-company").addEventListener("change",()=>perform(loadChannels));
  el("comm-provider").addEventListener("change",controls);el("comm-channel").addEventListener("change",()=>{clearWebhook();clearChannelDetails();controls();});
  el("comm-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm this test channel belongs to the selected company. No provider connection."))return;
+   if(!await window.ConnectUI.confirm("Confirm this test channel belongs to the selected company. No provider connection."))return;
    await rpc("configure",{company_scope:v("comm-company"),provider:v("comm-provider"),identity:v("comm-provider")==="Frappe Email"?"":v("comm-identity"),email_account:v("comm-provider")==="Frappe Email"?v("comm-email"):"",confirmation:"CONFIRM_TEST_CHANNEL_OWNERSHIP"},true);await loadChannels();
  }));
  el("comm-add").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm all message content is fictional."))return;
+   if(!await window.ConnectUI.confirm("Confirm all message content is fictional."))return;
    await rpc("create_sample",{company_scope:v("comm-company"),channel:v("comm-channel"),reference:v("comm-ref"),sender:v("comm-sender"),text:v("comm-text"),confirmation:"FICTIONAL_LOCAL_SAMPLE_ONLY"},true);await loadInbox();
  }));
  function clearWebhook(){for(const id of ["comm-webhook-url","comm-webhook-account","comm-webhook-secret","comm-webhook-token"])el(id).value="";el("comm-webhook-requested").checked=false;el("comm-webhook-status").textContent="";}
@@ -267,25 +267,25 @@
  function selection(){return {company_scope:v("comm-company"),channel:v("comm-channel")};}
  el("comm-webhook-load").addEventListener("click",()=>perform(async()=>renderWebhook(await rpc("status",selection(),false,webhookBase))));
  el("comm-webhook-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm exact provider account and channel ownership. No outgoing messages."))return;
+   if(!await window.ConnectUI.confirm("Confirm exact provider account and channel ownership. No outgoing messages."))return;
    try{renderWebhook(await rpc("configure",{...selection(),provider_account:v("comm-webhook-account"),signing_secret:v("comm-webhook-secret"),verify_token:v("comm-webhook-token"),requested:el("comm-webhook-requested").checked,confirmation:"CONFIRM_WHATSAPP_ACCOUNT_OWNERSHIP"},true,webhookBase));}
    finally{el("comm-webhook-secret").value="";el("comm-webhook-token").value="";}
  }));
  el("comm-webhook-disable").addEventListener("click",()=>perform(async()=>renderWebhook(await rpc("disable",selection(),true,webhookBase))));
  el("comm-email-import").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm this dedicated mailbox and exact message belong to the selected company. Plain text only."))return;
+   if(!await window.ConnectUI.confirm("Confirm this dedicated mailbox and exact message belong to the selected company. Plain text only."))return;
    await rpc("import_received",{company_scope:v("comm-company"),channel:v("comm-channel"),communication:v("comm-email-source"),confirmation:"CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP"},true,emailBase);await loadInbox();
  }));
  el("comm-attachment-source").addEventListener("change",controls);
  el("comm-attachment-submit").addEventListener("click",()=>perform(async()=>{
    const file=el("comm-attachment-file").files[0];if(!file||file.size<1||file.size>5*1024*1024)throw Error("Select a PDF, PNG or JPEG up to 5 MiB.");
-   if(!window.confirm("Confirm this exact file belongs to the selected imported email and is authorized for private processing."))return;
+   if(!await window.ConnectUI.confirm("Confirm this exact file belongs to the selected imported email and is authorized for private processing."))return;
    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=()=>reject(Error("Unable to read file"));reader.readAsDataURL(file);});
    await rpc("submit",{company_scope:v("comm-company"),email_import:v("comm-attachment-source"),filename:file.name,content_base64:encoded,confirmation:"CONFIRM_EXACT_AUTHORIZED_EMAIL_ATTACHMENT"},true,attachmentBase);
    el("comm-attachment-file").value="";await loadInbox();
  }));
  el("comm-delivery-prepare").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm this existing grant is for the intended authenticated portal recipient. No send."))return;
+   if(!await window.ConnectUI.confirm("Confirm this existing grant is for the intended authenticated portal recipient. No send."))return;
    await rpc("prepare",{company_scope:v("comm-company"),grant:v("comm-delivery-grant"),confirmation:"CONFIRM_AUTHENTICATED_PORTAL_RECIPIENT"},true,deliveryBase);await loadInbox();
  }));
  function clearExtended(){
@@ -307,7 +307,7 @@
    for(const row of await rpc("history",scope,false,mediaBase)){
      const p=document.createElement("p");p.textContent=row.filename+" · "+row.status+(row.draft?" · "+row.draft:"");
      if(row.status==="Received"){const b=document.createElement("button");b.textContent="Queue verified download";b.addEventListener("click",()=>perform(async()=>{
-       if(!window.confirm("Confirm authorized download of the signed media receipt. File must pass isolated screening."))return;
+       if(!await window.ConnectUI.confirm("Confirm authorized download of the signed media receipt. File must pass isolated screening."))return;
        await rpc("queue",{...scope,receipt:row.name,confirmation:row.provider==="Twilio WhatsApp"?"CONFIRM_AUTHORIZED_TWILIO_MEDIA":"CONFIRM_AUTHORIZED_META_MEDIA"},true,mediaBase);await loadInbox();
      }));p.append(" ",b);}el("comm-media-list").append(p);
    }
@@ -321,17 +321,17 @@
  function showSchedule(result){el("comm-email-auto-request").checked=result.requested;el("comm-email-auto-result").textContent=result.status+" · "+(result.effective?"Effective":"Gated or disabled")+" · Cursor "+(result.cursor||"not set");}
  el("comm-email-auto-status").addEventListener("click",()=>perform(async()=>showSchedule(await rpc("status",selection(),false,autoBase))));
  el("comm-email-auto-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm dedicated mailbox ownership and prospective automatic received-text intake. No send."))return;
+   if(!await window.ConnectUI.confirm("Confirm dedicated mailbox ownership and prospective automatic received-text intake. No send."))return;
    showSchedule(await rpc("configure",{...selection(),requested:el("comm-email-auto-request").checked,confirmation:"CONFIRM_DEDICATED_MAILBOX_AUTOMATION"},true,autoBase));
  }));
  el("comm-media-configure").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm exact Meta account credential and operator-approved Graph version."))return;
+   if(!await window.ConnectUI.confirm("Confirm exact Meta account credential and operator-approved Graph version."))return;
    try{await rpc("configure",{...selection(),access_token:v("comm-media-token"),graph_version:v("comm-media-version"),confirmation:"CONFIRM_META_MEDIA_ACCOUNT"},true,mediaBase);}
    finally{el("comm-media-token").value="";}
  }));
  el("comm-call-member").addEventListener("change",controls);
  el("comm-call-prepare").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm the intended recipient and documented call consent. Local handoff only; no dial."))return;
+   if(!await window.ConnectUI.confirm("Confirm the intended recipient and documented call consent. Local handoff only; no dial."))return;
    await rpc("prepare",{company_scope:v("comm-company"),membership:v("comm-call-member"),phone:v("comm-call-phone"),purpose:v("comm-call-purpose"),consent_reference:v("comm-call-consent"),confirmation:"CONFIRM_APPROVED_RECIPIENT_CALL_CONSENT"},true,callBase);
    await loadInbox();
  }));
@@ -368,7 +368,7 @@
  }));
  el("comm-bot-reset").addEventListener("click",()=>{botState={opted_out:false,handed_over:false};el("comm-bot-output").textContent="Local conversation reset.";});
  el("comm-twilio-media-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm the exact Twilio account and API key."))return;
+   if(!await window.ConnectUI.confirm("Confirm the exact Twilio account and API key."))return;
    try{await rpc("configure_twilio",{...selection(),api_key_sid:v("comm-twilio-media-key"),api_key_secret:v("comm-twilio-media-secret"),confirmation:"CONFIRM_TWILIO_MEDIA_ACCOUNT"},true,mediaBase);}
    finally{el("comm-twilio-media-secret").value="";}
  }));
@@ -379,7 +379,7 @@
  }
  el("comm-twilio-window-arm").addEventListener("click",()=>perform(async()=>{
    const recipient=v("comm-twilio-window-recipient").trim();
-   if(!window.confirm("Enable signed live WhatsApp intake and individual approved replies for "+recipient+" for one hour?"))return;
+   if(!await window.ConnectUI.confirm("Enable signed live WhatsApp intake and individual approved replies for "+recipient+" for one hour?"))return;
    await rpc("arm",{...selection(),recipient,confirmation:"AUTHORIZE_ONE_HOUR_TWILIO_COMMISSIONING"},true,liveTwilioBase);
    renderTwilioWindow(await rpc("status",selection(),false,liveTwilioBase));await loadInbox();
  }));
@@ -392,7 +392,7 @@
  }));
  el("comm-twilio-live-import").addEventListener("click",()=>perform(async()=>{
    el("comm-twilio-live-status").textContent="";
-   if(!window.confirm("Import this one real incoming WhatsApp text into the selected company?"))return;
+   if(!await window.ConnectUI.confirm("Import this one real incoming WhatsApp text into the selected company?"))return;
    const result=await rpc("import_message",{...selection(),sender:v("comm-twilio-live-sender").trim(),message_sid:v("comm-twilio-live-sid").trim(),confirmation:"AUTHORIZE_ONE_REAL_INBOUND_TWILIO_TEXT"},true,"/api/method/abenext_connect.communications.live_twilio.");
    el("comm-twilio-live-status").textContent=result.provider_verified&&result.imported?"Twilio message verified and saved. No reply sent.":"Import not verified.";
    await loadInbox();
@@ -400,11 +400,11 @@
  function renderKnowledge(result){knowledgeRevision=result.revision;el("comm-faq-list").replaceChildren();for(const row of result.knowledge)addFaq(row);el("comm-ai-knowledge").value=JSON.stringify(result.knowledge,null,2);el("comm-ai-output").textContent=result.reason;}
  el("comm-ai-load").addEventListener("click",()=>perform(async()=>renderKnowledge(await rpc("load",selection(),false,aiBase))));
  el("comm-ai-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm FAQ contains public business information only."))return;
+   if(!await window.ConnectUI.confirm("Confirm FAQ contains public business information only."))return;
    renderKnowledge(await rpc("save",{...selection(),knowledge:faqValues(),expected_revision:knowledgeRevision,confirmation:"CONFIRM_PUBLIC_FAQ_ONLY"},true,aiBase));
  }));
  el("comm-ai-test").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm fictional test question only."))return;
+   if(!await window.ConnectUI.confirm("Confirm fictional test question only."))return;
    const r=await rpc("preview",{...selection(),message:v("comm-bot-input"),...botState,confirmation:"FICTIONAL_LOCAL_BOT_TEST"},true,aiBase);
    el("comm-ai-output").textContent=r.action+"\n"+r.reply+"\nNo AI invocation or send.";
  }));
@@ -415,13 +415,13 @@
  }
  el("comm-extra-load").addEventListener("click",()=>perform(async()=>showExtra(await rpc("load",selection(),false,extraBase))));
  el("comm-extra-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm this provider account belongs to the selected company."))return;
+   if(!await window.ConnectUI.confirm("Confirm this provider account belongs to the selected company."))return;
    const settings=Object.fromEntries(Array.from(el("comm-extra-fields").querySelectorAll("[data-provider-field]"),node=>[node.dataset.providerField,node.value.trim()]));
    try{showExtra(await rpc("save",{...selection(),settings,credential:v("comm-extra-secret"),expected_generation:extraGeneration,confirmation:"CONFIRM_PROVIDER_ACCOUNT_OWNERSHIP"},true,extraBase));}
    finally{el("comm-extra-secret").value="";}
  }));
  el("comm-extra-test").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Authorize one read-only API access check? No message will be sent."))return;
+   if(!await window.ConnectUI.confirm("Authorize one read-only API access check? No message will be sent."))return;
    showExtra(await rpc("test_connection",{...selection(),confirmation:"AUTHORIZE_READ_ONLY_PROVIDER_CHECK"},true,extraBase));
  }));
  el("comm-interactive-preview").addEventListener("click",()=>perform(async()=>{
@@ -429,7 +429,7 @@
    el("comm-interactive-result").textContent=JSON.stringify(r,null,2);
  }));
  el("comm-template-check").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Check one provider template? No message sent."))return;
+   if(!await window.ConnectUI.confirm("Check one provider template? No message sent."))return;
    const r=await rpc("check_template",{...selection(),name:v("comm-template-name"),language:v("comm-template-language"),confirmation:"AUTHORIZE_META_TEMPLATE_LOOKUP"},true,interactiveBase);
    el("comm-interactive-result").textContent=JSON.stringify(r,null,2);
  }));
@@ -437,7 +437,7 @@
  function showExtraCallback(result){callbackGeneration=result.generation;el("comm-extra-callback-url").value=result.callback_url;el("comm-extra-callback-user").value=result.callback_user;el("comm-extra-callback-secret").value="";el("comm-extra-callback-requested").checked=result.requested;el("comm-extra-callback-status").textContent=(result.configured?"Configuration saved":"Not configured")+" · Live provider verification pending.";}
  el("comm-extra-callback-load").addEventListener("click",()=>perform(async()=>showExtraCallback(await rpc("status",selection(),false,extraCallbackBase))));
  el("comm-extra-callback-save").addEventListener("click",()=>perform(async()=>{
-   if(!window.confirm("Confirm exact callback ownership and provider authentication configuration."))return;
+   if(!await window.ConnectUI.confirm("Confirm exact callback ownership and provider authentication configuration."))return;
    try{showExtraCallback(await rpc("configure",{...selection(),callback_user:v("comm-extra-callback-user"),signing_secret:v("comm-extra-callback-secret"),requested:el("comm-extra-callback-requested").checked,expected_generation:callbackGeneration,confirmation:"CONFIRM_PROVIDER_CALLBACK_OWNERSHIP"},true,extraCallbackBase));}
    finally{el("comm-extra-callback-secret").value="";}
  }));
