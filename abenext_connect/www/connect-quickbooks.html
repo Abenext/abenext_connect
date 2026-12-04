@@ -63,11 +63,11 @@
 <h2>Automatic read test</h2><p>One scheduled read-only test per site, expires after 24 hours. Select 15 minutes, 30 minutes or Hourly, save configuration and enter the exact company file above. Replaces any prior test. No accounting writes.</p>
 <div class="qb-actions"><button type="button" id="schedule-enable" disabled>Generate scheduled QWC</button><button type="button" id="schedule-disable">Disable schedule</button><button type="button" id="schedule-refresh">Refresh status</button></div>
 <p id="schedule-status" role="status" aria-live="polite">Checking schedule…</p>
-<div id="schedule-credentials" hidden><label for="schedule-password">Scheduled test password (shown once)</label><input id="schedule-password" readonly autocomplete="off" spellcheck="false"><button type="button" id="schedule-download">Download scheduled .qwc</button><p>Import this separate registration, enter its password, authorize read-only access and select Update Selected first. Enable Auto-Run only after a successful manual test. Keep Web Connector available. Disable and remove registration when finished.</p></div>
+<div id="schedule-credentials" hidden><label for="schedule-password">Scheduled test password (shown once)</label><input id="schedule-password" readonly autocomplete="off" spellcheck="false"><button type="button" id="schedule-download">Download scheduled .qwc</button><p>Import this separate registration, enter its password, authorize QuickBooks read/write access for FileID registration (scheduled accounting requests remain query-only), and select Update Selected first. Enable Auto-Run only after a successful manual test. Keep Web Connector available. Disable and remove registration when finished.</p></div>
 <p>Online authorization is managed in the QuickBooks Online connection screen.</p>
 </article></details>
 </div>
 </section></main>
-<script src="/assets/abenext_connect/connect/table-actions.js?v=1" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=live-progress-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=compact-6" defer></script>
+<script src="/assets/abenext_connect/connect/table-actions.js?v=1" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=scheduled-registration-2" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=compact-6" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/connect-login?next=/connect-quickbooks">Sign in</a></main>{% endif %}
 </body></html>
