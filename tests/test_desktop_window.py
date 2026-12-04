@@ -31,6 +31,7 @@ def load_probe(cache):
     frappe.cache = lambda: cache
     frappe.local = types.SimpleNamespace(site="test.example")
     frappe.session = types.SimpleNamespace(user="Administrator")
+    frappe.request = types.SimpleNamespace(method="POST")
     frappe.db = types.SimpleNamespace(get_value=lambda *args: "revision1")
     api = types.ModuleType("abenext_connect.api")
     api.foundation_access = lambda user: user == "Administrator"
@@ -121,6 +122,20 @@ class WindowTests(unittest.TestCase):
         scheduled = types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None)
         with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": scheduled}):
             self.assertEqual(self.p.soap()[1]["status"], 403)
+
+    def test_certificate_preflight_never_opens_session(self):
+        self.p.stop()
+        for method in ("GET", "HEAD"):
+            with self.subTest(method=method):
+                self.p.frappe.request.method = method
+                with patch.object(self.p, "_active", side_effect=AssertionError("preflight must not read session")), \
+                     patch.object(self.p, "_authenticate", side_effect=AssertionError("preflight must not authenticate")), \
+                     patch.object(self.p.protocol, "parse_soap", side_effect=AssertionError("preflight must not parse SOAP")):
+                    body, response = self.p.soap()
+                self.assertEqual(response["status"], 200)
+                self.assertEqual(response["headers"]["Cache-Control"], "no-store")
+                self.assertEqual(body, ("QuickBooks Web Connector endpoint" if method == "GET" else "",))
+                self.assertIsNone(self.p._active())
 
     def test_old_window_replaced(self):
         self.cache.set_value(self.p.ACTIVE, "c" * 32)
