@@ -40,11 +40,15 @@
  function updateWorkspace(selected){
    const provider=selected?.provider||"",email=provider==="Frappe Email",twilio=provider==="Twilio WhatsApp",meta=provider==="Meta WhatsApp";
    for(const b of app.querySelectorAll("[data-provider]"))b.setAttribute("aria-pressed",String(b.dataset.provider===v("comm-provider")));
-   el("comm-new-channel").disabled=busy||!v("comm-company");
+   const hasCustomer=!!v("comm-customer"), hasCompany=!!v("comm-company");
+   const noCompanies=hasCustomer&&!Array.from(el("comm-company").options).some(option=>!!option.value);
+   el("comm-company-help").hidden=busy||!noCompanies;
+   el("comm-add-company-link").hidden=busy||!noCompanies;
+   el("comm-new-channel").disabled=busy||!hasCompany;
    el("comm-channel-settings").hidden=!selected;
    el("comm-open-bot").hidden=email;
    el("comm-channel-title").textContent=selected?provider+" · "+selected.identity:"Connection settings";
-   el("comm-selected-context").textContent=selected?"Selected channel: "+provider+" · "+selected.identity:"No channel selected. Open Connections to choose one.";
+   el("comm-selected-context").textContent=selected?"Selected channel: "+provider+" · "+selected.identity:noCompanies?"Assign a company to this customer before adding a channel.":!hasCustomer?"Select a customer to get started.":!hasCompany?"Select a company to continue.":"No channel selected. Open Connections to choose one.";
    el("comm-bot-context").textContent=selected&&!email?"Bot channel: "+provider+" · "+selected.identity+". Load saved settings to edit.":"Choose a saved WhatsApp channel in Connections, then load its bot settings.";
    el("comm-account-caption").textContent=twilio?"Twilio Account SID":"WhatsApp Business Account ID";
    el("comm-secret-caption").textContent=twilio?"Twilio Auth Token":"Meta app secret";
@@ -121,7 +125,7 @@
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
    updateWorkspace(selected);renderConversations();
  }
- async function perform(fn){if(busy)return;busy=true;controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent)el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
+ async function perform(fn){if(busy)return;busy=true;controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent&&v("comm-company"))el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){el("comm-status").textContent=e.message;}finally{busy=false;controls();}}
  async function loadInbox(){
    clearConversations();
    const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
