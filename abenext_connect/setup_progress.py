@@ -22,7 +22,7 @@ def _steps(customer, cfg, binding, snapshot, schedule, mappings, sharefile, chan
     read_ok = bool(snapshot or online)
     add("QuickBooks connection", "/connect-online" if provider == "Online" else "/connect-quickbooks",
         "done" if read_ok else "running" if schedule == "Reading" else "pending",
-        "Verified read snapshot saved." if snapshot else "Online company verified; authorization recorded." if online else "Verify the selected company through a provider connection.")
+        "Verified read snapshot saved." if snapshot else "Online company verified; environment and current access require separate checks." if online else "Verify the selected company through a provider connection.")
     add("Scheduled master data read", "/connect-quickbooks" if provider != "Online" else "/connect-online",
         "done" if schedule == "Snapshot saved" else "running" if schedule == "Reading" else "error" if schedule == "Read failed or closed" else "pending",
         "Scheduled test snapshot saved; temporary authorization only." if schedule == "Snapshot saved" else "Scheduled read running." if schedule == "Reading" else "Scheduled read failed or closed." if schedule == "Read failed or closed" else "Verify an automatic read run; permanent synchronization is separate.")
@@ -49,7 +49,7 @@ def status(customer=None, configuration=None):
         frappe.throw("Unknown active customer.", frappe.ValidationError)
     if not customer and len(customers) == 1:
         customer = customers[0].name
-    bindings = frappe.get_all(COMPANY, filters={"enabled": 1}, fields=["name", "customer", "configuration"], limit_page_length=500)
+    bindings = frappe.get_all(COMPANY, fields=["name", "customer", "configuration", "enabled"], limit_page_length=500)
     bound = {r.configuration: r for r in bindings}
     options = [r for r in configs if r.name not in bound or bound[r.name].customer == customer]
     if configuration and not any(r.name == configuration for r in options):
@@ -58,7 +58,7 @@ def status(customer=None, configuration=None):
         configuration = options[0].name
     cfg = next((r for r in options if r.name == configuration), None)
     binding = bound.get(configuration) if cfg else None
-    if binding and binding.customer != customer:
+    if binding and (binding.customer != customer or not binding.enabled):
         binding = None
     snap = online = sharefile = False
     schedule = ""
