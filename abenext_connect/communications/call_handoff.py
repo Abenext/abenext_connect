@@ -40,3 +40,20 @@ def history(company_scope):
     return frappe.get_all(DOCTYPE,filters={"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
         "configuration_revision":str(cfg.modified)},fields=["name","recipient_user","phone","purpose","status","prepared_at"],
         limit_page_length=100,order_by="creation desc")
+
+
+@frappe.whitelist(methods=["GET"])
+def engage_status():
+    """Inspect co-installed Engage without dialing or exposing call records."""
+    probe._admin()
+    if "abenext_engage" not in frappe.get_installed_apps():
+        return {"installed":False,"live_enabled":False,"dispatch_available":False,"route":""}
+    try:
+        from abenext_engage.live_operator_api import call_state
+        state=call_state()
+        return {"installed":True,"live_enabled":state.get("live_enabled") is True,
+                "dispatch_available":state.get("dispatch_available") is True,
+                "stop_requested":state.get("stop_requested") is True,"route":"/engage"}
+    except Exception:
+        return {"installed":True,"live_enabled":False,"dispatch_available":False,
+                "route":"/engage","status_unavailable":True}
