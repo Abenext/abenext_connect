@@ -4,7 +4,19 @@
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.desktop_registration.";
   const writeBase="/api/method/abenext_connect.finance.desktop_write_api.",checkBase="/api/method/abenext_connect.finance.transaction_check_api.";
   const sessionBase="/api/method/abenext_connect.finance.desktop_write_session.";
-  let busy=false,current=null;
+  let busy=false,current=null,phase=-1,failed=-1;
+  const timeline=window.ConnectServiceProgress.create(app,[
+    ["Generate registration","Save the company file and create QWC credentials."],
+    ["Activate persistent access","Requires separately approved infrastructure and authorization."],
+    ["Read company records","QuickBooks Web Connector must complete a verified read."]
+  ]);
+  function updateProgress(){
+    const valid=!!current?.current,enabled=valid&&!!current?.effective_enabled;
+    const states=[valid?"done":"pending",enabled?"done":"pending",enabled&&current.status==="Snapshot saved"&&current.last_snapshot?"done":enabled&&current.status==="Reading"?"running":enabled&&current.status==="Read failed or closed"?"error":"pending"];
+    if(phase>=0)states[phase]="running";else if(failed>=0)states[failed]="error";
+    timeline(states,[null,valid&&!enabled?"Registration saved; activation blocked or paused.":null,current?.status||null]);
+  }
+  const actionStages={"desktop-register":0,"desktop-download":0};
   const cfg=()=>el("desktop-company").value;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -22,10 +34,10 @@
     el("desktop-write-refresh").disabled=busy||!cfg();
     el("desktop-write-reserve").disabled=busy||!cfg()||!current?.current||!el("desktop-write-review").value;
   }
-  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("desktop-status").textContent=e.message;}finally{finish();busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;updateProgress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("desktop-status").textContent=e.message;}finally{phase=-1;updateProgress();finish();busy=false;controls();}}
   function clear(){el("desktop-credentials").hidden=true;el("desktop-password").value="";el("desktop-user").value="";}
   function show(data){
-    current=data;clear();el("desktop-file").value=data.company_file||"";
+    current=data;updateProgress();clear();el("desktop-file").value=data.company_file||"";
     el("desktop-file").readOnly=!!data.configured;el("desktop-requested").checked=!!data.requested;
     el("desktop-frequency").textContent="Saved frequency: "+(data.frequency||"Select company");
     el("desktop-status").textContent=(data.status||"Select company")+(data.configured?(data.effective_enabled?" · Active":" · Not active"):"");
