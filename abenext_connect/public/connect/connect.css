@@ -569,3 +569,11 @@ body{font-size:14px;line-height:1.5}
 #overview .connect-simple-action{min-height:86px;padding:14px 16px;border-radius:10px;box-shadow:none}
 #overview .connect-overview-metric{min-height:96px;border-radius:10px;box-shadow:none}
 @media(max-width:760px){.layout>section{padding:16px}.layout>nav.connect-sidebar{padding:8px}.layout>nav.connect-sidebar>a{white-space:nowrap}}
+
+/* View action: recognizable eye, compact soft-blue surface. */
+.layout table .connect-table-icon-group button.connect-table-icon[data-action=view],.client-shell table .connect-table-icon-group button.connect-table-icon[data-action=view]{display:inline-grid;place-items:center;box-sizing:border-box;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;border:1px solid #cbdcf9;border-radius:8px;background:#edf4ff;color:#2458b5;box-shadow:none}
+.layout table .connect-table-icon-group button.connect-table-icon[data-action=view] svg,.client-shell table .connect-table-icon-group button.connect-table-icon[data-action=view] svg{width:19px;height:19px}
+.layout table .connect-table-icon-group button.connect-table-icon[data-action=view]:hover:not(:disabled):not(.connect-ui-working),.client-shell table .connect-table-icon-group button.connect-table-icon[data-action=view]:hover:not(:disabled):not(.connect-ui-working){background:#2458b5;border-color:#2458b5;color:#fff}
+.layout table .connect-table-icon-group button.connect-table-icon[data-action=view]:focus-visible,.client-shell table .connect-table-icon-group button.connect-table-icon[data-action=view]:focus-visible{outline:2px solid #2458b5;outline-offset:2px}
+.layout table .connect-table-icon-group button.connect-table-icon[data-action=view]:disabled,.client-shell table .connect-table-icon-group button.connect-table-icon[data-action=view]:disabled{opacity:.5;cursor:not-allowed}
+.connect-table-menu .connect-menu-icon-item:has(svg circle){color:#2458b5}
