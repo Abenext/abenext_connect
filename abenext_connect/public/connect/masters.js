@@ -10,7 +10,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const r=await fetch(url,opts);if(!r.ok)throw Error("Request failed. Verify current snapshot, assignment and proposed fields.");
+    const r=await window.ConnectUI.request(url,opts);if(!r.ok)throw Error("Request failed. Verify current snapshot, assignment and proposed fields.");
     return (await r.json()).message;
   }
   async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=true;try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("master-status").textContent=e.message;}finally{finish();busy=false;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=false;}}
