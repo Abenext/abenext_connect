@@ -67,3 +67,26 @@ def check_configuration(name):
     doc = frappe.get_doc(DOCTYPE, name)
     doc.check_permission("read")
     return readiness({k: doc.get(k) for k in FIELDS})
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_configuration(name, expected_modified, confirmation):
+    """Delete only unused local configurations; retain all ownership/history."""
+    _guard()
+    from . import desktop_probe as probe
+    from abenext_connect import customer_api as customers
+    if confirmation != "DELETE_UNUSED_QB_CONFIGURATION":
+        frappe.throw("Explicit confirmation required.", frappe.ValidationError)
+    with probe._lock():
+        doc = frappe.get_doc(DOCTYPE, name)
+        doc.check_permission("write")
+        if str(doc.modified) != expected_modified:
+            return {"deleted": False, "reason": "Configuration changed. Refresh and try again."}
+        if probe._active():
+            return {"deleted": False, "reason": "Close the active QuickBooks session before deleting configurations."}
+        reason = customers._linked_record_blocker(DOCTYPE, doc.name, {"configuration", "qb_configuration"})
+        if reason:
+            return {"deleted": False, "reason": reason}
+        frappe.delete_doc(DOCTYPE, doc.name)
+        frappe.db.commit()
+    return {"deleted": True}
