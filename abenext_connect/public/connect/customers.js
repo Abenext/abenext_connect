@@ -54,8 +54,15 @@
       link.className="customer-name-link";link.textContent=row.customer_name;link.addEventListener("click",()=>perform(()=>openCustomer(row)));name.append(link);
       const code=document.createElement("td");code.textContent=row.customer_code;
       const status=document.createElement("td"),pill=document.createElement("span");pill.className="customer-state "+(row.enabled?"is-active":"is-disabled");pill.textContent=row.enabled?"Active":"Disabled";status.append(pill);
-      const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>perform(()=>openCustomer(row)));action.className="connect-customer-actions";
-      const remove=document.createElement("button");remove.type="button";remove.className="connect-delete-button";remove.textContent="Delete";remove.setAttribute("aria-label","Delete customer "+row.customer_name);
+      const action=document.createElement("td"),open=document.createElement("button");open.type="button";open.className="connect-open-button";open.textContent="Open";open.addEventListener("click",()=>perform(()=>openCustomer(row)));action.className="connect-customer-actions";
+      function actionIcon(d){
+        const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),path=document.createElementNS("http://www.w3.org/2000/svg","path");
+        svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.8");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");path.setAttribute("d",d);svg.append(path);return svg;
+      }
+      open.append(actionIcon("M5 12h14 M13 6l6 6-6 6"));
+      const remove=document.createElement("button");remove.type="button";remove.className="connect-delete-button";remove.title="Delete customer";remove.setAttribute("aria-label","Delete customer "+row.customer_name);
+      remove.append(actionIcon("M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7"));
+      
       remove.addEventListener("click",()=>perform(async()=>{
         if(!window.confirm("Permanently delete "+row.customer_name+" ("+row.customer_code+")? Only unused customers without linked records can be deleted."))return;
         el("customer-status").textContent="Checking linked records…";
@@ -63,7 +70,7 @@
         if(!result.deleted){el("customer-status").textContent=result.reason||"Customer cannot be deleted.";return;}
         await loadDirectory();el("customer-status").textContent="Customer deleted successfully.";
       }));
-      action.append(open,remove);
+      const actionGroup=document.createElement("div");actionGroup.className="connect-customer-action-group";actionGroup.append(open,remove);action.append(actionGroup);
       tr.append(name,code,status,action);body.append(tr);
     }
   }
