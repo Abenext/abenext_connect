@@ -5,7 +5,7 @@
   const storageBase="/api/method/abenext_connect.files.storage_api.";
   const portalBase="/api/method/abenext_connect.portal_admin.";
   const jobBase="/api/method/abenext_connect.sync.scheduler.";
-  let busy=false;
+  let busy=false, directoryStart=0, directoryTotal=0;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
     let url=endpoint+method;
@@ -21,6 +21,8 @@
   }
   function controls(){
     for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;
+    el("customer-prev").disabled=busy||directoryStart===0;
+    el("customer-next").disabled=busy||directoryStart+Number(value("customer-page-size"))>=directoryTotal;
     el("storage-save").disabled=busy||!value("customer-select");
     el("company-bind").disabled=busy||!value("customer-select")||!value("company-config");
     for(const id of ["job-save","job-refresh","job-integration","job-frequency","job-requested"])el(id).disabled=busy||!value("company-select");
@@ -32,7 +34,49 @@
     el("portal-folder-place").disabled=busy||!value("member-select")||!value("grant-select");
   }
   async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("customer-status").textContent=e.message;}finally{busy=false;controls();}}
-  async function refreshCustomers(selected=""){options("customer-select",await rpc("customers"),r=>r.customer_name+" · "+r.customer_code,selected);await refreshCompanies();await loadStorage();}
+  function screen(mode){
+    el("customer-directory").hidden=mode!=="list";
+    el("customer-create-panel").hidden=mode!=="new";
+    el("customer-details").hidden=mode!=="detail";
+    el("customer-status").textContent="";
+  }
+  async function loadDirectory(){
+    const data=await rpc("customer_list",{search:value("customer-search"),status:value("customer-filter"),start:directoryStart,page_size:Number(value("customer-page-size"))});
+    directoryTotal=data.total;
+    if(directoryStart>=directoryTotal&&directoryStart>0){directoryStart=Math.max(0,Math.floor(Math.max(0,directoryTotal-1)/data.page_size)*data.page_size);return loadDirectory();}
+    el("customer-count").textContent=directoryTotal+" customer"+(directoryTotal===1?"":"s");
+    el("customer-list-empty").hidden=data.rows.length>0;
+    el("customer-page-info").textContent=data.rows.length?(data.start+1)+"–"+(data.start+data.rows.length)+" of "+data.total:"0 customers";
+    const body=el("customer-list-rows");body.replaceChildren();
+    for(const row of data.rows){
+      const tr=document.createElement("tr");
+      const name=document.createElement("td"),link=document.createElement("button");
+      link.className="customer-name-link";link.textContent=row.customer_name;link.addEventListener("click",()=>perform(()=>openCustomer(row)));name.append(link);
+      const code=document.createElement("td");code.textContent=row.customer_code;
+      const status=document.createElement("td"),pill=document.createElement("span");pill.className="customer-state "+(row.enabled?"is-active":"is-disabled");pill.textContent=row.enabled?"Active":"Disabled";status.append(pill);
+      const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>perform(()=>openCustomer(row)));action.append(open);
+      tr.append(name,code,status,action);body.append(tr);
+    }
+  }
+  async function openCustomer(row){
+    options("customer-select",[row],r=>r.customer_name,row.name);
+    el("customer-detail-title").textContent=row.customer_name;
+    el("customer-detail-code").textContent=row.customer_code+" · "+(row.enabled?"Active":"Disabled");
+    screen("detail");
+    await refreshCompanies();await loadStorage();
+  }
+  async function backToList(){screen("list");el("customer-select").replaceChildren();await loadDirectory();}
+  el("customer-new").addEventListener("click",()=>{el("customer-name").value="";el("customer-code").value="";screen("new");el("customer-name").focus();});
+  el("customer-cancel").addEventListener("click",()=>perform(backToList));
+  el("customer-back").addEventListener("click",()=>perform(backToList));
+  function search(){return perform(async()=>{directoryStart=0;await loadDirectory();});}
+  el("customer-search-button").addEventListener("click",search);
+  el("customer-search").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();search();}});
+  el("customer-filter").addEventListener("change",search);
+  el("customer-page-size").addEventListener("change",search);
+  el("customer-refresh").addEventListener("click",()=>perform(loadDirectory));
+  el("customer-prev").addEventListener("click",()=>perform(async()=>{directoryStart=Math.max(0,directoryStart-Number(value("customer-page-size")));await loadDirectory();}));
+  el("customer-next").addEventListener("click",()=>perform(async()=>{directoryStart+=Number(value("customer-page-size"));await loadDirectory();}));
   async function refreshCompanies(selected=""){
     const customer=value("customer-select");
     options("company-select",customer?await rpc("companies",{customer}):[],r=>r.company_name,selected);
@@ -82,7 +126,7 @@
   el("grant-draft").addEventListener("change",controls);el("grant-select").addEventListener("change",controls);el("company-config").addEventListener("change",controls);
   el("customer-create").addEventListener("click",()=>perform(async()=>{
     const row=await rpc("create_customer",{customer_name:value("customer-name"),customer_code:value("customer-code")},true);
-    el("customer-name").value="";el("customer-code").value="";await refreshCustomers(row.name);el("customer-status").textContent="Customer registered.";
+    el("customer-name").value="";el("customer-code").value="";el("customer-search").value="";el("customer-filter").value="All";directoryStart=0;await backToList();el("customer-status").textContent="Customer registered.";
   }));
   el("company-bind").addEventListener("click",()=>perform(async()=>{
     if(!window.confirm("Confirm this customer owns the existing configuration and all its associated data. Binding is permanent."))return;
@@ -135,5 +179,5 @@
     await rpc("configure",{company_scope:value("company-select"),integration:value("job-integration"),frequency:value("job-frequency"),requested:el("job-requested").checked},true,jobBase);
     await loadJobs();
   }));
-  perform(async()=>{options("company-config",await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api."),r=>r.business_name+" · "+r.company_hint);await refreshCustomers();});
+  perform(async()=>{options("company-config",await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api."),r=>r.business_name+" · "+r.company_hint);await loadDirectory();});
 })();
