@@ -78,7 +78,9 @@
    for(const row of rows){
      const tr=make("tr");if(row.name===v("comm-channel"))tr.className="is-selected";
      const name=make("td"),label=make("span",undefined,"connect-channel-brand");label.append(brand(row.provider),make("span",row.provider));name.append(label);
-     const action=make("td"),b=make("button","Open");b.type="button";b.disabled=busy;b.addEventListener("click",()=>{if(busy)return;el("comm-channel").value=row.name;el("comm-channel").dispatchEvent(new Event("change"));});action.className="connect-table-action-cell";const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+row.provider+" "+row.identity,[b]):b;more.disabled=busy;action.append(more);
+     const action=make("td"),b=make("button","Open");b.type="button";b.disabled=busy;b.addEventListener("click",()=>{if(busy)return;el("comm-channel").value=row.name;el("comm-channel").dispatchEvent(new Event("change"));});action.className="connect-table-action-cell";const remove=make("button","Delete","connect-menu-danger");remove.type="button";remove.disabled=busy;
+     remove.addEventListener("click",()=>perform(async()=>{if(!window.confirm("Delete unused channel "+row.provider+" · "+row.identity+"?"))return;const result=await rpc("delete_channel",{company_scope:v("comm-company"),channel:row.name,expected_revision:row.revision,confirmation:"DELETE_UNUSED_CONNECT_CHANNEL"},true);if(!result.deleted){el("comm-status").textContent=result.reason||"Deletion blocked.";return;}await loadChannels();el("comm-status").textContent="Channel deleted.";}));
+     const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+row.provider+" "+row.identity,[b,remove]):b;more.disabled=busy;action.append(more);
      const identity=make("td"),link=make("button",row.identity||"Open account","connect-record-name");link.type="button";link.disabled=busy;link.addEventListener("click",()=>b.click());identity.append(link);
      tr.append(name,identity,make("td",row.adapter_status||"Saved"),action);body.append(tr);
    }
