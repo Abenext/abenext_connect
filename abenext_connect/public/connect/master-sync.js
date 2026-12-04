@@ -13,7 +13,7 @@
     return (await r.json()).message;
   }
   function show(data){el("sync-result").textContent=JSON.stringify(data,null,2);}
-  async function perform(fn){if(busy)return;busy=true;for(const node of app.querySelectorAll("input,select,button"))node.disabled=true;try{await fn();el("sync-status").textContent="Completed locally. No provider writes.";}catch(e){el("sync-status").textContent=e.message;}finally{busy=false;for(const node of app.querySelectorAll("input,select,button"))node.disabled=false;}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();for(const node of app.querySelectorAll("input,select,button"))node.disabled=true;try{await fn();el("sync-status").textContent="Completed locally. No provider writes.";}catch(e){window.ConnectUI.notify(e.message);el("sync-status").textContent=e.message;}finally{finish();busy=false;for(const node of app.querySelectorAll("input,select,button"))node.disabled=false;}}
   async function refresh(keep=""){
     rows=v("sync-company")?await rpc("records",{configuration:v("sync-company")}):[];
     el("sync-mapping").replaceChildren(new Option("Select linked master",""),...rows.map(r=>new Option(r.kind+" · "+r.local_name+" · "+r.remote_id,r.name)));
@@ -28,14 +28,14 @@
   el("sync-mapping").addEventListener("change",()=>{el("sync-name").value=selected()?.local_name||"";show(selected()||{});});
   el("sync-refresh").addEventListener("click",()=>perform(()=>refresh(v("sync-mapping"))));
   el("sync-link").addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Create local mirror of this exact captured master identity?"))return;
+    if(!await window.ConnectUI.confirm("Create local mirror of this exact captured master identity?"))return;
     const row=await rpc("link_record",{configuration:v("sync-company"),snapshot:v("sync-snapshot"),kind:v("sync-kind"),remote_id:v("sync-id"),direction:v("sync-direction"),confirmation:"LINK_EXACT_MASTER_NAME"},true);
     await refresh(row.name);
   }));
   el("sync-edit").addEventListener("click",()=>perform(async()=>{const row=await rpc("edit_local",{...args(),local_name:v("sync-name")},true);await refresh(row.name);}));
   el("sync-compare").addEventListener("click",()=>perform(async()=>show(await rpc("compare",args(),true))));
   for(const [id,confirmation] of [["sync-adopt","ADOPT_REMOTE_NAME"],["sync-conflict","RESOLVE_CONFLICT_USE_REMOTE"]])el(id).addEventListener("click",()=>perform(async()=>{
-    if(!window.confirm("Replace the local mirror name with the captured QuickBooks name? No remote write."))return;
+    if(!await window.ConnectUI.confirm("Replace the local mirror name with the captured QuickBooks name? No remote write."))return;
     const row=await rpc("adopt_remote",{...args(),confirmation},true);await refresh(row.name);
   }));
   el("sync-history").addEventListener("click",()=>perform(async()=>{if(!selected())throw Error("Select mapping.");show(await rpc("history",{mapping:selected().name}));}));
