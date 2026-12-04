@@ -1,4 +1,4 @@
-"""Bounded sandbox Invoice/Bill transport; internal, not an authorization."""
+"""Bounded Invoice/Bill transport; production requires explicit authorized caller."""
 import json
 import re
 import time
@@ -17,9 +17,10 @@ def wire(candidate):
             target[key]=number
     return json.dumps(body,allow_nan=False,separators=(",",":")).encode()
 
-def create(environment,realm,bearer,candidate,operation):
-    if environment!="Sandbox" or not re.fullmatch(r"[0-9a-f]{64}",operation):
-        raise ValueError("Only explicit sandbox operation supported")
+def create(environment,realm,bearer,candidate,operation,*,production=False):
+    if (environment != ("Production" if production is True else "Sandbox")
+        or not re.fullmatch(r"[0-9a-f]{64}",operation)):
+        raise ValueError("Explicit environment authorization required")
     raw=wire(candidate)
     import requests
     url=q.base(environment,realm)+"/"+candidate["entity"].lower()+"?requestid="+operation[:50]
@@ -39,9 +40,9 @@ def create(environment,realm,bearer,candidate,operation):
     except (requests.RequestException,ValueError,UnicodeError):
         raise ValueError("Posting outcome unknown") from None
 
-def read_back(environment,realm,bearer,candidate,ack):
+def read_back(environment,realm,bearer,candidate,ack,*,production=False):
     entity=candidate["entity"]
-    if environment!="Sandbox" or entity not in ("Invoice","Bill"):raise ValueError("Unsupported readback")
+    if environment!=("Production" if production is True else "Sandbox") or entity not in ("Invoice","Bill"):raise ValueError("Unsupported readback")
     identity=q.realm(ack[entity]["Id"])
     remote=q._json("GET",q.base(environment,realm)+"/"+entity.lower()+"/"+identity,bearer=bearer)
     return online_ack.verify(candidate,ack,remote)
