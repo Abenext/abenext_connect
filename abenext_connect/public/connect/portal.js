@@ -14,7 +14,7 @@
     const body=await r.json();if(!("message" in body))throw Error("Invalid response.");return body.message;
   }
   function controls(){for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;}
-  async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){el("client-status").textContent=e.message;el("client-content").hidden=true;el("client-documents").replaceChildren();el("client-submissions").replaceChildren();}finally{busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("client-status").textContent=e.message;el("client-content").hidden=true;el("client-documents").replaceChildren();el("client-submissions").replaceChildren();}finally{finish();busy=false;controls();}}
   async function loadCompanies(start=0){
     const data=await rpc("companies",{start});
     if(start===0)el("client-company").replaceChildren(new Option("Select company",""));
