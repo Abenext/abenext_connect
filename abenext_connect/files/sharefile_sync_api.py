@@ -77,6 +77,7 @@ def prepare_upload(configuration,draft,confirmation):
                 or review.configuration!=cfg.name or review.configuration_revision!=str(cfg.modified)
                 or review.decided_by!=review.reviewer
                 or not approvals._assigned(cfg.name,str(cfg.modified),review.reviewer)
+                or review.decided_by!=review.reviewer
                 or not rules.independent(review.decided_by,review.submitted_by,review.reviewer)):
             frappe.throw("Frozen approval evidence differs.",frappe.ValidationError)
         scope=imports._scope(doc)
@@ -175,12 +176,51 @@ def dispatch_test_upload(plan,confirmation):
 
 
 def _dispatch_test_upload(plan,extra_authorize=None):
+    return _dispatch_upload(plan,production=False,extra_authorize=extra_authorize)
+
+
+def _owner_reference(row,cfg,company,connection):
+    if row.customer!=company.customer or row.company_scope!=company.name or row.scope_key!=imports._scope(connection):
+        raise PermissionError("Current folder and tenant required")
+    return rules.fingerprint("sharefile-production-owner-v1",row.name,row.review_digest,
+        row.content_digest,company.customer,company.name,cfg.name,str(cfg.modified),
+        imports._scope(connection),connection.folder_id)
+
+
+def _owner_approved(row,cfg,company,connection):
+    reference=_owner_reference(row,cfg,company,connection)
+    allowed=frappe.conf.get("abenext_connect_sharefile_owner_approved_operations")
+    if (frappe.conf.get("abenext_connect_sharefile_production_upload_verified") is not True
+        or not isinstance(allowed,list) or reference not in allowed):
+        raise PermissionError("Exact owner-approved live upload required")
+
+
+@frappe.whitelist(methods=["POST"])
+def production_approval_reference(plan):
+    probe._admin()
+    row=frappe.get_doc(PLAN,plan)
+    cfg,company,connection=_context(row.configuration)
+    return {"approval_reference":_owner_reference(row,cfg,company,connection),"authorized":False}
+
+
+@frappe.whitelist(methods=["POST"])
+def dispatch_production_upload(plan,confirmation):
+    probe._admin()
+    if confirmation!="AUTHORIZE_ONE_REAL_SHAREFILE_UPLOAD":
+        raise ValueError("Confirm this exact real file upload")
+    return _dispatch_upload(plan,production=True)
+
+
+def _dispatch_upload(plan,*,production,extra_authorize=None):
     probe._admin()
     initial=frappe.get_doc(PLAN,plan)
     cfg,company,connection=_context(initial.configuration)
-    entitlements.require_scoped("connect.files",company.customer,company.name)
-    if frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True or imports._scope(connection) not in (frappe.conf.get("abenext_connect_sharefile_test_upload_scopes") or []):
-        frappe.throw("Test upload infrastructure not verified.",frappe.PermissionError)
+    if production:
+        _owner_approved(initial,cfg,company,connection)
+    else:
+        entitlements.require_scoped("connect.files",company.customer,company.name)
+        if frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True or imports._scope(connection) not in (frappe.conf.get("abenext_connect_sharefile_test_upload_scopes") or []):
+            frappe.throw("Test upload infrastructure not verified.",frappe.PermissionError)
     if prepare_upload(cfg.name,initial.draft,"PREPARE_SHAREFILE_UPLOAD_ONLY")["name"]!=plan:
         frappe.throw("Plan identity changed.",frappe.ValidationError)
     with probe._lock():
@@ -196,13 +236,17 @@ def _dispatch_test_upload(plan,extra_authorize=None):
         def authorize():
             if extra_authorize:extra_authorize()
             current,co,live=_context(row.configuration)
-            entitlements.require_scoped("connect.files",co.customer,co.name)
+            if production:
+                _owner_approved(row,current,co,live)
+            else:
+                entitlements.require_scoped("connect.files",co.customer,co.name)
+                if (frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True
+                    or row.scope_key not in (frappe.conf.get("abenext_connect_sharefile_test_upload_scopes") or [])):
+                    raise PermissionError("Test upload infrastructure not verified")
             original=drafts._doc(row.draft)
             review=approvals._read(row.review)
             validation=json.loads(review.validation_payload)
-            if (frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True
-                or row.scope_key not in (frappe.conf.get("abenext_connect_sharefile_test_upload_scopes") or [])
-                or co.name!=company.name or co.customer!=company.customer or imports._scope(live)!=row.scope_key
+            if (co.name!=company.name or co.customer!=company.customer or imports._scope(live)!=row.scope_key
                 or original.configuration!=current.name or original.configuration_revision!=str(current.modified)
                 or original.storage_customer!=co.customer or original.storage_company!=co.name
                 or original.review_status!="Approved for review" or review.status!=original.review_status
