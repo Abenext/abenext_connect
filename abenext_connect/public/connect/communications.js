@@ -72,7 +72,7 @@
    if(!entries.length)list.append(make("p",needle?"No matching conversations.":v("comm-company")?"No verified incoming messages in the loaded inbox.":"Select a company first.","connect-empty-state"));
  }
  el("comm-inbox-search").addEventListener("input",renderConversations);
- function addFaq(row={question:"",answer:""}){if(el("comm-faq-list").children.length>=20)return;const item=make("div",undefined,"connect-faq-row");for(const [key,title,kind,max] of [["question","Question","input",500],["answer","Answer","textarea",3000]]){const label=make("label",title),field=make(kind);field.dataset.faqField=key;field.value=row[key]||"";field.maxLength=max;label.append(field);item.append(label);}const remove=make("button","Remove");remove.type="button";remove.addEventListener("click",()=>{item.remove();controls();});item.append(remove);el("comm-faq-list").append(item);}
+ function addFaq(row={question:"",answer:""}){if(el("comm-faq-list").children.length>=20)return;const item=make("div",undefined,"connect-faq-row");for(const [key,title,kind,max] of [["question","Question","input",160],["answer","Answer","textarea",500]]){const label=make("label",title),field=make(kind);field.dataset.faqField=key;field.value=row[key]||"";field.maxLength=max;label.append(field);item.append(label);}const remove=make("button","Remove");remove.type="button";remove.addEventListener("click",()=>{item.remove();controls();});item.append(remove);el("comm-faq-list").append(item);}
  el("comm-faq-add").addEventListener("click",()=>{addFaq();controls();});
  function faqValues(){return Array.from(el("comm-faq-list").children,row=>Object.fromEntries(Array.from(row.querySelectorAll("[data-faq-field]"),field=>[field.dataset.faqField,field.value])));}
 
@@ -115,7 +115,7 @@
    el("comm-ai-load").disabled=busy||!botSelected;
    for(const id of ["comm-ai-save","comm-ai-test","comm-ai-knowledge"])el(id).disabled=busy||!botSelected||knowledgeRevision===null;
    for(const id of ["comm-bot-save","comm-bot-add","comm-bot-test","comm-bot-reset","comm-bot-name","comm-bot-language","comm-bot-welcome","comm-bot-fallback","comm-bot-handover","comm-bot-input"])el(id).disabled=busy||!botSelected||botRevision===null;
-   el("comm-provider-status").textContent=["Meta WhatsApp","Twilio WhatsApp"].includes(v("comm-provider"))?"Signed receive and explicit reply adapter prepared; live verification pending.":v("comm-provider")==="Frappe Email"?"Frappe Email Account mapping.":"Registration and request builder prepared; live transport and webhook pending.";
+   el("comm-provider-status").textContent=v("comm-provider")==="Frappe Email"?"Choose an existing dedicated Email Account.":v("comm-provider")==="Meta WhatsApp"?"Enter your Meta phone number ID.": "Enter your WhatsApp number in international format, starting with +.";
    el("comm-identity-caption").textContent=v("comm-provider")==="Meta WhatsApp"?"Meta phone number ID":"WhatsApp number (E.164)";
    el("comm-email-label").hidden=v("comm-provider")!=="Frappe Email";
    el("comm-identity-label").hidden=v("comm-provider")==="Frappe Email";
