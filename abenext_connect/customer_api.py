@@ -87,10 +87,54 @@ def customer_list(search="",start=0,page_size=25,status="All"):
         params["search"]=search.lower()
     where=" WHERE "+" AND ".join(conditions) if conditions else ""
     total=frappe.db.sql("SELECT COUNT(*) FROM `tabAbenext Connect Customer`"+where,params)[0][0]
-    rows=frappe.db.sql("SELECT name, customer_name, customer_code, enabled FROM `tabAbenext Connect Customer`"+where+
+    rows=frappe.db.sql("SELECT name, customer_name, customer_code, enabled, modified FROM `tabAbenext Connect Customer`"+where+
         " ORDER BY customer_name ASC, name ASC LIMIT %(page_size)s OFFSET %(start)s",
         {**params,"page_size":page_size,"start":start},as_dict=True)
     return {"rows":rows,"total":total,"start":start,"page_size":page_size}
+
+
+def _customer_delete_blocker(owner):
+    """Never cascade or allow reuse of an identity with existing business data."""
+    if owner.server_customer_id:
+        return "Customer is linked to the Central Server."
+    if frappe.db.exists(COMPANY, {"customer": owner.name}):
+        return "Customer has assigned companies. Linked business data must be preserved."
+    # Include Data-based ownership references as well as ordinary Link fields.
+    # A schema or database error fails closed; no force-delete or SQL DELETE.
+    for row in frappe.get_all("DocType", filters={"module": "Abenext Connect"},
+                              fields=["name", "issingle"]):
+        if row.name == CUSTOMER:
+            continue
+        meta = frappe.get_meta(row.name)
+        for field in meta.fields:
+            if not ((field.fieldname == "customer" and field.fieldtype in ("Data", "Link"))
+                    or (field.fieldtype == "Link" and field.options == CUSTOMER)):
+                continue
+            if row.issingle:
+                linked = frappe.db.get_single_value(row.name, field.fieldname) == owner.name
+            else:
+                linked = frappe.db.exists(row.name, {field.fieldname: owner.name})
+            if linked:
+                return "Customer has linked records in " + row.name + "."
+    return None
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_customer(customer, expected_modified, confirmation):
+    probe._admin()
+    if confirmation != "DELETE_UNUSED_CONNECT_CUSTOMER":
+        frappe.throw("Confirm deletion of this exact unused customer.", frappe.ValidationError)
+    with probe._lock():
+        owner = _get(CUSTOMER, customer)
+        if not isinstance(expected_modified, str) or expected_modified != str(owner.modified):
+            return {"deleted": False, "reason": "Customer changed. Refresh the list and try again."}
+        reason = _customer_delete_blocker(owner)
+        if reason:
+            return {"deleted": False, "reason": reason}
+        # Keep Frappe's standard link and dynamic-link validation enabled.
+        frappe.delete_doc(CUSTOMER, owner.name, ignore_permissions=True)
+        frappe.db.commit()
+    return {"deleted": True}
 
 
 @frappe.whitelist(methods=["POST"])
