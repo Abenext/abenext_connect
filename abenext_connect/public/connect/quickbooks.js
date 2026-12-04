@@ -160,7 +160,7 @@
       if (current) Object.assign(payload, {name: current.name, modified: current.modified});
       const doc = await request("save_configuration", payload, true);
       populate(doc); await refresh(doc.name); await refreshSnapshots();
-      message("Company saved. Assign it to a customer, then connect QuickBooks.");
+      message("Company saved. Assign it to a customer, then connect QuickBooks.");window.ConnectUI.notify("Company configuration saved.","success");
     });
   });
   el("check").addEventListener("click", () => perform(async () => {
@@ -265,7 +265,7 @@
     try{row=await request("save_snapshot", {name: current.name, username: probe.username}, true, snapshotEndpoint);}catch(error){live("error","Snapshot not saved",error.message,3);throw error;}
     probeSaved=true;stopPolling();completeSnapshot=false;
     live("success","Snapshot saved",row.total+" master records saved locally. No accounting transactions posted.",4);
-    el("probe-message").textContent = "Saved private master snapshot: " + row.total + " records.";
+    el("probe-message").textContent = "Saved private master snapshot: " + row.total + " records.";window.ConnectUI.notify(row.total+" master records saved locally.","success");
     await refreshSnapshots(row.name);
   }));
   el("saved-snapshot").addEventListener("change", () => perform(() => loadSnapshot(0)));
