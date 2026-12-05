@@ -255,7 +255,11 @@
         open.disabled=select.disabled||opt.disabled;action.className="connect-table-action-cell";const actions=[open];
         if(spec.files&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(opt.value,parts[0]||raw));download.disabled=open.disabled;actions.push(download);}
         if(typeof select.connectDelete==="function"){const remove=button("Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
-        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);row.append(action);tbody.append(row);
+        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);
+        if(spec.files&&typeof select.connectMove==="function"){
+          const move=button("Move",()=>select.connectMove(opt.value,parts[0]||raw),"connect-document-move");move.disabled=open.disabled;move.title="Move to folder";action.append(move);
+        }
+        row.append(action);tbody.append(row);
       }
       empty.hidden=matched.length>0;
       emptyText.textContent=needle||filtered?"No matching records.":spec.files?"Upload a PDF or image to get started.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
