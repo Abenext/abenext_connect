@@ -148,13 +148,14 @@ def invoice_evidence(text):
     for index, raw in enumerate(lines):
         line = raw.expandtabs(8)
         cells = _layout_cells(line)
+        header_row = sum(_invoice_label(cell) is not None for _, cell in cells) >= 2
         for ci, (start, cell) in enumerate(cells):
             field = _invoice_label(cell)
             if field:
                 # Prefer a value on the same row in the next cell, unless it
                 # is another label or an unrelated table heading.
                 next_cell = cells[ci+1][1] if ci+1<len(cells) else ""
-                if next_cell and not _invoice_label(next_cell) and (field == "Party" or _invoice_candidate(field, next_cell) is not None):
+                if not header_row and next_cell and not _invoice_label(next_cell) and (field == "Party" or _invoice_candidate(field, next_cell) is not None or (field in ("Date", "Due Date") and re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", next_cell))):
                     candidates[field].append(next_cell)
                     continue
                 # A header row can contain other, unknown column labels.
@@ -167,13 +168,17 @@ def invoice_evidence(text):
                     aligned = [(abs(pos-start), value) for pos,value in below
                                if start-3<=pos<limit and not _invoice_label(value)]
                     if aligned:
-                        candidates[field].append(min(aligned)[1])
+                        value = min(aligned)[1]
+                        if field != "Reference" or re.search(r"\d", value):
+                            candidates[field].append(value)
                     break
                 continue
             for alias, label_field in _INVOICE_LABELS:
                 match = re.fullmatch(re.escape(alias)+r"(?:[ \t]*[:#][ \t]*|[ \t]+)(.{1,100})", cell, re.I)
                 if match:
-                    candidates[label_field].append(match.group(1).strip())
+                    value = match.group(1).strip()
+                    if label_field != "Reference" or re.search(r"\d", value) or ":" in cell:
+                        candidates[label_field].append(value)
                     break
     return candidates
 
