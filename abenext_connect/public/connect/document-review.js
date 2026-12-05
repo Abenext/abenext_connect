@@ -29,8 +29,18 @@
     const locked = active && ["Pending Approval","Approved for review"].includes(active.status);
     for (const id of ["doc-save","doc-ready","doc-remove","ocr-run","ocr-apply","review-submit","accounting-type","accounting-add-row"]) if (locked) el(id).disabled = true;
     for(const picker of el("accounting-review").querySelectorAll("[data-master-picker]")){
-      const disabled=busy||!!locked||!el("master-snapshot").value||!picker.dataset.masterPicker;
-      for(const node of picker.querySelectorAll("input,button,select"))node.disabled=disabled;
+      // Keep the search action available so missing prerequisites can be
+      // explained instead of silently greying out every mapping field.
+      const disabled=busy||!!locked;
+      for(const node of picker.querySelectorAll("input,button"))node.disabled=disabled;
+      const select=picker.querySelector("select");
+      select.disabled=disabled||!el("master-snapshot").value||!picker.dataset.masterPicker;
+    }
+    el("review-refresh-masters").disabled=busy||!active;
+    if(active){
+      const hasSnapshot=!!el("master-snapshot").value;
+      el("review-master-status").textContent=hasSnapshot?"Saved master snapshot selected. Choose an Item, Account or Party.":"No master snapshot selected. Refresh masters or capture QuickBooks masters for this company.";
+      el("review-master-capture").hidden=hasSnapshot;
     }
     if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = true;
     el("approval-validate").disabled = busy || !active || dirty || locked;
@@ -70,6 +80,7 @@
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
+    el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
     if(pageUrl) URL.revokeObjectURL(pageUrl);
     pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
@@ -117,7 +128,9 @@
     if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();if(kind==="Customer")query.value=printedParty().slice(0,140);}
     else if(!kind)hint.textContent="Select Sales Invoice or Vendor Bill to choose the correct master.";
     const search=()=>perform(async()=>{
-      if(!active||!kind||!el("master-snapshot").value)return;
+      if(!active)return;
+      if(!kind)throw Error("Choose Sales Invoice or Vendor Bill in Document type first.");
+      if(!el("master-snapshot").value)throw Error("No saved QuickBooks master snapshot selected. Use Refresh masters or capture masters for this company first.");
       const snapshot=el("master-snapshot").value,name=active.name,selected=select.value;
       const data=await rpc("search",{name,snapshot,kind,query:query.value.trim()},false,masterBase);
       if(!box.isConnected||active?.name!==name||el("master-snapshot").value!==snapshot)return;
@@ -287,6 +300,7 @@
     const old=payload();
     if(sameInvoice){old.values.Party="";render(next,old.values,old.rows);}else render(next);
     dirty=true;controls();
+    if(el("master-snapshot").value)perform(populateMasterOptions);
   });
   el("accounting-add-row").addEventListener("click", () => {
     if (!active) return;
@@ -381,15 +395,40 @@
     const previous=el("master-snapshot").value;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""),...rows.map(r=>new Option(r.captured_at+" · "+r.row_count+" masters",r.name)));
     if(rows.some(r=>r.name===previous))el("master-snapshot").value=previous;
-    else if(rows.length===1)el("master-snapshot").value=rows[0].name;
+    else if(rows.length)el("master-snapshot").value=rows[0].name;
     controls();
+    if(el("master-snapshot").value)await populateMasterOptions();
   }
+  async function populateMasterOptions(){
+    if(!active||!el("master-snapshot").value)return;
+    const snapshot=el("master-snapshot").value,name=active.name;
+    const groups=new Map();
+    for(const picker of el("accounting-review").querySelectorAll("[data-master-picker]")){
+      const kind=picker.dataset.masterPicker;if(!kind)continue;
+      if(!groups.has(kind))groups.set(kind,[]);groups.get(kind).push(picker);
+    }
+    for(const [kind,pickers] of groups){
+      const data=await rpc("search",{name,snapshot,kind,query:""},false,masterBase);
+      if(active?.name!==name||el("master-snapshot").value!==snapshot)return;
+      for(const picker of pickers){
+        if(!picker.isConnected)continue;
+        const select=picker.querySelector("select"),value=select.value;
+        select.replaceChildren(new Option("Select "+kind.toLowerCase(),""),...data.matches.map(r=>new Option(r.name+(r.subtype?" · "+r.subtype:""),r.list_id)));
+        if(value&&!Array.from(select.options).some(o=>o.value===value))select.append(new Option("Previously selected ID: "+value,value));
+        select.value=value;
+        const hint=picker.querySelector(".connect-review-picker-hint");
+        hint.textContent=(select.getAttribute("aria-label")==="Party"&&printedParty()?"Printed party: "+printedParty()+" · ":"")+data.matches.length+" matches"+(data.more?" · search for more":"")+" · saved snapshot";
+      }
+    }
+  }
+  el("review-refresh-masters").addEventListener("click",()=>perform(refreshMasters));
   el("master-snapshot").addEventListener("change",()=>{
     for(const select of el("accounting-review").querySelectorAll("[data-master-picker] select")){
       const value=select.value;const label=select.selectedOptions[0]?.textContent||"";
       select.replaceChildren(new Option("Select master",""));if(value)select.append(new Option("Verify previous selection: "+label,value));select.value=value;
     }
     el("mapping-results").replaceChildren();el("mapping-status").textContent="";controls();
+    if(el("master-snapshot").value)perform(populateMasterOptions);
   });
   el("mapping-suggest").addEventListener("click",()=>perform(async()=>{
     if(!active||dirty||!el("master-snapshot").value)throw Error("Save review and select snapshot first.");
