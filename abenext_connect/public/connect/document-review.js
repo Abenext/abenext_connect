@@ -138,6 +138,7 @@
       button.addEventListener("click",()=>browseFolder(row.name));path.append(button);
     }
     el("doc-saved").dataset.folderTitle=chain.length>1?chain[chain.length-1].folder_name:(el("doc-company").value?company.split(" · ")[0]:"Files");
+    el("doc-saved").dataset.folderContext=el("doc-company").value+":"+currentFolder;
     controls();
   }
   el("doc-saved").connectBrowseFolder=id=>{
