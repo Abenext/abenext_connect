@@ -19,7 +19,7 @@
     el("doc-download").disabled = busy || !active || !originalBlob;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
-    for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = busy;
+    for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
     el("ocr-run").disabled = busy || !active || !workerEnabled || ["Queued","Processing"].includes(ocrState);
     el("ocr-check").disabled = busy || !active;
     el("ocr-apply").disabled = busy || !active || !ocrResult;
@@ -28,7 +28,11 @@
     el("master-search").disabled = busy || !active || !el("master-snapshot").value;
     const locked = active && ["Pending Approval","Approved for review"].includes(active.status);
     for (const id of ["doc-save","doc-ready","doc-remove","ocr-run","ocr-apply","review-submit","accounting-type","accounting-add-row"]) if (locked) el(id).disabled = true;
-    if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = true;
+    for(const picker of el("accounting-review").querySelectorAll("[data-master-picker]")){
+      const disabled=busy||!!locked||!el("master-snapshot").value||!picker.dataset.masterPicker;
+      for(const node of picker.querySelectorAll("input,button,select"))node.disabled=disabled;
+    }
+    if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = true;
     el("approval-validate").disabled = busy || !active || dirty || locked;
     el("approval-submit").disabled = busy || !active || dirty || active.status !== "Ready for review";
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
@@ -88,12 +92,54 @@
       ...rows.map(row => new Option(row.original_name + " · " + row.review_status, row.name)));
     el("doc-saved").value = selected;
   }
+  function partyKind(kind){
+    if(kind==="Sales Invoice"||kind==="Sales Receipt")return "Customer";
+    if(kind==="Vendor Bill"||kind==="Utility Bill")return "Vendor";
+    return "";
+  }
+  function printedParty(){
+    const values=ocrResult?.field_review_notes?.["Printed party (verify direction and master ID)"];
+    return Array.isArray(values)?values.join(" / "):"";
+  }
+  function masterPicker(kind, field, value="", id=""){
+    const box=document.createElement("div");box.dataset.masterPicker=kind;
+    box.className="connect-review-master-picker";
+    const query=document.createElement("input");query.type="search";query.maxLength=140;query.autocomplete="off";
+    query.placeholder=kind?"Search "+kind.toLowerCase():"Choose invoice or bill first";
+    query.setAttribute("aria-label","Search "+field);
+    const select=document.createElement("select");select.dataset.reviewValue="1";
+    if(id)select.id=id;select.setAttribute("aria-label",field);
+    const placeholder=()=>new Option(kind?"Select "+kind.toLowerCase():"Confirm transaction direction","");
+    const prior=()=>new Option("Previously selected ID: "+value,value);
+    select.append(placeholder());if(value)select.append(prior());select.value=value;
+    const load=document.createElement("button");load.type="button";load.textContent="Find";
+    const hint=document.createElement("small");hint.className="connect-review-picker-hint";
+    if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();if(kind==="Customer")query.value=printedParty().slice(0,140);}
+    else if(!kind)hint.textContent="Select Sales Invoice or Vendor Bill to choose the correct master.";
+    const search=()=>perform(async()=>{
+      if(!active||!kind||!el("master-snapshot").value)return;
+      const snapshot=el("master-snapshot").value,name=active.name,selected=select.value;
+      const data=await rpc("search",{name,snapshot,kind,query:query.value.trim()},false,masterBase);
+      if(!box.isConnected||active?.name!==name||el("master-snapshot").value!==snapshot)return;
+      select.replaceChildren(placeholder(),...data.matches.map(r=>new Option(r.name+(r.subtype?" · "+r.subtype:""),r.list_id)));
+      if(selected&&!Array.from(select.options).some(o=>o.value===selected))select.append(new Option("Previously selected ID: "+selected,selected));
+      select.value=selected;hint.textContent=(field==="Party"&&printedParty()?"Printed party: "+printedParty()+" · ":"")+data.matches.length+" matches"+(data.more?" · refine search":"")+" · saved snapshot";
+    });
+    load.addEventListener("click",search);
+    query.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();search();}});
+    select.addEventListener("change",()=>{dirty=true;controls();});
+    box.append(query,load,select,hint);return box;
+  }
   function appendRow(schema, rowData = {}) {
     const body = el("accounting-rows");
     if (body.children.length >= 200) return;
     const row = document.createElement("tr");
     for (const column of schema.columns) {
-      const td = document.createElement("td"), input = document.createElement("input");
+      const td = document.createElement("td");
+      if(column==="QuickBooks Item/Account"||column==="QuickBooks Account"){
+        td.append(masterPicker(column==="QuickBooks Item/Account"?"Item":"Account",column==="QuickBooks Item/Account"?"QuickBooks Item":column,rowData[column]||""));row.append(td);continue;
+      }
+      const input = document.createElement("input");
       input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
       input.setAttribute("aria-label", column); input.value = rowData[column] || "";
       td.append(input); row.append(td);
@@ -109,13 +155,18 @@
     el("accounting-type").dataset.current = kind;
     el("accounting-route").textContent = "QuickBooks review: " + schema.quickbooks_review;
     el("accounting-fields").replaceChildren(...schema.fields.map((field,i) => {
-      const label = document.createElement("label"), input = document.createElement("input");
+      const label = document.createElement("label");
+      if(field==="Party"&&schema.columns.includes("QuickBooks Item/Account")){
+        label.textContent=field;label.htmlFor="accounting-field-"+i;
+        label.append(masterPicker(partyKind(kind),field,values[field]||"","accounting-field-"+i));return label;
+      }
+      const input = document.createElement("input");
       input.id = "accounting-field-" + i; input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
       input.value = values[field] || ""; label.htmlFor = input.id; label.textContent = field; label.append(input); return label;
     }));
     const row = document.createElement("tr");
     for (const column of [...schema.columns, "Action"]) {
-      const th = document.createElement("th"); th.scope = "col"; th.textContent = column; row.append(th);
+      const th = document.createElement("th"); th.scope = "col"; th.textContent = column==="QuickBooks Item/Account"?"QuickBooks Item":column; row.append(th);
     }
     el("accounting-head").replaceChildren(row); el("accounting-rows").replaceChildren();
     for (const item of rows) appendRow(schema, item);
@@ -228,16 +279,20 @@
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
   el("accounting-type").addEventListener("change", async () => {
-    if (!await window.ConnectUI.confirm("Changing document type clears editable fields and rows. Continue?")) {
-      el("accounting-type").value=el("accounting-type").dataset.current; return;
-    }
-    render(el("accounting-type").value); dirty=true; controls();
+    const next=el("accounting-type").value,previous=el("accounting-type").dataset.current;
+    const oldSchema=active.catalog[previous],newSchema=active.catalog[next];
+    const sameInvoice=oldSchema.columns.includes("QuickBooks Item/Account")&&newSchema.columns.includes("QuickBooks Item/Account");
+    el("accounting-type").value=previous;
+    if (!await window.ConnectUI.confirm(sameInvoice?"Change invoice direction? Keep extracted amounts and rows; reselect the party.":"Changing document type clears editable fields and rows. Continue?"))return;
+    const old=payload();
+    if(sameInvoice){old.values.Party="";render(next,old.values,old.rows);}else render(next);
+    dirty=true;controls();
   });
   el("accounting-add-row").addEventListener("click", () => {
     if (!active) return;
     appendRow(active.catalog[el("accounting-type").value]); dirty=true; controls();
   });
-  el("accounting-review").addEventListener("input", event => { if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true; controls();} });
+  el("accounting-review").addEventListener("input", event => { if (event.target.type==="search"&&event.target.closest("[data-master-picker]"))return;if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true; controls();} });
   el("review-submit").addEventListener("click", () => perform(async () => {
     if (!active) return;
     if (!el("review-text").value.trim()) {
@@ -255,7 +310,7 @@
   function payload() {
     const kind=el("accounting-type").value, schema=active.catalog[kind];
     const values=Object.fromEntries(schema.fields.map((field,i)=>[field,el("accounting-field-"+i).value]));
-    const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map((column,i)=>[column,row.cells[i].querySelector("input").value])));
+    const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map((column,i)=>[column,(row.cells[i].querySelector("[data-review-value]")||row.cells[i].querySelector("input")).value])));
     return {kind,values,rows};
   }
   async function save(ready) {
@@ -323,9 +378,19 @@
   async function refreshMasters() {
     if (!active) return;
     const rows=await rpc("list_available",{name:active.name},false,masterBase);
+    const previous=el("master-snapshot").value;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""),...rows.map(r=>new Option(r.captured_at+" · "+r.row_count+" masters",r.name)));
+    if(rows.some(r=>r.name===previous))el("master-snapshot").value=previous;
+    else if(rows.length===1)el("master-snapshot").value=rows[0].name;
+    controls();
   }
-  el("master-snapshot").addEventListener("change",()=>{el("mapping-results").replaceChildren();el("mapping-status").textContent="";controls();});
+  el("master-snapshot").addEventListener("change",()=>{
+    for(const select of el("accounting-review").querySelectorAll("[data-master-picker] select")){
+      const value=select.value;const label=select.selectedOptions[0]?.textContent||"";
+      select.replaceChildren(new Option("Select master",""));if(value)select.append(new Option("Verify previous selection: "+label,value));select.value=value;
+    }
+    el("mapping-results").replaceChildren();el("mapping-status").textContent="";controls();
+  });
   el("mapping-suggest").addEventListener("click",()=>perform(async()=>{
     if(!active||dirty||!el("master-snapshot").value)throw Error("Save review and select snapshot first.");
     const data=await rpc("suggest_mapping",{name:active.name,snapshot:el("master-snapshot").value},false,assistBase);
