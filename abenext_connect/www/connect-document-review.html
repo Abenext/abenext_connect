@@ -29,13 +29,14 @@
 <details class="connect-advanced"><summary>Manual text extraction (optional)</summary><label for="review-text">Optional manually extracted text</label><textarea id="review-text" maxlength="28000" placeholder="Paste text from the local OCR utility or readable PDF"></textarea>
 <p>Text is used to suggest fields. Raw extracted text is not saved.</p>
 <label><input type="checkbox" id="review-use-type"> Extract using the document type selected in Accounting review instead of automatic classification</label><button type="button" class="cta" id="review-submit">Classify &amp; suggest fields</button>
-</details><p id="review-notice" class="notice" role="status" aria-live="polite"></p></article>
+</details></article>
 <article id="accounting-review" class="accounting-review">
 <h2>3. Accounting review</h2><span class="status-label" id="review-state">Draft</span>
 <p id="review-classification"></p>
 <label for="accounting-type">Document type</label><select id="accounting-type"></select>
 <p id="accounting-route"></p>
 <div id="accounting-fields" class="accounting-fields"></div>
+<p id="review-notice" class="notice" role="status" aria-live="polite"></p>
 <h3>Transaction / statement rows</h3><p>Review suggested rows and enter missing rows manually. Daily/POS/merchant reports require explicit gross, tax, refunds, net and discounts (including zero) and same-date tender rows with matching reported totals. This does not verify settlement or tax basis. QuickBooks live account verification is pending.</p>
 <div class="accounting-table-wrap"><table class="accounting-table"><thead id="accounting-head"></thead><tbody id="accounting-rows"></tbody></table></div>
 <h3>Accounting mapping assistant</h3><p>Local exact-name and ID suggestions from the selected saved snapshot. Save your review first. Ambiguous results and missing IDs need manual selection. No external AI calls or automatic changes.</p><div class="doc-actions"><button id="mapping-suggest" type="button">Suggest master mappings</button><button id="ai-readiness" type="button">AI connection readiness</button></div><p id="mapping-status" role="status" aria-live="polite"></p><div id="mapping-results"></div><h3>QuickBooks master lookup</h3><p>Read-only suggestions from a saved company snapshot. Select a matching master manually; this is not live validation.</p>
