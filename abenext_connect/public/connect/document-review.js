@@ -273,7 +273,7 @@
     });
     load.addEventListener("click",search);
     query.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();search();}});
-    select.addEventListener("change",()=>{dirty=true;controls();});
+    select.addEventListener("change",()=>{dirty=true;updateLineView();controls();});
     box.append(query,load,select,hint);
     if(field==="Party"){
       const evidence=document.createElement("div");evidence.className="review-party-evidence";
@@ -290,12 +290,79 @@
     }
     return box;
   }
+  const transactionLayouts={
+    "Sales Invoice":{title:"Create Invoice",party:"Customer / Job",reference:"Invoice #",date:"Invoice date",lines:"Invoice items",theme:"invoice"},
+    "Invoice (direction unverified)":{title:"Invoice review",party:"Party",reference:"Invoice #",date:"Invoice date",lines:"Invoice items",theme:"invoice"},
+    "Vendor Bill":{title:"Enter Bills",party:"Vendor",reference:"Ref. no.",date:"Bill date",due:"Bill due",lines:"Expenses / Items",theme:"bill"},
+    "Utility Bill":{title:"Enter Bills",party:"Vendor",reference:"Ref. no.",date:"Bill date",due:"Bill due",lines:"Expenses / Items",theme:"bill"},
+    "Sales Receipt":{title:"Sales Receipt",party:"Customer / Job",reference:"Receipt #",date:"Date",lines:"Receipt items",theme:"invoice"},
+    "Cheque":{title:"Write Checks",party:"Pay to the order of",reference:"Check no.",date:"Check date",lines:"Expense allocations",theme:"check"},
+    "Deposit Slip":{title:"Make Deposits",party:"Received from",reference:"Reference",date:"Deposit date",lines:"Deposit allocations",theme:"deposit"}
+  };
+  let lineView="all";
+  function transactionLayout(kind){return transactionLayouts[kind]||{title:kind,lines:"Transaction / statement rows",theme:"generic"};}
+  function displayField(field,kind){
+    const l=transactionLayout(kind);
+    return ({"Party":l.party,"Reference":l.reference,"Date":l.date,"Due Date":l.due,"Total":l.theme==="bill"?"Amount due":l.theme==="deposit"?"Deposit total":l.theme==="check"?"Check amount":"Total"})[field]||field;
+  }
+  function orderedFields(schema,kind){
+    const theme=transactionLayout(kind).theme;
+    const preferred=["invoice","bill"].includes(theme)?["Party","Date","Reference","Due Date","Currency","Subtotal","Tax","Total"]:["check","deposit"].includes(theme)?["QuickBooks Account","Date","Reference","Party","Payment Method","Currency","Total"]:[];
+    return [...preferred.filter(f=>schema.fields.includes(f)),...schema.fields.filter(f=>!preferred.includes(f))];
+  }
+  function orderedColumns(schema,kind){
+    const theme=transactionLayout(kind).theme;
+    const preferred=["invoice","bill"].includes(theme)?["QuickBooks Item/Account","Quantity","Description","Rate","Amount","QuickBooks Account"]:["check","deposit"].includes(theme)?["QuickBooks Account","Description","Amount","Linked Transaction"]:[];
+    return [...preferred.filter(f=>schema.columns.includes(f)),...schema.columns.filter(f=>!preferred.includes(f))];
+  }
+  function displayColumn(column,kind){
+    const theme=transactionLayout(kind).theme;
+    if(column==="QuickBooks Item/Account")return "Item";
+    if(column==="QuickBooks Account")return "Account";
+    if(column==="Description"&&["check","deposit"].includes(theme))return "Memo / Description";
+    return column;
+  }
+  function rowValue(row,column){
+    const cell=Array.from(row.cells).find(td=>td.dataset.column===column);
+    return (cell?.querySelector("[data-review-value]")||cell?.querySelector("input"))?.value||"";
+  }
+  function updateLineView(){
+    if(!active)return;
+    const kind=el("accounting-type").value,theme=transactionLayout(kind).theme;
+    const rows=Array.from(el("accounting-rows").rows);
+    const tabs=el("qb-line-tabs");tabs.hidden=theme!=="bill";
+    for(const button of tabs.querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.lineView===lineView));
+    let shown=0;
+    for(const row of rows){
+      const item=rowValue(row,"QuickBooks Item/Account"),account=rowValue(row,"QuickBooks Account");
+      const group=account&&!item?"expenses":item&&!account?"items":row.dataset.lineGroup||"items";
+      // Mixed mappings remain visible in both tabs, and all rows are saved.
+      row.hidden=theme==="bill"&&lineView!=="all"&&group!==lineView&&!(item&&account);
+      if(!row.hidden)shown++;
+    }
+    el("qb-lines-empty").hidden=shown>0;
+    el("accounting-add-row").textContent=theme==="bill"&&lineView!=="all"?"+ Add "+(lineView==="expenses"?"expense":"item"):"+ Add row";
+    const totals=el("qb-review-totals");totals.replaceChildren();
+    const schema=active.catalog[kind];
+    for(const field of ["Subtotal","Tax","Total"]){
+      if(!schema.fields.includes(field))continue;
+      const value=el("accounting-field-"+schema.fields.indexOf(field))?.value||"";
+      const line=document.createElement("div"),label=document.createElement("span"),amount=document.createElement("strong");
+      line.dataset.total=field;label.textContent=displayField(field,kind);amount.textContent=value||"—";line.append(label,amount);totals.append(line);
+    }
+    totals.hidden=!totals.children.length;
+  }
+  el("qb-line-tabs").addEventListener("click",event=>{
+    const button=event.target.closest("[data-line-view]");
+    if(!button||!active||busy)return;lineView=button.dataset.lineView;updateLineView();
+  });
   function appendRow(schema, rowData = {}) {
     const body = el("accounting-rows");
     if (body.children.length >= 200) return;
-    const row = document.createElement("tr");
-    for (const column of schema.columns) {
-      const td = document.createElement("td");
+    const row = document.createElement("tr"),kind=el("accounting-type").value;
+    row.dataset.lineGroup=rowData["QuickBooks Account"]&&!rowData["QuickBooks Item/Account"]?"expenses":lineView==="expenses"?"expenses":"items";
+    for (const column of orderedColumns(schema,kind)) {
+      const td = document.createElement("td");td.dataset.column=column;
       if(column==="QuickBooks Item/Account"||column==="QuickBooks Account"){
         td.append(masterPicker(column==="QuickBooks Item/Account"?"Item":"Account",column==="QuickBooks Item/Account"?"QuickBooks Item":column,rowData[column]||""));row.append(td);continue;
       }
@@ -306,7 +373,7 @@
     }
     const td = document.createElement("td"), remove = document.createElement("button");
     remove.type = "button"; remove.textContent = "Remove";
-    remove.addEventListener("click", () => { row.remove(); dirty = true; });
+    remove.addEventListener("click", () => { row.remove(); dirty = true;updateLineView();controls(); });
     td.append(remove); row.append(td); body.append(row);
   }
   function render(kind, values = {}, rows = []) {
@@ -315,23 +382,33 @@
     el("accounting-type").dataset.current = kind;
     el("review-direction-actions").hidden=kind!=="Invoice (direction unverified)";
     el("accounting-route").textContent = "QuickBooks review: " + schema.quickbooks_review;
-    el("accounting-fields").replaceChildren(...schema.fields.map((field,i) => {
-      const label = document.createElement("label");
+    const layout=transactionLayout(kind);lineView="all";
+    el("accounting-review").dataset.transactionLayout=layout.theme;
+    el("qb-form-title").textContent=layout.title;
+    el("qb-lines-title").textContent=layout.lines;
+    el("qb-lines-help").textContent=layout.theme==="bill"?"Expenses use account mappings; Items use item mappings. All lines are retained when switching tabs. Account-based posting is not yet supported.":layout.theme==="check"||layout.theme==="deposit"?"Review account mappings and amounts against the source. This is a draft, not a bank transaction.":layout.theme==="generic"?"Review suggested rows and enter missing values. Match existing transactions before posting.":"Confirm item, quantity, rate and amount against the original."; 
+    el("accounting-fields").replaceChildren(...orderedFields(schema,kind).map(field => {
+      const i=schema.fields.indexOf(field),label = document.createElement("label");label.dataset.field=field;
       if(field==="Party"&&schema.columns.includes("QuickBooks Item/Account")){
         const group=document.createElement("div");group.className="review-party-group";
-        label.textContent=partyKind(kind)||"Party";label.htmlFor="accounting-field-"+i;
+        group.dataset.field=field;label.textContent=displayField(field,kind);label.htmlFor="accounting-field-"+i;
         group.append(label,masterPicker(partyKind(kind),field,values[field]||"","accounting-field-"+i));return group;
+      }
+      if(field==="QuickBooks Account"){
+        label.textContent="QuickBooks account";label.htmlFor="accounting-field-"+i;
+        const group=document.createElement("div");group.dataset.field=field;group.className="qb-header-account";group.append(label,masterPicker("Account",field,values[field]||"","accounting-field-"+i));return group;
       }
       const input = document.createElement("input");
       input.id = "accounting-field-" + i; input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
-      input.value = values[field] || ""; label.htmlFor = input.id; label.textContent = field; label.append(input); return label;
+      input.value = values[field] || ""; label.htmlFor = input.id; label.textContent = displayField(field,kind); label.append(input); return label;
     }));
     const row = document.createElement("tr");
-    for (const column of [...schema.columns, "Action"]) {
-      const th = document.createElement("th"); th.scope = "col"; th.textContent = column==="QuickBooks Item/Account"?"QuickBooks Item":column; row.append(th);
+    for (const column of [...orderedColumns(schema,kind), "Action"]) {
+      const th = document.createElement("th"); th.scope = "col";th.dataset.column=column; th.textContent = displayColumn(column,kind); row.append(th);
     }
     el("accounting-head").replaceChildren(row); el("accounting-rows").replaceChildren();
     for (const item of rows) appendRow(schema, item);
+    updateLineView();
   }
   async function show(doc) {
     reset(); active = doc; el("doc-filename").textContent = doc.original_name;
@@ -554,9 +631,10 @@
   });
   el("accounting-add-row").addEventListener("click", () => {
     if (!active) return;
-    appendRow(active.catalog[el("accounting-type").value]); dirty=true; controls();
+    appendRow(active.catalog[el("accounting-type").value]); dirty=true;updateLineView();controls();
+    if(el("master-snapshot").value)perform(populateMasterOptions);
   });
-  el("accounting-review").addEventListener("input", event => { if (event.target.type==="search"&&event.target.closest("[data-master-picker]"))return;if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true; controls();} });
+  el("accounting-review").addEventListener("input", event => { if (event.target.type==="search"&&event.target.closest("[data-master-picker]"))return;if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true;updateLineView();controls();} });
   el("review-submit").addEventListener("click", () => perform(async () => {
     if (!active) return;
     if (!el("review-text").value.trim()) {
@@ -574,7 +652,7 @@
   function payload() {
     const kind=el("accounting-type").value, schema=active.catalog[kind];
     const values=Object.fromEntries(schema.fields.map((field,i)=>[field,el("accounting-field-"+i).value]));
-    const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map((column,i)=>[column,(row.cells[i].querySelector("[data-review-value]")||row.cells[i].querySelector("input")).value])));
+    const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map(column=>[column,rowValue(row,column)])));
     return {kind,values,rows};
   }
   async function save(ready) {
