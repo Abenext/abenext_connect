@@ -80,6 +80,9 @@ def validate(payload, configuration, source_digest, requester, snapshot_records=
     party = _identity(snapshot_records, "Customer" if kind == "Sales Invoice" else "Vendor", fields["Party"])
     lines = []
     for row in rows:
+        if row.get("QuickBooks Account"):
+            _identity(snapshot_records, "Account", row["QuickBooks Account"])
+            raise ValueError("Explicit account lines or overrides require a future account-aware validator. Remove the account for service-item validation.")
         item = _identity(snapshot_records, "Item", row["QuickBooks Item/Account"])
         # Only verified service-item identity metadata is supported here.
         if item["subtype"] != "ItemService":
