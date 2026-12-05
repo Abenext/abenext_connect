@@ -52,6 +52,8 @@ def suggest(payload,records,provider):
         for i,row in enumerate(rows,1):
             value=row["QuickBooks Item/Account"]
             add("Row "+str(i),"Item",value or row["Description"],"Entered item" if value else "Description")
+            if "QuickBooks Account" in row:
+                add("Row "+str(i),"Account",row["QuickBooks Account"],"Entered account")
     elif kind in ("Bank Statement","Credit Card Statement","Loan Statement","Daily Sales Report","POS Sales Summary","Merchant Settlement Report"):
         for i,row in enumerate(rows,1):
             value=row["QuickBooks Account"]
