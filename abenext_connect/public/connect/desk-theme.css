@@ -230,3 +230,17 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app #accounting-rows input[aria-label="Description"]{min-width:200px}
 #review-app #accounting-rows input:is([aria-label="Quantity"],[aria-label="Rate"],[aria-label="Amount"]){min-width:78px}
 @media(max-width:520px){#review-app .review-direction-buttons,#review-app .review-party-dialog .accounting-fields{grid-template-columns:1fr}}
+
+/* New Document: native modal over the current document directory. */
+#review-app .review-upload-dialog{width:min(540px,calc(100vw - 32px))}
+#review-app #doc-upload-dismiss{padding:0;width:34px;height:34px;font-size:22px}
+#review-app .review-upload-fields{display:grid;gap:7px;margin:20px 0 16px}
+#review-app .review-upload-fields label{font-size:14px;font-weight:700;color:var(--desk-field-text)}
+#review-app .review-upload-fields select,#review-app .review-upload-fields input[type=file]{box-sizing:border-box;width:100%;min-width:0;margin:0 0 5px}
+#review-app .review-upload-fields input[type=file]{padding:12px;border:1px dashed #b8c9dc;border-radius:8px;background:#f8fafc}
+#review-app .review-upload-help{font-size:12px;color:#667085;margin:0}
+#review-app .review-upload-consent{display:flex;align-items:flex-start;gap:9px;font-size:13px;font-weight:400;line-height:1.5}
+#review-app .review-upload-consent input{flex:none;margin:3px 0 0}
+#review-app #doc-upload-status{font-size:13px;overflow-wrap:anywhere;margin:10px 0;color:#475569}
+#review-app #doc-upload-status:empty{display:none}
+#review-app .review-upload-buttons{justify-content:flex-end;border-top:1px solid #e5e7eb;padding-top:14px;margin-top:16px}
