@@ -11,13 +11,13 @@
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
-  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload",
+  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
     "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-download").disabled = busy || !active || !originalBlob;
-    el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
+    el("doc-upload").disabled = busy || !el("doc-upload-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
     el("ocr-run").disabled = busy || !active || !workerEnabled || ["Queued","Processing"].includes(ocrState);
@@ -77,7 +77,7 @@
     if (busy) return;
     busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch(error){if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    catch(error){if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
     finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
@@ -363,15 +363,41 @@
     if (!el("doc-saved").connectSelectionApproved && !(await discard())) { el("doc-saved").value = active ? active.name : ""; return; }
     perform(async () => { const name = el("doc-saved").value; if (name) await show(await rpc("open_document", {name})); else reset(); });
   });
-  for (const id of ["doc-file","doc-consent"]) el(id).addEventListener("change", controls);
+  const uploadDialog=el("doc-upload-panel");
+  el("doc-saved").connectOpenCreate=()=>{
+    if(busy||uploadDialog.open)return;
+    const company=el("doc-company"), choice=el("doc-upload-company");
+    choice.replaceChildren(...Array.from(company.options,o=>new Option(o.textContent,o.value)));
+    choice.value=company.value;
+    if(!choice.value&&choice.options.length===2)choice.selectedIndex=1;
+    el("doc-upload-status").textContent="";
+    controls();
+    uploadDialog.showModal();
+    (choice.value?el("doc-file"):choice).focus();
+  };
+  for(const id of ["doc-upload-dismiss","doc-upload-cancel"])el(id).addEventListener("click",()=>{if(!busy)uploadDialog.close();});
+  uploadDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
+  uploadDialog.addEventListener("close",()=>{
+    el("doc-file").value="";el("doc-consent").checked=false;el("doc-upload-status").textContent="";
+    controls();
+  });
+  for (const id of ["doc-file","doc-consent","doc-upload-company"]) el(id).addEventListener("change", controls);
   el("doc-refresh").addEventListener("click", () => perform(() => refresh(active ? active.name : "")));
   el("doc-upload").addEventListener("click", () => perform(async () => {
+    if(!uploadDialog.open)return;
     if (!(await discard())) return;
-    const file = el("doc-file").files[0];
+    const file = el("doc-file").files[0],configuration=el("doc-upload-company").value;
+    if(!configuration)throw Error("Select a QuickBooks configuration.");
     if (!file || file.size > 5*1024*1024 || !file.size || !el("doc-consent").checked) throw Error("Select an authorized file up to 5 MiB.");
-    const doc = await rpc("upload", {configuration:el("doc-company").value,filename:file.name,
+    el("doc-upload-status").textContent="Uploading document…";
+    const doc = await rpc("upload", {configuration,filename:file.name,
       content_base64:await encoded(file),confirmation:"AUTHORIZED_TEST_DOCUMENT"}, true);
-    await refresh(doc.name); await show(doc); el("doc-file").value = ""; el("doc-consent").checked = false;
+    // The draft is already saved: close the upload dialog before refreshing
+    // the list, so a subsequent display error cannot invite duplicate upload.
+    uploadDialog.close();
+    reset();el("doc-company").value=configuration;
+    el("doc-status").textContent="Document uploaded.";
+    await refresh(doc.name); await show(doc);
   }));
   el("doc-download").addEventListener("click", () => {
     if (!active || !originalBlob) return;
