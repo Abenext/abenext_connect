@@ -23,7 +23,8 @@
     "ocr_started",
     "ocr_result",
     "storage_customer",
-    "storage_company"
+    "storage_company",
+    "library_folder"
   ],
   "fields": [
     {
@@ -155,6 +156,14 @@
       "label": "Storage company",
       "fieldtype": "Link",
       "options": "Abenext Connect Company Scope",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "library_folder",
+      "label": "Library folder",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Document Folder",
       "read_only": 1,
       "no_copy": 1
     }
