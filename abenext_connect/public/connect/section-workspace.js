@@ -187,7 +187,7 @@
     function focusForm(target){
       if(!visible(target))return;
       target.scrollIntoView({block:"start",behavior:"auto"});
-      const control=target.querySelector("summary, h2, h3, input:not([type=hidden]):not([disabled]), button:not([disabled])")||target;
+      const control=Array.from(target.querySelectorAll("summary, h2, h3, input:not([type=hidden]):not([disabled]), button:not([disabled])")).find(n=>n.getClientRects().length)||target;
       if(!control.matches("button,input,select,textarea,a,summary"))control.tabIndex=-1;
       control.focus({preventScroll:true});
     }
@@ -205,6 +205,10 @@
       if(app.id==="review-app"&&visible(by("doc-workspace")))return {name:by("doc-filename")?.textContent.trim()||selection("doc-saved"),target:by("doc-workspace")};
       if(app.id==="approval-app"&&visible(by("approval-detail")))return {name:selection("approval-list"),target:by("approval-detail")};
       if(app.id==="master-app"&&visible(by("master-create-panel")))return {name:"New master proposal",target:by("master-create-panel"),back:by("master-new")};
+      if(app.id==="master-app"){
+        const detail=app.querySelector("tr[data-detail]:not([hidden])");
+        if(visible(detail)&&detail.previousElementSibling)return {name:detail.previousElementSibling.cells[0]?.textContent.trim(),target:detail,back:detail.previousElementSibling.querySelector("button")};
+      }
       if(app.id==="communications-app"){
         const tab=app.querySelector("[data-comm-tab][aria-selected=true]");
         if(tab)return {name:tab.textContent.trim(),target:by(tab.getAttribute("aria-controls")),tab,back:by("comm-tab-inbox")};
@@ -221,7 +225,7 @@
       const base=make("a",pages[app.id],"connect-crumb-link");base.href=location.pathname;
       base.addEventListener("click",event=>{
         event.preventDefault();const current=context();
-        if(current.back){if(!current.back.disabled)current.back.click();}
+        if(current.back){if(!current.back.disabled){current.back.click();requestAnimationFrame(()=>section.scrollIntoView({block:"start",behavior:"auto"}));}}
         else if(current.target&&app.id==="review-app"){focusForm(by("doc-saved")?.closest("article")||section);}
         else if(current.target&&app.id==="approval-app"){focusForm(by("approval-list")?.closest("article")||section);}
         else focusForm(section);
