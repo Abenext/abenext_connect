@@ -6,6 +6,8 @@
   const auto="/api/method/abenext_connect.files.scheduled_export.";
   const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
+  const authorizationSuccess="ShareFile authorization successful.";
+  const authorizationNext=authorizationSuccess+" Please verify a folder to continue.";
   const oauthErrors={
     signature:"ShareFile callback verification failed. Check the saved Client Secret and reconnect.",
     account:"ShareFile returned a different account. Confirm the saved subdomain and select the matching account.",
@@ -31,7 +33,7 @@
     const states=[current?.has_secret?"done":"pending",current?.connected?"done":"pending",current?.connected&&current?.folder_id?"done":"pending",listed?"done":"pending",imported?"done":"pending"];
     if(phase>=0)states[phase]="running";
     else if(failed>=0)states[failed]="error";
-    timeline(states,[null,current?.connected?"Authorization recorded.":null,current?.connected&&current?.folder_id?current.folder_name||"Folder verified":null,null,imported?"Private import returned by server.":null]);
+    timeline(states,[null,current?.connected?authorizationSuccess:null,current?.connected&&current?.folder_id?current.folder_name||"Folder verified":null,null,imported?"Private import returned by server.":null]);
   }
   const actionStages={"sf-save":0,"sf-connect":1,"sf-map":2,"sf-preview":3,"sf-import":4,"sf-history":4};
 
@@ -62,7 +64,7 @@
     current=data;listed=false;imported=false;progress();el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
-    el("sf-status").textContent=data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
+    el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
   async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});if(current?.connected&&current?.folder_id){try{showImports(await rpc("history",{configuration},false,imports));}catch(e){el("sf-import-results").textContent="Import history unavailable; refresh history to check.";}}}
   el("sf-company").addEventListener("change",()=>perform(load));
@@ -143,5 +145,8 @@
     try{selected=sessionStorage.getItem("abenext-sharefile-oauth-company")||"";sessionStorage.removeItem("abenext-sharefile-oauth-company");}catch(e){}
     if(rows.some(r=>r.name===selected)){el("sf-company").value=selected;await load();}
     if(oauthError){failed=1;el("sf-status").textContent=oauthError;window.ConnectUI.notify(oauthError);}
+    else if(selected&&current?.configuration===selected&&current?.connected&&current.status==="Authorized; map a folder"){
+      window.ConnectUI.notify(authorizationNext,"success");
+    }
   });
 })();
