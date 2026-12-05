@@ -64,6 +64,7 @@
     const comm=document.getElementById("communications-app");
     if(comm){
       for(const id of ["comm-channel-settings","comm-panel-bot","comm-panel-advanced"]){
+        if(id==="comm-channel-settings"&&document.getElementById(id)?.querySelector(".connect-scoped-workflow"))continue;
         const root=document.getElementById(id),steps=[];
         if(!root)continue;
         const cards=Array.from(root.querySelectorAll("article.doc-toolbar"));
