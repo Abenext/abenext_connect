@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 import re
 
-from .document_types import CATALOG
+from .document_types import CATALOG, INVOICE_KINDS
 
 ALIASES = {
     "Date": ("date", "transaction date"),
@@ -64,7 +64,10 @@ def _header(cells, allowed):
     return result if len(result) == len(set(result)) else None
 
 
-def _number(value, field):
+def _number(value, field, kind):
+    if kind in INVOICE_KINDS and field in ("Rate", "Amount"):
+        # Currency-marked invoice values are amounts, not a currency guess.
+        value = re.sub(r"^(?:USD|CAD|AUD|NZD|GBP|EUR|PKR|US\$|CA\$|C\$|A\$|\$|£|€)[ \t]*", "", value)
     if value in ("", "-", "—"):
         return ""
     if not re.fullmatch(r"-?(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?", value):
@@ -85,7 +88,7 @@ def _row(cells, header, kind):
             if date.fromisoformat(value).isoformat() != value:
                 raise ValueError("Ambiguous date")
         if field in NUMBERS:
-            value = _number(value, field)
+            value = _number(value, field, kind)
         row[field] = value
     if kind in ("Daily Sales Report","POS Sales Summary","Merchant Settlement Report"):
         if not row["Payment Method"] or re.match(r"(?i)^(?:sub\s*total|total|grand total)\b",row["Payment Method"]):
