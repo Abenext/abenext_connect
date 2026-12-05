@@ -1,5 +1,5 @@
-{% macro nav_item(key,label,url,shape) -%}
-<a href="{{ url }}" {% if active_page == key %}aria-current="page"{% endif %}><svg class="connect-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ shape }}"/></svg><span>{{ label }}</span></a>
+{% macro nav_item(key,label,url,shape,comm_tab=none) -%}
+<a href="{{ url }}" {% if comm_tab %}data-connect-comm-tab="{{ comm_tab }}"{% endif %} {% if active_page == key %}aria-current="page"{% endif %}><svg class="connect-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ shape }}"/></svg><span>{{ label }}</span></a>
 {%- endmacro %}
 <nav aria-label="Connect navigation" class="connect-sidebar">
 <div class="connect-sidebar-brand">{% include 'templates/includes/connect_brand.html' %}</div>
@@ -9,18 +9,19 @@
 <span class="nav-label">Daily work</span>
 {{ nav_item("review","Documents","/connect-document-review","M5 2h9l5 5v15H5z M14 2v6h5M8 13h8m-8 4h8") }}
 {{ nav_item("approvals","Approvals","/connect-accounting-approvals","M5 4h14v18H5z M9 2h6v5H9z M8 13l2 2 5-5m-7 8h8") }}
-{{ nav_item("communications","Messages","/connect-communications","M3 4h18v13H9l-6 4z M7 9h10m-10 4h7") }}
+{{ nav_item("communications","Messages","/connect-communications#inbox","M3 4h18v13H9l-6 4z M7 9h10m-10 4h7","inbox") }}
 {{ nav_item("client","Customer Portal","/connect-client","M4 4h16v16H4z M4 9h16M9 9v11") }}
 <span class="nav-label">Connections</span>
 {{ nav_item("quickbooks","QuickBooks","/connect-quickbooks","M4 4h16v16H4z M8 9h8m-8 4h5m-5 4h8") }}
 {{ nav_item("sharefile","ShareFile","/connect-sharefile","M3 5h7l2 3h9v12H3z") }}
-<details class="connect-nav-advanced" {% if active_page in ['desktop','online','masters','master-sync'] %}open{% endif %}>
-<summary>Advanced accounting</summary>
+{{ nav_item("comm-channels","WhatsApp & Email Setup","/connect-communications#channels","M3 5h18v14H3z M3 6l9 7 9-7","channels") }}
+{{ nav_item("comm-bot","WhatsApp Bot","/connect-communications#bot","M12 3v3 M5 7h14v13H5z M2 11v5 M22 11v5 M9 12h.01 M15 12h.01 M9 16h6","bot") }}
+{{ nav_item("comm-advanced","Integration Settings","/connect-communications#advanced","M4 7h16 M4 17h16 M8 4v6 M16 14v6","advanced") }}
+<span class="nav-label">Accounting setup</span>
 {{ nav_item("desktop","Desktop Connector","/connect-desktop","M3 4h18v13H3z M8 21h8m-4-4v4") }}
 {{ nav_item("online","QuickBooks Online","/connect-online","M7 18a5 5 0 1 1 1-10 7 7 0 0 1 13 4 3 3 0 0 1-2 6z") }}
 {{ nav_item("masters","Master Data","/connect-masters","M3 6c0-2 18-2 18 0s-18 2-18 0v12c0 2 18 2 18 0V6 M3 12c0 2 18 2 18 0") }}
 {{ nav_item("master-sync","Master Synchronization","/connect-master-sync","M20 7H5l4-4m-4 4 4 4M4 17h15l-4-4m4 4-4 4") }}
-</details>
 <div class="connect-sidebar-footer"><a href="/connect-login?next=/connect">Account / Sign out</a><small>Administrator workspace</small></div>
 </nav>
 
