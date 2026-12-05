@@ -4,7 +4,6 @@
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.files.sharefile_api.";
   const sync="/api/method/abenext_connect.files.sharefile_sync_api.";
   const auto="/api/method/abenext_connect.files.scheduled_export.";
-  const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
   const authorizationSuccess="ShareFile authorization successful.";
   const authorizationNext=authorizationSuccess+" Please verify a folder to continue.";
@@ -21,25 +20,28 @@
     callbackUrl.searchParams.delete("oauth_error");
     window.history.replaceState(null,"",callbackUrl.pathname+callbackUrl.search+callbackUrl.hash);
   }
-  let listed=false,imported=false,phase=-1,failed=-1;
+  let listed=false,phase=-1,failed=-1;
   const timeline=window.ConnectServiceProgress.create(app,[
     ["Save credentials","Save the ShareFile application settings."],
     ["Connect ShareFile","Authorize access through ShareFile."],
     ["Verify folder","Verify the exact customer folder."],
-    ["Read files","List files in the verified folder."],
-    ["Import document","Save an authorized original locally."]
+    ["Read files","View and download files in the verified folder."]
   ]);
   function progress(){
-    const states=[current?.has_secret?"done":"pending",current?.connected?"done":"pending",current?.connected&&current?.folder_id?"done":"pending",listed?"done":"pending",imported?"done":"pending"];
+    const states=[current?.has_secret?"done":"pending",current?.connected?"done":"pending",current?.connected&&current?.folder_id?"done":"pending",listed?"done":"pending"];
     if(phase>=0)states[phase]="running";
     else if(failed>=0)states[failed]="error";
-    timeline(states,[null,current?.connected?authorizationSuccess:null,current?.connected&&current?.folder_id?current.folder_name||"Folder verified":null,null,imported?"Private import returned by server.":null]);
+    timeline(states,[null,current?.connected?authorizationSuccess:null,current?.connected&&current?.folder_id?current.folder_name||"Folder verified":null,null]);
   }
-  const actionStages={"sf-save":0,"sf-connect":1,"sf-map":2,"sf-preview":3,"sf-import":4,"sf-history":4};
+  const actionStages={"sf-save":0,"sf-connect":1,"sf-map":2,"sf-preview":3};
 
   // Only display known safe import errors; never expose raw provider responses,
   // server tracebacks, tokens, or storage redirect URLs.
-  const importErrors={
+  const fileErrors={
+    "ShareFile browser download is disabled by the server operator.":"View and download are disabled on this server. The administrator must enable approved ShareFile downloads.",
+    "Folder is outside the verified folder":"This folder is outside the verified folder.",
+    "Invalid folder navigation":"Invalid folder path. Return to the verified folder.",
+    "Filename and document signature do not match":"The file content does not match its extension.",
     "ShareFile download diagnostic is not enabled by the server operator.":"Document import is disabled on the server. Ask your administrator to enable the approved ShareFile download configuration.",
     "Only ordinary ShareFile files are supported":"Select a document, not a folder or other ShareFile item.",
     "Only PDF, PNG and JPEG files supported":"Select a PDF, PNG or JPEG document.",
@@ -56,7 +58,7 @@
     "Remote file changed during download":"The remote file changed. Refresh Read files and retry.",
     "ShareFile request failed or response was invalid":"ShareFile could not verify the selected file. Check its permissions and retry."
   };
-  async function importFailure(response){
+  async function fileFailure(response){
     try{
       const body=await response.json(),messages=[];
       if(typeof body.message==="string")messages.push(body.message);
@@ -67,49 +69,71 @@
         }
       }
       for(const message of messages){
-        if(Object.prototype.hasOwnProperty.call(importErrors,message))return importErrors[message];
+        if(Object.prototype.hasOwnProperty.call(fileErrors,message))return fileErrors[message];
       }
     }catch(e){}
-    return "Document import failed. Check the server import configuration, file type, size and folder access.";
+    return "ShareFile file action failed. Check the verified folder, server download settings and file access.";
   }
-  function selectionIssue(row){
-    const type=String(row.type||"").toLowerCase().split(".").pop();
-    if(type==="folder")return "Folder — verify this folder before selecting its documents.";
-    if(type!=="file"&&type!=="unknown"&&type!=="")return "Unsupported ShareFile item";
-    if(!/\.(pdf|png|jpe?g)$/i.test(row.name||""))return "Only PDF, PNG and JPEG";
-    if(typeof row.size==="number"&&(row.size<=0||row.size>5*1024*1024))return "Empty file or exceeds 5 MiB";
-    return "";
+  let folderPath=[], previewUrl=null;
+  const itemType=row=>String(row.type||"").toLowerCase().split(".").pop();
+  function clearPreview(){
+    if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
+    el("sf-document-preview")?.replaceChildren();
+    if(el("sf-document-preview"))el("sf-document-preview").hidden=true;
   }
-  let previewRows=new Map();
-  function selectedIssue(){
-    const id=el("sf-import-id").value.trim(),row=previewRows.get(id);
-    return row?selectionIssue(row):"";
+  function canDownload(row){
+    return itemType(row)==="file"&&(typeof row.size!=="number"||(row.size>0&&row.size<=5*1024*1024));
+  }
+  function canView(row){return canDownload(row)&&/\.(pdf|png|jpe?g)$/i.test(row.name||"");}
+  function makeButton(label,fn){
+    const b=document.createElement("button");b.type="button";b.textContent=label;
+    b.addEventListener("click",()=>perform(fn));return b;
+  }
+  async function fileAction(row,mode){
+    const data=await rpc("browser_file",{configuration:el("sf-company").value,remote_id:row.id,folder_path:folderPath.slice(),mode},true);
+    const bytes=Uint8Array.from(atob(data.content),c=>c.charCodeAt(0));
+    if(mode==="download"){
+      const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+      const link=document.createElement("a");link.href=url;link.download=data.filename;link.hidden=true;
+      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      window.ConnectUI.notify("Download sent to your browser.","success");return;
+    }
+    if(!["application/pdf","image/png","image/jpeg"].includes(data.mime))throw Error("This file type cannot be previewed.");
+    clearPreview();
+    previewUrl=URL.createObjectURL(new Blob([bytes],{type:data.mime}));
+    const host=el("sf-document-preview"),head=document.createElement("div"),title=document.createElement("strong");
+    head.className="connect-sf-preview-heading";title.textContent=data.filename;
+    const close=document.createElement("button");close.type="button";close.textContent="Close preview";close.addEventListener("click",clearPreview);
+    head.append(title,close);
+    const viewer=document.createElement(data.mime==="application/pdf"?"iframe":"img");
+    viewer.className="connect-sf-preview-content";viewer.src=previewUrl;
+    if(viewer.tagName==="IFRAME"){viewer.title=data.filename;viewer.setAttribute("sandbox","");}
+    else viewer.alt=data.filename;
+    host.append(head,viewer);host.hidden=false;host.scrollIntoView({block:"nearest",behavior:"smooth"});
   }
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error(endpoint===imports&&method==="import_file"?await importFailure(response):"Request failed. Check authorization, configuration and folder access.");
+    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
     const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
   }
   function controls(){
-    for(const id of ["sf-company","sf-account","sf-client","sf-secret","sf-consent","sf-folder","sf-import-id"])el(id).disabled=busy;
+    for(const id of ["sf-company","sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).disabled=busy;
     const selected=Boolean(el("sf-company").value);
     el("sf-save").disabled=busy||!selected||!el("sf-consent").checked||!el("sf-account").value||!el("sf-client").value||!el("sf-secret").value;
     el("sf-connect").disabled=busy||!current?.has_secret;
     el("sf-disconnect").disabled=busy||!current?.has_secret;
     el("sf-map").disabled=busy||!current?.connected||!el("sf-folder").value;
     el("sf-preview").disabled=busy||!current?.connected||!current?.folder_id;
-    el("sf-import").disabled=busy||!current?.connected||!current?.folder_id||!el("sf-import-id").value.trim()||!!selectedIssue();
-    el("sf-history").disabled=busy||!current?.connected||!current?.folder_id;
     const blocked=busy||!current?.connected||!current?.folder_id;
     for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
     el("sf-upload-prepare").disabled=blocked||!el("sf-upload-draft").value;
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;listed=false;imported=false;previewRows.clear();progress();
+    current=data;listed=false;folderPath=[];clearPreview();progress();
     const option=el("sf-company").selectedOptions[0];
     if(option?.value&&data.configuration===option.value&&option.dataset.listFields){
       try{
@@ -123,11 +147,11 @@
     }el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
-    el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
+    el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
-  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});if(current?.connected&&current?.folder_id){try{showImports(await rpc("history",{configuration},false,imports));}catch(e){el("sf-import-results").textContent="Import history unavailable; refresh history to check.";}}}
+  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
   el("sf-company").addEventListener("change",()=>perform(load));
-  for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder","sf-import-id"])el(id).addEventListener("input",controls);
+  for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).addEventListener("input",controls);
   el("sf-save").addEventListener("click",()=>perform(async()=>{
     if(!await window.ConnectUI.confirm("Replace ShareFile configuration and existing local tokens?"))return;
     const secret=el("sf-secret").value;el("sf-secret").value="";
@@ -144,48 +168,42 @@
     await rpc("disconnect",{configuration:el("sf-company").value},true);await load();
   }));
   el("sf-map").addEventListener("click",()=>perform(async()=>show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:el("sf-folder").value.trim()},true))));
-  el("sf-preview").addEventListener("click",()=>perform(async()=>{
-    const data=await rpc("preview_folder",{configuration:el("sf-company").value},true);
-    previewRows=new Map(data.items.map(row=>[row.id,row]));
-    el("sf-import-id").value="";
+  async function browse(path){
+    const data=await rpc("preview_folder",{configuration:el("sf-company").value,folder_path:path},true);
+    folderPath=path.slice();clearPreview();
+    const breadcrumb=document.createElement("div");breadcrumb.className="connect-sf-folder-trail";
+    for(const [index,entry] of data.trail.entries()){
+      if(index){const sep=document.createElement("span");sep.textContent="/";breadcrumb.append(sep);}
+      const b=makeButton(entry.name,()=>browse(path.slice(0,index)));b.disabled=index===data.trail.length-1;
+      breadcrumb.append(b);
+    }
     const wrap=document.createElement("div"),table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
     wrap.className="accounting-table-wrap";table.className="accounting-table connect-record-table";
-    for(const title of ["Name","Type","Action"]){const th=document.createElement("th");th.textContent=title;header.append(th);}head.append(header);table.append(head,body);
+    for(const title of ["Name","Type","Size","Actions"]){const th=document.createElement("th");th.textContent=title;header.append(th);}head.append(header);table.append(head,body);
     for(const row of data.items){
-      const tr=document.createElement("tr");
-      for(const value of [row.name,row.type]){const td=document.createElement("td");td.textContent=value;tr.append(td);}
-      const action=document.createElement("td"),b=document.createElement("button");b.type="button";
-      const issue=selectionIssue(row),isFolder=String(row.type||"").toLowerCase().split(".").pop()==="folder";
-      if(isFolder){
-        b.textContent="Choose folder";
-        b.title="Enter this folder ID for separate verification";
-        b.addEventListener("click",()=>{if(!busy){el("sf-folder").value=row.id;el("sf-import-id").value="";el("sf-status").textContent="Folder selected. Click Verify folder before reading its documents.";controls();window.ConnectServiceProgress.reveal(app,"sf-folder");el("sf-folder").focus();}});
-        action.append(b);
-      }else if(issue){
-        const reason=document.createElement("span");reason.textContent=issue;action.append(reason);
-      }else{
-        b.textContent="Select file";
-        b.addEventListener("click",()=>{if(!busy){el("sf-import-id").value=row.id;el("sf-status").textContent="Selected document: "+row.name;for(const line of body.children)line.classList.remove("is-selected");tr.classList.add("is-selected");controls();window.ConnectServiceProgress.reveal(app,"sf-import-id");el("sf-import-id").focus();}});
-        action.append(b);
-      }
-      tr.append(action);body.append(tr);
+      const tr=document.createElement("tr"),name=document.createElement("td"),type=document.createElement("td"),size=document.createElement("td"),action=document.createElement("td");
+      const folder=itemType(row)==="folder";
+      if(folder){const open=makeButton(row.name,()=>browse([...path,row.id]));open.className="connect-record-name";name.append(open);}
+      else name.textContent=row.name;
+      type.textContent=row.type;
+      size.textContent=folder||typeof row.size!=="number"?"—":row.size<1024?row.size+" B":row.size<1048576?(row.size/1024).toFixed(1)+" KB":(row.size/1048576).toFixed(1)+" MB";
+      action.className="connect-table-action-cell";
+      if(folder){
+        const open=makeButton("Open",()=>browse([...path,row.id]));action.append(window.ConnectTableActions?.create("Open folder "+row.name,[open])||open);
+      }else if(canDownload(row)){
+        const view=makeButton("View",()=>fileAction(row,"view")),download=makeButton("Download",()=>fileAction(row,"download"));
+        view.disabled=!canView(row);const group=window.ConnectTableActions?.create(row.name,[view,download]);
+        if(group)action.append(group);else action.append(view,download);
+      }else action.textContent=itemType(row)==="file"?"Empty or over 5 MiB":"Unsupported item";
+      tr.append(name,type,size,action);body.append(tr);
     }
     wrap.append(table);
     const p=document.createElement("p");p.textContent=data.items.length+" files and folders listed"+(data.more?"; additional items may exist.":".");
-    el("sf-results").replaceChildren(p,wrap);listed=true;progress();
-  }));
-  function showImports(rows){
-    const box=el("sf-import-results");box.replaceChildren();imported=rows.length>0;progress();
-    if(!rows.length){box.textContent="No imports in current mapping.";return;}
-    for(const row of rows){const p=document.createElement("p"),a=document.createElement("a");p.textContent=row.filename+" · "+row.status+" · "+row.size+" bytes · ";a.href="/connect-document-review";a.textContent="Open accounting workspace";p.append(a);box.append(p);}
+    el("sf-results").replaceChildren(breadcrumb,p,wrap);listed=true;progress();
+    window.ConnectServiceProgress.reveal(app,"sf-results");
   }
-  el("sf-import").addEventListener("click",()=>perform(async()=>{
-    if(!await window.ConnectUI.confirm("Import this authorized trusted file into private local test storage? No remote changes."))return;
-    const issue=selectedIssue();if(issue)throw Error(issue);
-    const row=await rpc("import_file",{configuration:el("sf-company").value,remote_id:el("sf-import-id").value.trim(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports);showImports([row]);
-    window.ConnectUI.notify("ShareFile document imported successfully.","success");
-  }));
-  el("sf-history").addEventListener("click",()=>perform(async()=>showImports(await rpc("history",{configuration:el("sf-company").value},false,imports))));
+  el("sf-preview").addEventListener("click",()=>perform(()=>browse(folderPath.slice())));
+  window.addEventListener("pagehide",clearPreview);
   const cfg=()=>el("sf-company").value;
   function showUploads(rows){
     const box=el("sf-upload-results");box.replaceChildren();
