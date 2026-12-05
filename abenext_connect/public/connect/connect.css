@@ -131,7 +131,6 @@ header small{font-size:12px}
 #customer-app .customer-list-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
 #customer-app .customer-list-heading h2{font-size:21px;margin:0 0 4px}
 #customer-app .customer-list-heading p{margin:0;font-size:13px}
-#customer-app .customer-list-filters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(100px,155px) auto auto;gap:10px;align-items:center}
 #customer-app .customer-list-filters select{margin:0}
 #customer-app .customer-list-table th{padding:13px 15px;background:#f3f6fa;color:#526177;font-size:12px;font-weight:700}
 #customer-app .customer-list-table td{padding:15px;border-bottom:1px solid #e7ecf3}
@@ -145,7 +144,7 @@ header small{font-size:12px}
 #customer-app .customer-list-footer .doc-actions{align-items:center;margin:0}
 #customer-app #customer-page-size{width:76px;margin:0}
 #customer-app #customer-list-empty{padding:30px 12px;text-align:center}
-@media(max-width:650px){#customer-app .customer-list-filters{grid-template-columns:1fr 1fr}#customer-app #customer-search{grid-column:1/-1}#customer-app .customer-list-footer{flex-wrap:wrap}#customer-app .customer-list-heading{align-items:flex-start}}
+@media(max-width:650px){#customer-app .customer-list-footer{flex-wrap:wrap}#customer-app .customer-list-heading{align-items:flex-start}}
 
 
 /* Shared record directories: use the same list-first visual language on each workspace. */
@@ -354,7 +353,7 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 #customer-app #customer-directory .customer-list-heading{margin-bottom:26px}
 #customer-app .customer-list-heading h2,.layout .connect-record-heading h2{font-size:23px;font-weight:700;letter-spacing:-.025em}
 .layout .connect-record-heading{margin-bottom:24px}
-#customer-app .customer-list-filters,.layout .connect-channel-filters,.layout .connect-record-filters{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin:0 0 25px}
+
 .layout .connect-list-search-row,.layout .connect-list-filter-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:100%}
 .layout .connect-list-search-row{max-width:580px}
 .layout .connect-list-search-row input[type=search],#customer-app #customer-search{height:48px;flex:1 1 250px;max-width:440px;border-color:#dce4ef;border-radius:14px;font-size:14px;font-weight:400;min-width:0}
