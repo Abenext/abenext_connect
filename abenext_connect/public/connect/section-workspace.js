@@ -210,8 +210,8 @@
         if(visible(detail)&&detail.previousElementSibling)return {name:Array.from(detail.previousElementSibling.cells).find(cell=>!cell.classList.contains("connect-select-cell"))?.textContent.trim(),target:detail,back:detail.previousElementSibling.querySelector("button")};
       }
       if(app.id==="communications-app"){
-        const tab=app.querySelector("[data-comm-tab][aria-selected=true]");
-        if(tab)return {name:tab.textContent.trim(),target:by(tab.getAttribute("aria-controls")),tab,back:by("comm-tab-inbox")};
+        const panel=app.querySelector(".connect-comm-panel:not([hidden])");
+        if(visible(panel))return {page:panel.getAttribute("aria-label")||"Messages",target:panel};
       }
       if(app.id==="client-app"&&visible(by("client-content")))return {name:selection("client-company"),target:by("client-content")};
       if(app.id==="sync-app"&&selection("sync-company"))return {name:selection("sync-company"),target:section};
@@ -220,14 +220,15 @@
     let previous="",scheduled=false;
     function render(){
       scheduled=false;
-      const ctx=context(),name=ctx.name||"",key=JSON.stringify([name,ctx.target?.id,!!ctx.back,!!ctx.back?.disabled]);
+      const ctx=context(),name=ctx.name||"",key=JSON.stringify([name,ctx.page,ctx.target?.id,!!ctx.back,!!ctx.back?.disabled]);
       if(key===previous)return;previous=key;
-      const base=make("a",pages[app.id],"connect-crumb-link");base.href=location.pathname;
+      const base=make("a",ctx.page||pages[app.id],"connect-crumb-link");base.href=location.pathname+(ctx.page?location.hash:"");
       base.addEventListener("click",event=>{
         event.preventDefault();const current=context();
         if(current.back){if(!current.back.disabled){current.back.click();requestAnimationFrame(()=>section.scrollIntoView({block:"start",behavior:"auto"}));}}
         else if(current.target&&app.id==="review-app"){focusForm(by("doc-saved")?.closest("article")||section);}
         else if(current.target&&app.id==="approval-app"){focusForm(by("approval-list")?.closest("article")||section);}
+        else if(current.target&&app.id==="communications-app"){focusForm(current.target);}
         else focusForm(section);
       });
       crumb.replaceChildren(base);
