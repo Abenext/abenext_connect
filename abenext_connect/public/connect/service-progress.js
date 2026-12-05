@@ -66,5 +66,58 @@
     }
     update(latest);return update;
   }
-  window.ConnectServiceProgress={create,reveal:(app,target)=>revealers.get(app)?.(target)};
+  // Provider-dependent workflows use the same connected step markup and
+  // styling as the fixed QuickBooks/ShareFile workflows. Existing controls
+  // are moved, not cloned, preserving handlers and credential fields.
+  function createScoped(root,definitions){
+    const panel=make("div","connect-service-progress connect-inline-workflow connect-scoped-workflow");
+    const head=make("div","connect-service-progress-heading"),counter=make("span",null,"");
+    head.append(make("strong",null,"Connection progress"),counter);
+    const list=make("ol","connect-process-steps");panel.append(head,list);
+    const items=definitions.map(({key,group,title,description,card},index)=>{
+      const li=make("li"),marker=make("span","connect-process-marker"),copy=make("div","connect-service-progress-copy");
+      const link=make("button","connect-service-jump"),detail=make("small",null,description),arrow=make("span","connect-service-jump-arrow","›"),body=make("div","connect-workflow-content");
+      body.id=root.id+"-workflow-"+index;body.hidden=true;link.type="button";link.setAttribute("aria-controls",body.id);link.setAttribute("aria-expanded","false");marker.setAttribute("aria-hidden","true");arrow.setAttribute("aria-hidden","true");
+      link.append(make("strong",null,title),detail,arrow);copy.append(link,body);li.append(marker,copy);list.append(li);
+      const advanced=card.querySelector(":scope > details.connect-advanced");
+      if(advanced){body.append(...Array.from(advanced.childNodes).filter(n=>n!==advanced.querySelector(":scope > summary")));}
+      else{body.append(...Array.from(card.childNodes).filter(n=>!(n.nodeType===1&&n.matches("h2"))));}
+      card.remove();
+      link.addEventListener("click",()=>open(opened===key?null:key));
+      return {key,group,description,li,marker,detail,link,arrow,body,state:"pending",message:""};
+    });
+    root.append(panel);
+    let opened=null,scope=null,visible=[];
+    function open(key){
+      opened=visible.some(i=>i.key===key)?key:null;
+      for(const i of items){const expanded=i.key===opened&&!i.li.hidden;i.body.hidden=!expanded;i.link.setAttribute("aria-expanded",String(expanded));i.arrow.textContent=expanded?"⌄":"›";i.li.classList.toggle("is-expanded",expanded);}
+    }
+    function paint(){
+      const pending=visible.find(i=>i.state!=="done");
+      counter.textContent=visible.filter(i=>i.state==="done").length+" of "+visible.length+" completed";
+      for(const [index,i] of visible.entries()){
+        i.li.dataset.state=i.state==="pending"&&i===pending?"current":i.state;
+        i.marker.textContent=i.state==="done"?"✓":String(index+1);
+        i.detail.textContent=i.message||i.description;
+        i.li.classList.toggle("is-last-visible",index===visible.length-1);
+      }
+    }
+    return {
+      update(groups,nextScope){
+        const changed=scope!==nextScope;scope=nextScope;
+        if(changed)for(const i of items){i.state="pending";i.message="";}
+        visible=items.filter(i=>groups[i.group]===true);
+        for(const i of items)i.li.hidden=!visible.includes(i);
+        panel.hidden=!visible.length;
+        paint();
+        if(changed||opened!==null&&!visible.some(i=>i.key===opened))open((visible.find(i=>i.state!=="done")||visible[0])?.key||null);
+      },
+      set(key,done,message){
+        const i=items.find(i=>i.key===key);if(!i||!visible.includes(i))return;
+        i.state=done===true?"done":"pending";i.message=message||"";paint();
+      },
+      reset(){scope=null;opened=null;for(const i of items){i.state="pending";i.message="";}paint();open(null);}
+    };
+  }
+  window.ConnectServiceProgress={create,createScoped,reveal:(app,target)=>revealers.get(app)?.(target)};
 })();
