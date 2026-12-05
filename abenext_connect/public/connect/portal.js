@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const recordCells=row=>Array.from(row.cells).filter(cell=>!cell.classList.contains("connect-select-cell"));
   const app=document.getElementById("client-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.portal_api.";
   let busy=false,folder=null,companyNext=null,docNext=null,submissionNext=null;
@@ -66,13 +67,13 @@
   let documentRows=[];
   function filterDocuments(){
     const needle=el("client-doc-search").value.trim().toLocaleLowerCase(),type=el("client-doc-type").value,status=el("client-doc-status").value,sort=el("client-doc-sort").value;
-    const ordered=documentRows.filter(row=>row.parentNode===el("client-documents"));if(sort)ordered.sort((a,b)=>a.cells[0].textContent.localeCompare(b.cells[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
-    let count=0;for(const row of ordered){const show=row.cells[0].textContent.toLocaleLowerCase().includes(needle)&&(!type||row.cells[1].textContent===type)&&(!status||row.cells[3].textContent===status);row.hidden=!show;if(show)count++;el("client-documents").append(row);}
+    const ordered=documentRows.filter(row=>row.parentNode===el("client-documents"));if(sort)ordered.sort((a,b)=>recordCells(a)[0].textContent.localeCompare(recordCells(b)[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
+    let count=0;for(const row of ordered){const show=recordCells(row)[0].textContent.toLocaleLowerCase().includes(needle)&&(!type||recordCells(row)[1].textContent===type)&&(!status||recordCells(row)[3].textContent===status);row.hidden=!show;if(show)count++;el("client-documents").append(row);}
     el("client-doc-match").textContent=count+" of "+documentRows.length+" on this page";
   }
   function documentFilters(){
-    documentRows=Array.from(el("client-documents").rows).filter(row=>row.cells.length>=5);
-    for(const [id,col,label] of [["client-doc-type",1,"All types"],["client-doc-status",3,"All statuses"]]){const field=el(id),previous=field.value,values=[...new Set(documentRows.map(row=>row.cells[col].textContent))].filter(Boolean).sort();field.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));field.value=values.includes(previous)?previous:"";}
+    documentRows=Array.from(el("client-documents").rows).filter(row=>recordCells(row).length>=5);
+    for(const [id,col,label] of [["client-doc-type",1,"All types"],["client-doc-status",3,"All statuses"]]){const field=el(id),previous=field.value,values=[...new Set(documentRows.map(row=>recordCells(row)[col].textContent))].filter(Boolean).sort();field.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));field.value=values.includes(previous)?previous:"";}
     filterDocuments();
   }
   el("client-doc-search").addEventListener("input",filterDocuments);
