@@ -209,19 +209,89 @@ def map_folder(configuration,folder_id):
         return _view(doc)
 
 
+def _browse_scope(doc, folder_path, bearer, origin):
+    """Validate every hop below the mapped root; never remap during browsing."""
+    if isinstance(folder_path,str):
+        folder_path=frappe.parse_json(folder_path)
+    if folder_path is None:
+        folder_path=[]
+    if not isinstance(folder_path,list) or len(folder_path)>12:
+        raise ValueError("Invalid folder navigation")
+    identity=sf.item_id(doc.folder_id)
+    trail=[{"id":identity,"name":doc.folder_name or "Verified folder"}]
+    for value in folder_path:
+        child=sf.item_id(value)
+        if child in [entry["id"] for entry in trail]:
+            raise ValueError("Invalid folder navigation")
+        path=origin+"/sf/v3/Items("+child+")"
+        parent=sf.request_json("GET",path+"/Parent",bearer=bearer)
+        if not isinstance(parent,dict) or parent.get("Id")!=identity:
+            raise ValueError("Folder is outside the verified folder")
+        entry=sf.folder(sf.request_json("GET",path,bearer=bearer),child)
+        trail.append(entry)
+        identity=child
+    return identity,trail
+
+
 @frappe.whitelist(methods=["POST"])
-def preview_folder(configuration):
+def preview_folder(configuration,folder_path=None):
     probe._admin()
     with probe._lock():
         doc=_doc(configuration)
         try:
-            identity=sf.item_id(doc.folder_id)
             bearer=_access(doc)
-            result=sf.children(sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+
+            origin=sf.origin(doc.subdomain,doc.control_plane)
+            identity,trail=_browse_scope(doc,folder_path,bearer,origin)
+            result=sf.children(sf.request_json("GET",origin+
                 "/sf/v3/Items("+identity+")/Children?$top=100",bearer=bearer))
-        except ValueError as exc:
+        except (ValueError,TypeError) as exc:
             _error(exc)
-        return result
+        return {**result,"trail":trail}
+
+
+@frappe.whitelist(methods=["POST"])
+def browser_file(configuration,remote_id,folder_path=None,mode="download"):
+    """Deliver bounded bytes to the authorized browser without local persistence."""
+    import base64
+    from . import sharefile_transfer as transfer
+    from abenext_connect.intelligence import draft_policy as policy
+    probe._admin()
+    if mode not in ("view","download"):
+        frappe.throw("Invalid file action",frappe.ValidationError)
+    if frappe.conf.get("abenext_connect_sharefile_download_enabled") is not True:
+        frappe.throw("ShareFile browser download is disabled by the server operator.",frappe.ValidationError)
+    with probe._lock():
+        doc=_doc(configuration)
+        try:
+            identity=sf.item_id(remote_id)
+            bearer=_access(doc)
+            origin=sf.origin(doc.subdomain,doc.control_plane)
+            folder,_=_browse_scope(doc,folder_path,bearer,origin)
+            path=origin+"/sf/v3/Items("+identity+")"
+            metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),
+                identity,allow_other_types=mode=="download")
+            def verify_parent():
+                parent=sf.request_json("GET",path+"/Parent",bearer=bearer)
+                if not isinstance(parent,dict) or parent.get("Id")!=folder:
+                    raise ValueError("File is outside the mapped folder")
+            verify_parent()
+            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+            if not any(row["id"]==identity for row in listing["items"]):
+                raise ValueError("Choose a current file from the mapped folder preview")
+            raw=transfer.download(origin,identity,bearer,
+                frappe.conf.get("abenext_connect_sharefile_storage_hosts"),metadata["size"])
+            if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),
+                    identity,allow_other_types=mode=="download")!=metadata:
+                raise ValueError("Remote file changed during download")
+            verify_parent()
+            _browse_scope(doc,folder_path,bearer,origin)
+            encoded=base64.b64encode(raw).decode("ascii")
+            mime="application/octet-stream"
+            if mode=="view":
+                _,mime,_,_=policy.validate_original(metadata["filename"],encoded)
+            return {"filename":metadata["filename"],"mime":mime,"content":encoded}
+        except (ValueError,TypeError) as exc:
+            _error(exc)
 
 
 @frappe.whitelist(methods=["POST"])
