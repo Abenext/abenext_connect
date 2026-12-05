@@ -115,14 +115,15 @@
     const values=(ocrResult||appliedResult)?.field_review_notes?.["Printed party (verify direction and master ID)"];
     return Array.isArray(values)?values.join(" / "):"";
   }
-  function partySearchName(){
-    const values=(ocrResult||appliedResult)?.field_review_notes?.["Printed party (verify direction and master ID)"];
+  function partySearchName(kind="Customer",strict=false){
+    const notes=(ocrResult||appliedResult)?.field_review_notes||{};
+    const values=notes[kind==="Vendor"?"Printed vendor":"Printed customer"]||(!strict&&kind==="Customer"?notes["Printed party (verify direction and master ID)"]:null);
     return Array.isArray(values)&&values.length===1?values[0].slice(0,140):"";
   }
   function openPartyProposal(kind){
     if(!active||["Pending Approval","Approved for review"].includes(active.status))return;
     el("review-new-party-kind").value=kind;
-    el("review-new-party-name").value=kind==="Customer"?partySearchName():"";
+    el("review-new-party-name").value=partySearchName(kind);
     el("review-new-party-email").value="";
     el("review-new-party-phone").value="";
     el("review-new-party-status").textContent="";
@@ -132,13 +133,15 @@
   }
   async function suggestPartyOptions(){
     if(!active||!el("master-snapshot").value)return;
-    const printed=partySearchName(),snapshot=el("master-snapshot").value,name=active.name;
+    const snapshot=el("master-snapshot").value,name=active.name;
     const picker=el("accounting-fields").querySelector("[data-party-picker]");
-    if(!picker||!printed)return;
+    if(!picker)return;
     const kind=picker.dataset.masterPicker;
     const kinds=kind==="Vendor"?["Vendor"]:kind?[kind]:["Customer","Vendor"];
     const hints=[];
     for(const k of kinds){
+      const printed=partySearchName(k);
+      if(!printed)continue;
       const data=await rpc("search",{name,snapshot,kind:k,query:printed},false,masterBase);
       if(active?.name!==name||el("master-snapshot").value!==snapshot||!picker.isConnected)return;
       const exact=data.matches.filter(r=>r.exact);
@@ -146,7 +149,7 @@
         hints.push(k+" match: "+exact[0].name);
         // Matching a name does not establish buyer/seller direction. Only
         // select an exact candidate after an operator selects the type.
-        if(kind===k&&k==="Customer"){
+        if(kind===k&&partySearchName(k,true)===printed){
           const select=picker.querySelector("select");
           if(!select.value&&active.revision===0&&active.status==="Draft"){
             if(!Array.from(select.options).some(o=>o.value===exact[0].list_id))select.append(new Option(exact[0].name,exact[0].list_id));
@@ -172,6 +175,8 @@
         }
       }
     }
+    const printed=kind?partySearchName(kind):printedParty();
+    if(!printed)return;
     picker.querySelector(".connect-review-picker-hint").textContent="Printed party: "+printed+(hints.length?" · "+hints.join(" · "):" · No unique exact match. Search or propose a new party.")+(!kind?" · Confirm document type before selecting.":"");
     controls();
   }
@@ -189,7 +194,7 @@
     select.append(placeholder());if(value)select.append(prior());select.value=value;
     const load=document.createElement("button");load.type="button";load.textContent="Find";
     const hint=document.createElement("small");hint.className="connect-review-picker-hint";
-    if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();query.value=kind==="Vendor"?"":partySearchName();}
+    if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();query.value=partySearchName(kind||"Customer");}
     else if(!kind)hint.textContent="Select Sales Invoice or Vendor Bill to choose the correct master.";
     const search=()=>perform(async()=>{
       if(!active)return;
@@ -498,7 +503,7 @@
     await suggestPartyOptions();
   }
   el("review-new-party-kind").addEventListener("change",()=>{
-    el("review-new-party-name").value=el("review-new-party-kind").value==="Customer"?partySearchName():"";
+    el("review-new-party-name").value=partySearchName(el("review-new-party-kind").value);
   });
   el("review-new-party-close").addEventListener("click",()=>{el("review-new-party").hidden=true;});
   el("review-new-party-submit").addEventListener("click",()=>perform(async()=>{
