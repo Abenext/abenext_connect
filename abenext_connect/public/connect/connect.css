@@ -57,7 +57,7 @@ article+article{margin-top:14px}
 .layout input[type=file],.client-shell input[type=file]{overflow:hidden}
 .layout input[type=checkbox],.client-shell input[type=checkbox],.layout input[type=radio],.client-shell input[type=radio]{appearance:auto;accent-color:var(--cta);width:18px;height:18px;min-width:18px;display:inline-block;margin:0 7px 0 0;vertical-align:-3px;cursor:pointer}
 .layout label,.client-shell label{overflow-wrap:anywhere}
-.layout .accounting-fields label{display:block;font-size:13px;font-weight:650}
+.layout .accounting-fields label{display:block;font-size:var(--desk-field-font-size,13px);font-weight:var(--desk-field-font-weight,650)}
 .layout label:has(>input[type=checkbox]),.client-shell label:has(>input[type=checkbox]){display:flex;align-items:flex-start;gap:8px;line-height:1.5;margin:10px 0}
 .layout label:has(>input[type=checkbox]) input,.client-shell label:has(>input[type=checkbox]) input{flex:0 0 18px;margin:3px 0 0}
 .layout .accounting-fields select,.layout .accounting-fields input:not([type=checkbox]){display:block;margin-top:6px}
@@ -480,12 +480,12 @@ body:has(.connect-confirm-dialog[open]) .connect-process-notice{visibility:hidde
 /* Three-field form rows, adapting to available panel width rather than screen alone. */
 .layout .accounting-fields,.layout .connect-field-row,.client-shell .accounting-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(185px,calc((100% - 24px)/3))),1fr));gap:12px;margin:12px 0 16px;align-items:start}
 .layout .accounting-fields>label,.layout .connect-field-row>.connect-field,.client-shell .accounting-fields>label{min-width:0;overflow-wrap:anywhere}
-.layout .connect-field-row>.connect-field label{display:block;margin:0 0 6px;font-size:13px;font-weight:650}
+.layout .connect-field-row>.connect-field label{display:block;margin:0 0 6px;font-size:var(--desk-field-font-size,13px);font-weight:var(--desk-field-font-weight,650)}
 .layout .connect-field-row input:not([type=checkbox]),.layout .connect-field-row select,.layout .accounting-fields input:not([type=checkbox]),.layout .accounting-fields select{box-sizing:border-box;width:100%;min-width:0;min-height:38px;font-size:13px}
 .layout .connect-field-row>.connect-field:has(textarea),.layout .accounting-fields>label:has(textarea),.layout .connect-field-row>.connect-field:has(input[type=file]),.layout .accounting-fields>label:has(input[type=file]),.layout .connect-field-row>.connect-field-full{grid-column:1/-1}
 #qb-app .qb-grid{max-width:none;width:100%}
 #qb-app .qb-grid .connect-field-row label{margin:0 0 6px}
-#qb-app .qb-grid .connect-field-row input,#qb-app .qb-grid .connect-field-row select{height:38px;padding:7px 10px;font-size:13px}
+#qb-app .qb-grid .connect-field-row input,#qb-app .qb-grid .connect-field-row select{height:38px;padding:7px 10px;font-size:var(--desk-field-font-size,13px);font-weight:var(--desk-field-font-weight,400);color:var(--desk-field-text,var(--navy))}
 #qb-app .qb-grid .qb-actions button{min-height:38px;padding:8px 14px;font-size:13px;font-weight:600;border-radius:8px}
 #qb-app .qb-grid .qb-check{align-items:flex-start;line-height:1.5}
 .connect-process-notice.connect-process-timeline{display:block;width:340px;padding:16px 18px;bottom:20px;right:20px;border-radius:12px}
