@@ -331,3 +331,14 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .connect-document-card p{margin:0;font-size:12px;color:#667085}
 #review-app .connect-document-card .connect-table-more,#review-app .connect-document-card .connect-table-icon-group{align-self:flex-end}
 @media(max-width:650px){#review-app .review-library-context,#review-app .connect-document-directory .connect-record-heading,#review-app .connect-document-directory .connect-record-filters{padding-left:12px;padding-right:12px}#review-app .connect-document-table,#review-app .connect-document-grid{margin-left:12px;margin-right:12px}}
+
+/* Documents: one compact location/configuration header. */
+#review-app .review-library-context{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:18px 22px}
+#review-app .review-current-location{flex:1;min-width:0}
+#review-app .review-current-location h2.connect-document-folder-title{margin:0;display:flex;align-items:center;gap:12px;font-size:23px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}
+#review-app .review-current-location p{margin:4px 0 0 49px;font-size:13px;color:#667085}
+#review-app .review-library-context>label{flex:0 1 400px;min-width:0;margin:0}
+#review-app .review-folder-toolbar{padding:8px 22px 0;min-height:0}
+#review-app #doc-folder-path button{height:auto;min-height:24px;max-width:100%;padding:3px 6px;border:0;border-radius:4px;background:transparent;box-shadow:none}
+#review-app .connect-document-directory .connect-record-heading{justify-content:flex-end;padding:8px 22px;min-height:0}
+@media(max-width:650px){#review-app .review-library-context{flex-direction:column;align-items:stretch;gap:14px;padding:14px 12px}#review-app .review-library-context>label{flex:auto;width:100%}#review-app .review-folder-toolbar{padding-left:12px;padding-right:12px}}
