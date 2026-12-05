@@ -46,6 +46,7 @@ def _view(doc):
             "original_name": doc.original_name, "media_type": doc.media_type,
             "size": doc.byte_count, "digest": doc.content_digest,
             "revision": int(doc.review_revision or 0), "status": doc.review_status,
+            "library_folder": doc.get("library_folder") or "",
             "review": json.loads(doc.review_payload), "catalog": catalog()}
 
 
@@ -57,26 +58,33 @@ def _validate(fn, *args):
 
 
 @frappe.whitelist(methods=["GET"])
-def list_documents(configuration):
+def list_documents(configuration, folder=None):
     cfg = _config(configuration)
-    return frappe.get_all(DOCTYPE, filters={"configuration": cfg.name},
-                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status"],
+    filters = {"configuration": cfg.name}
+    if folder is not None:
+        from .folder_api import require_folder
+        require_folder(cfg.name, folder)
+        filters["library_folder"] = folder if folder else ["is", "not set"]
+    return frappe.get_all(DOCTYPE, filters=filters,
+                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status", "library_folder"],
                           order_by="modified desc", limit_page_length=100)
 
 
 @frappe.whitelist(methods=["POST"])
-def upload(configuration, filename, content_base64, confirmation):
+def upload(configuration, filename, content_base64, confirmation, folder=""):
     cfg = _config(configuration)
     if confirmation != "AUTHORIZED_TEST_DOCUMENT":
         frappe.throw("Confirm authorized test file before uploading.", frappe.ValidationError)
     name, mime, raw, digest = _validate(policy.validate_original, filename, content_base64)
     with probe._lock():
-        doc = persist_original(cfg, name, mime, raw, digest)
+        from .folder_api import require_folder
+        require_folder(cfg.name, folder)
+        doc = persist_original(cfg, name, mime, raw, digest, folder=folder)
         frappe.db.commit()
         return _view(doc)
 
 
-def persist_original(cfg, name, mime, raw, digest):
+def persist_original(cfg, name, mime, raw, digest, folder=""):
     """Internal shared import path; caller holds lock and commits."""
     revision = str(cfg.modified)
     key = policy.draft_key(cfg.name, revision, digest)
@@ -99,6 +107,7 @@ def persist_original(cfg, name, mime, raw, digest):
           "configuration_revision": revision, "original_name": name,
           "media_type": mime, "byte_count": len(raw), "content_digest": digest,
           **original,
+          "library_folder": folder or None,
           "document_type": policy.DEFAULT_KIND, "review_status": "Draft",
           "review_revision": 0, "review_payload": json.dumps(policy.empty_review())})
     doc.insert(ignore_permissions=True, set_name=key)
