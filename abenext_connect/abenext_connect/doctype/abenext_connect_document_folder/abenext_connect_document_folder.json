@@ -1,0 +1,46 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Document Folder",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "parent_folder",
+    "folder_name",
+    "depth"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Company configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "parent_folder",
+      "label": "Parent folder",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Document Folder",
+      "read_only": 1
+    },
+    {
+      "fieldname": "folder_name",
+      "label": "Folder name",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "depth",
+      "label": "Depth",
+      "fieldtype": "Int",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
