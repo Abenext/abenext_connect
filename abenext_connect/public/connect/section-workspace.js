@@ -158,3 +158,86 @@
   }
   if(document.readyState==="loading"||document.readyState==="interactive")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
+
+/* Single top breadcrumb. The existing record open/back handlers remain authoritative. */
+(() => {
+  "use strict";
+  const pages={
+    "qb-app":"QuickBooks","sf-app":"ShareFile","desktop-app":"QuickBooks Desktop",
+    "online-app":"QuickBooks Online","customer-app":"Customers","review-app":"Documents",
+    "approval-app":"Approvals","sync-app":"Master Synchronization","master-app":"Master Data",
+    "communications-app":"Messages","client-app":"Customer Portal"
+  };
+  function init(){
+    const app=document.querySelector("main.layout,main.client-shell"),header=document.querySelector("body > header");
+    if(!app||!header||!pages[app.id])return;
+    const section=app.querySelector(":scope > section");if(!section)return;
+    const old=header.querySelector(":scope > small");if(!old)return;
+    const by=id=>document.getElementById(id);
+    const visible=node=>!!node&&!node.closest("[hidden]");
+    const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+    const crumb=make("div",undefined,"connect-top-breadcrumb");crumb.setAttribute("role","navigation");crumb.setAttribute("aria-label","Current workspace");
+    old.replaceWith(crumb);
+    app.classList.add("connect-breadcrumb-workspace");
+    // Keep original operational limitations accessible, even though the large heading is removed.
+    if(["review-app","approval-app","sync-app","master-app","client-app"].includes(app.id)){
+      const intro=section.querySelector(":scope > .page-intro")||Array.from(section.children).find(n=>n.tagName==="P"&&!n.id&&!n.classList.contains("eyebrow"));
+      if(intro){const help=make("details",undefined,"connect-page-information");help.append(make("summary","Page information"),make("p",intro.textContent));intro.after(help);}
+    }
+    function focusForm(target){
+      if(!visible(target))return;
+      target.scrollIntoView({block:"start",behavior:"auto"});
+      const control=target.querySelector("summary, h2, h3, input:not([type=hidden]):not([disabled]), button:not([disabled])")||target;
+      if(!control.matches("button,input,select,textarea,a,summary"))control.tabIndex=-1;
+      control.focus({preventScroll:true});
+    }
+    function selection(id){const select=by(id);return select?.value?select.selectedOptions[0]?.textContent.trim()||"":"";}
+    function context(){
+      const detail=app.querySelector(".connect-record-detail:not([hidden])");
+      if(visible(detail)){
+        const bar=detail.querySelector(":scope > .connect-record-detail-bar");
+        return {name:bar?.querySelector("h2")?.textContent.trim(),target:detail,back:bar?.querySelector("button")};
+      }
+      if(app.id==="customer-app"){
+        if(visible(by("customer-details")))return {name:by("customer-detail-title").textContent.trim(),target:by("customer-details"),back:by("customer-back")};
+        if(visible(by("customer-create-panel")))return {name:"New Customer",target:by("customer-create-panel"),back:by("customer-cancel")};
+      }
+      if(app.id==="review-app"&&visible(by("doc-workspace")))return {name:by("doc-filename")?.textContent.trim()||selection("doc-saved"),target:by("doc-workspace")};
+      if(app.id==="approval-app"&&visible(by("approval-detail")))return {name:selection("approval-list"),target:by("approval-detail")};
+      if(app.id==="master-app"&&visible(by("master-create-panel")))return {name:"New master proposal",target:by("master-create-panel"),back:by("master-new")};
+      if(app.id==="communications-app"){
+        const tab=app.querySelector("[data-comm-tab][aria-selected=true]");
+        if(tab)return {name:tab.textContent.trim(),target:by(tab.getAttribute("aria-controls")),tab,back:by("comm-tab-inbox")};
+      }
+      if(app.id==="client-app"&&visible(by("client-content")))return {name:selection("client-company"),target:by("client-content")};
+      if(app.id==="sync-app"&&selection("sync-company"))return {name:selection("sync-company"),target:section};
+      return {};
+    }
+    let previous="",scheduled=false;
+    function render(){
+      scheduled=false;
+      const ctx=context(),name=ctx.name||"",key=JSON.stringify([name,ctx.target?.id,!!ctx.back,!!ctx.back?.disabled]);
+      if(key===previous)return;previous=key;
+      const base=make("a",pages[app.id],"connect-crumb-link");base.href=location.pathname;
+      base.addEventListener("click",event=>{
+        event.preventDefault();const current=context();
+        if(current.back){if(!current.back.disabled)current.back.click();}
+        else if(current.target&&app.id==="review-app"){focusForm(by("doc-saved")?.closest("article")||section);}
+        else if(current.target&&app.id==="approval-app"){focusForm(by("approval-list")?.closest("article")||section);}
+        else focusForm(section);
+      });
+      crumb.replaceChildren(base);
+      if(name){
+        const separator=make("span","/","connect-crumb-separator");separator.setAttribute("aria-hidden","true");
+        const record=make("a",name,"connect-crumb-record");record.href="#"+(ctx.target?.id||"current-record");record.setAttribute("aria-current","page");
+        record.addEventListener("click",event=>{event.preventDefault();const current=context();if(current.target)focusForm(current.target);});
+        crumb.append(separator,record);
+      }else base.setAttribute("aria-current","page");
+    }
+    function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(render);}}
+    new MutationObserver(schedule).observe(app,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","disabled","aria-selected","selected"]});
+    app.addEventListener("change",schedule);app.addEventListener("click",schedule);
+    render();
+  }
+  if(document.readyState==="loading"||document.readyState==="interactive")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
+})();
