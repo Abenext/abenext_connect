@@ -14,7 +14,7 @@
   --desk-field:#eaf3fc;
   --desk-field-required:#e0edf9;
   --desk-field-border:#c5d8ed;
-  --desk-box-title:#2458b5;
+  --desk-box-title:var(--desk-accent);
   --desk-field-text:#17263f;
   --desk-focus:#c30b49;
   --desk-control-height:34px;
