@@ -115,18 +115,27 @@ def callback():
         doc=frappe.get_doc(DOCTYPE,saved["name"])
         if str(doc.modified)!=saved["modified"] or str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))!=doc.configuration_revision:
             frappe.throw("ShareFile configuration changed.",frappe.ValidationError)
+        # Only fixed diagnostic codes leave the callback; never include credentials,
+        # provider bodies, callback query strings, or exception details.
+        stage="signature"
         try:
             secret=doc.get_password("client_secret")
             data=sf.signed_callback(frappe.request.path,frappe.request.query_string,secret)
+            stage="account"
             if data["state"]!=state or data["subdomain"]!=doc.subdomain:
                 raise ValueError("Unexpected ShareFile account")
             plane=data["apicp"]
+            stage="exchange"
+            # ShareFile documents these four form parameters for code acquisition.
             response=sf.request_json("POST",sf.origin(doc.subdomain,plane)+"/oauth/token",
                 data={"grant_type":"authorization_code","code":data["code"],"client_id":doc.client_id,
-                      "client_secret":secret,"redirect_uri":_redirect()})
+                      "client_secret":secret})
+            stage="token"
             access,refresh,expiry=sf.tokens(response,doc.subdomain,plane)
         except (ValueError,UnicodeError):
-            frappe.throw("ShareFile authorization failed. Reconnect and verify account and redirect URL.",frappe.ValidationError)
+            frappe.local.response["type"]="redirect"
+            frappe.local.response["location"]="/connect-sharefile?oauth_error="+stage
+            return
         doc.update({"access_token":access,"refresh_token":refresh,"control_plane":plane,
                     "expires_epoch":str(int(time.time())+expiry),"authorized":1,
                     "folder_id":"","folder_name":"","test_status":"Authorized; map a folder"})
