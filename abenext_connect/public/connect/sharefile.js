@@ -61,7 +61,18 @@
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;listed=false;imported=false;progress();el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
+    current=data;listed=false;imported=false;progress();
+    const option=el("sf-company").selectedOptions[0];
+    if(option?.value&&data.configuration===option.value&&option.dataset.listFields){
+      try{
+        const fields=JSON.parse(option.dataset.listFields);
+        fields.subdomain=data.subdomain||"";
+        fields.connection_status=data.connected?"Authorized":!data.has_secret?"Not configured":data.status==="Business configuration changed; reconnect"?"Reconnect required":"Authorization required";
+        fields.folder_name=data.connected?data.folder_name||"":"";
+        fields.sharefile_modified=data.modified||"";
+        option.dataset.listFields=JSON.stringify(fields);
+      }catch(e){}
+    }el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
     el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
     el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-import-results").replaceChildren();el("sf-import-id").value="";el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
@@ -139,8 +150,12 @@
   el("sf-sync-load").addEventListener("click",()=>perform(async()=>showSettings(await rpc("sync_settings",{configuration:cfg()},false,sync))));
   el("sf-sync-save").addEventListener("click",()=>perform(async()=>showSettings(await rpc("save_sync_settings",{configuration:cfg(),direction:el("sf-sync-direction").value,frequency:el("sf-sync-frequency").value,requested:el("sf-sync-requested").checked},true,sync))));
   perform(async()=>{
-    const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");
-    el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));
+    const rows=await rpc("list_businesses");
+    el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>{
+      const option=new Option(r.business_name+" · "+r.company_hint,r.name);
+      option.dataset.listFields=JSON.stringify({business_name:r.business_name,company_hint:r.company_hint,provider:r.provider,subdomain:r.subdomain,connection_status:r.connection_status,folder_name:r.folder_name,sharefile_modified:r.sharefile_modified});
+      return option;
+    }));
     let selected="";
     try{selected=sessionStorage.getItem("abenext-sharefile-oauth-company")||"";sessionStorage.removeItem("abenext-sharefile-oauth-company");}catch(e){}
     if(rows.some(r=>r.name===selected)){el("sf-company").value=selected;await load();}
