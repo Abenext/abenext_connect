@@ -11,8 +11,9 @@
   --cta:#c30b49;
   --hover:#a4083c;
   --light:#fce8ef;
-  --desk-field:#f0f2f5;
-  --desk-field-border:#d9dfe5;
+  --desk-field:#eaf3fc;
+  --desk-field-required:#e0edf9;
+  --desk-field-border:#c5d8ed;
   --desk-box-title:#2458b5;
   --desk-field-text:#17263f;
   --desk-focus:#c30b49;
@@ -51,7 +52,7 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 
 .layout .accounting-fields,.layout .connect-field-row,.layout .connect-service-panel .accounting-fields,.client-shell .accounting-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(180px,calc((100% - 24px)/3))),1fr));gap:12px;margin:10px 0 14px}
 .layout .connect-record-filters,#customer-app .customer-list-filters,.layout .connect-channel-filters{gap:8px;margin-bottom:14px}
-.layout .connect-record-filters input[type=search],.layout .connect-list-search-row input[type=search],#customer-app #customer-search{background-color:#f4f5f6;border-color:#e5e6e7;border-radius:6px;padding-left:34px;font-size:13px;height:34px;min-height:34px;max-height:34px}
+.layout .connect-record-filters input[type=search],.layout .connect-list-search-row input[type=search],#customer-app #customer-search{background-color:var(--desk-field);border-color:var(--desk-field-border);border-radius:6px;padding-left:34px;font-size:13px;height:34px;min-height:34px;max-height:34px}
 .layout table.connect-record-table th,.layout table.accounting-table th,#customer-app .customer-list-table th,.client-shell table th{background:#edf0f2;color:#50565d;font-size:12px;font-weight:600;padding:8px 12px;border-color:var(--border)}
 .layout table.connect-record-table td,.layout table.accounting-table td,#customer-app .customer-list-table td,.client-shell table td{color:#242629;font-size:13px;padding:8px 12px;line-height:20px;border-color:#ebecef;vertical-align:middle}
 .layout table.connect-record-table tbody tr:hover td,#customer-app .customer-list-table tbody tr:hover td,.layout table.accounting-table tbody tr:hover td{background:#f7f8f9}
@@ -113,7 +114,7 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 /* Compact ERPNext-style form controls and link fields, without changing list tables. */
 :is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) label{font-size:13px;font-weight:500;color:#52606d;line-height:1.45}
 :is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:not([type=checkbox]):not([type=radio]):not([type=file]),:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) textarea{width:100%;margin-top:5px}
-:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:not([type=checkbox]):not([type=radio]):not([type=file]):required,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select:required{background:#e8ebec;border-right:3px solid #bcd397}
+:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:not([type=checkbox]):not([type=radio]):not([type=file]):required,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select:required{background:var(--desk-field-required);border-right:3px solid #6b9bd0}
 :is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input[readonly],:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) input:disabled,:is(.layout,.client-shell) :is(.accounting-fields,.connect-field-row) select:disabled{background:#eceeef;border-color:#e0e4e7;border-right:3px solid #cec8ef;color:#71767d}
 
 :is(.layout,.client-shell) details.connect-section>summary{background:#f5f7f8;color:var(--desk-box-title);min-height:42px;padding:9px 14px;border-radius:7px}
@@ -121,7 +122,7 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 :is(.layout,.client-shell) .connect-section-copy strong,:is(.layout,.client-shell) .connect-section-service-heading h2{color:var(--desk-box-title);font-size:13px;font-weight:600;letter-spacing:0}
 :is(.layout,.client-shell) .desk-link-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;margin:0!important;opacity:0!important;clip-path:inset(50%);pointer-events:none}
 :is(.layout,.client-shell) .desk-link-field{position:relative;min-width:0;display:block;width:100%;margin-top:5px}
-:is(.layout,.client-shell) .desk-link-field input.desk-link-input{box-sizing:border-box;width:100%;height:34px;min-height:34px;margin:0;background:var(--desk-field);border:1px solid var(--desk-field-border);border-right:3px solid #bcd397;border-radius:7px;padding:6px 29px 6px 11px;font-size:13px;font-weight:400;color:var(--desk-field-text)}
+:is(.layout,.client-shell) .desk-link-field input.desk-link-input{box-sizing:border-box;width:100%;height:34px;min-height:34px;margin:0;background:var(--desk-field);border:1px solid var(--desk-field-border);border-right:3px solid #6b9bd0;border-radius:7px;padding:6px 29px 6px 11px;font-size:13px;font-weight:400;color:var(--desk-field-text)}
 :is(.layout,.client-shell) .desk-link-field input.desk-link-input:focus{outline:1px solid #93b8db;outline-offset:0;background:#fff;border-color:#93b8db;border-right-width:3px}
 :is(.layout,.client-shell) .desk-link-field input.desk-link-input:disabled{background:#eceeef;border-color:#e0e4e7;border-right-color:#cec8ef;color:#71767d;cursor:not-allowed}
 .desk-link-arrow{position:absolute;right:12px;top:13px;width:7px;height:7px;border-bottom:1.5px solid #64748b;border-right:1.5px solid #64748b;transform:rotate(45deg);pointer-events:none}
@@ -162,7 +163,7 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 /* Desk list filters: one compact toolbar, wrapping only when space requires. */
 :is(.layout,.client-shell) .connect-desk-filters{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;margin:0 0 8px;border:0;border-radius:0;background:transparent;min-width:0}
 :is(.layout,.client-shell) .connect-desk-filters :is(.connect-list-search-row,.connect-list-filter-row){display:contents}
-:is(.layout,.client-shell) .connect-desk-filters input[type=search],:is(.layout,.client-shell) .connect-desk-filters select{box-sizing:border-box;width:auto;flex:1 1 120px;min-width:100px;max-width:210px;height:32px;min-height:32px;max-height:32px;font-size:12px;padding:5px 9px;margin:0;border:1px solid #cfd9e2;border-radius:6px;background:var(--desk-field);color:var(--desk-field-text);box-shadow:none}
+:is(.layout,.client-shell) .connect-desk-filters input[type=search],:is(.layout,.client-shell) .connect-desk-filters select{box-sizing:border-box;width:auto;flex:1 1 120px;min-width:100px;max-width:210px;height:32px;min-height:32px;max-height:32px;font-size:12px;padding:5px 9px;margin:0;border:1px solid var(--desk-field-border);border-radius:6px;background:var(--desk-field);color:var(--desk-field-text);box-shadow:none}
 :is(.layout,.client-shell) .connect-desk-filters input[type=search]:first-child{flex:1 1 170px;max-width:240px}
 :is(.layout,.client-shell) .connect-desk-filters select{padding-right:20px}
 :is(.layout,.client-shell) .connect-desk-filters select[aria-label^="Sort"]{margin-left:auto;flex:0 1 150px;background:#f1f2f3}
