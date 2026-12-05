@@ -202,7 +202,7 @@
         if(visible(by("customer-details")))return {name:by("customer-detail-title").textContent.trim(),target:by("customer-details"),back:by("customer-back")};
         if(visible(by("customer-create-panel")))return {name:"New Customer",target:by("customer-create-panel"),back:by("customer-cancel")};
       }
-      if(app.id==="review-app"&&visible(by("doc-workspace")))return {name:by("doc-filename")?.textContent.trim()||selection("doc-saved"),target:by("doc-workspace")};
+      if(app.id==="review-app"&&visible(by("doc-workspace")))return {name:by("doc-filename")?.textContent.trim()||selection("doc-saved"),target:by("doc-workspace"),back:by("doc-back")};
       if(app.id==="approval-app"&&visible(by("approval-detail")))return {name:selection("approval-list"),target:by("approval-detail")};
       if(app.id==="master-app"&&visible(by("master-create-panel")))return {name:"New master proposal",target:by("master-create-panel"),back:by("master-new")};
       if(app.id==="master-app"){
