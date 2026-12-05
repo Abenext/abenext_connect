@@ -41,3 +41,15 @@ class DraftTests(unittest.TestCase):
             normalize_review("Bank Statement", payload["fields"], [{"Bad":"x"}])
         with self.assertRaises(ValueError):
             normalize_review("Bank Statement", payload["fields"], [row]*201)
+
+    def test_invoice_separate_account_and_legacy_shape(self):
+        kind = "Vendor Bill"
+        fields = empty_review(kind)["fields"]
+        old = {"Description": "Training", "Quantity": "4", "Rate": "170",
+               "Amount": "680", "QuickBooks Item/Account": "ITEM-1"}
+        # Historical approvals must retain the original serialized row shape.
+        self.assertEqual(normalize_review(kind, fields, [old])["rows"], [old])
+        new = dict(old, **{"QuickBooks Account": "ACCOUNT-1"})
+        self.assertEqual(normalize_review(kind, fields, [new])["rows"], [new])
+        with self.assertRaises(ValueError):
+            normalize_review(kind, fields, [dict(new, Unknown="bad")])
