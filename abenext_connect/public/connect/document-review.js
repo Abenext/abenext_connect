@@ -5,7 +5,7 @@
   const el = id => document.getElementById(id);
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
-  let ocrState = "", ocrTimer = null, previewTimer = null, previewPending = false, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null;
+  let ocrState = "", ocrTimer = null, previewTimer = null, previewPending = false, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null, appliedSnapshot = null;
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
@@ -67,7 +67,7 @@
   function reset() {
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     if(pageUrl) URL.revokeObjectURL(pageUrl);
-    pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; ocrState="";
+    pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -277,8 +277,11 @@
     if(!active||!ocrResult||["Pending Approval","Approved for review"].includes(active.status))return;
     render(ocrResult.suggested_type,ocrResult.field_candidates,ocrResult.row_candidates?.rows || []);
     el("review-classification").textContent=ocrResult.classification.category+" · "+ocrResult.classification.reason;
-    el("review-notice").textContent="OCR suggestions loaded into the review. Verify against the original and save manually.";
-    appliedResult=ocrResult;dirty=true;controls();
+    const hints=Object.entries(ocrResult.field_review_notes||{}).map(([field,values])=>field+": "+values.join(" / "));
+    const fields=Object.values(ocrResult.field_candidates||{}).filter(Boolean).length;
+    const rows=ocrResult.row_candidates?.rows?.length||0;
+    el("review-notice").textContent=(fields||rows ? fields+" fields and "+rows+" rows suggested. Verify against the original and save manually." : "Document classified, but no reliable field values were extracted. Review the original or rerun OCR.")+(hints.length?" Confirm printed values: "+hints.join(" · "):"");
+    appliedResult=ocrResult;appliedSnapshot=JSON.stringify(payload());dirty=true;controls();
   }
   async function refreshOCR() {
     clearTimeout(ocrTimer);
@@ -290,11 +293,13 @@
     ocrState=data.status;
     ocrResult=data.result?.review || null;
     const counts=ocrResult?.row_candidates;
-    el("ocr-status").textContent=data.status+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
+    const extractedCount=Object.values(ocrResult?.field_candidates||{}).filter(Boolean).length;
+    el("ocr-status").textContent=(data.status==="Suggestions ready"&&ocrResult?"Suggestions ready · "+extractedCount+" fields":data.status)+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
     // Auto-load only a new empty, editable draft, never overwrite saved or dirty data.
     const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
       &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;
-    if(ocrResult&&pristine)applyOCR();
+    const unchangedSuggestion=active.revision===0&&active.status==="Draft"&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot&&JSON.stringify(ocrResult)!==JSON.stringify(appliedResult);
+    if(ocrResult&&(pristine||unchangedSuggestion))applyOCR();
     if(data.result?.screening==="No threat reported by local scanner"&&active.media_type==="application/pdf"&&!pageUrl&&!previewPending)requestPage(pageNumber);
     if(["Queued","Processing"].includes(ocrState)){
       const poll=()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(poll,1500);return;}perform(refreshOCR);};
