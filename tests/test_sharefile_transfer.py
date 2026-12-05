@@ -16,6 +16,16 @@ class TransferTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 t.file_metadata(dict(obj,**change),"fi12345")
 
+    def test_browser_download_metadata_does_not_relax_import(self):
+        obj={"Id":"fi12345","StreamID":"st12345","FileName":"Report.xlsx","FileSizeBytes":123,
+             "odata.type":"ShareFile.Api.Models.File"}
+        with self.assertRaises(ValueError):
+            t.file_metadata(obj,"fi12345")
+        self.assertEqual(t.file_metadata(obj,"fi12345",allow_other_types=True)["filename"],"Report.xlsx")
+        for change in ({"FileSizeBytes":10**9},{"IsQuarantined":True},{"FileName":"../Report.xlsx"}):
+            with self.assertRaises(ValueError):
+                t.file_metadata(dict(obj,**change),"fi12345",allow_other_types=True)
+
     def test_preserve_versions(self):
         self.assertEqual(t.relation(None,"a","v1"),"Imported new file")
         self.assertEqual(t.relation({"id":"v1","digest":"a"},"b","v2"),"New remote version; retained prior copy")
