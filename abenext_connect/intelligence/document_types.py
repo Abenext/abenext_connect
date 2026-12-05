@@ -246,6 +246,32 @@ def invoice_review_notes(text):
                          and any(c.isalpha() for c in v) and all(ord(c)>=32 for c in v)))
     if parties:
         notes["Printed party (verify direction and master ID)"] = parties[:5]
+    # Distinguish an explicitly labelled recipient from a supplier. Never
+    # infer the issuer from a logo or an unrelated name elsewhere on a page.
+    role_aliases = {"Printed customer": ("bill to", "billed to", "customer", "student", "sold to", "issued to"),
+                    "Printed vendor": ("vendor", "supplier")}
+    lines = text.replace("\r", "").split("\n")
+    for role, aliases in role_aliases.items():
+        names = set()
+        for i, line in enumerate(lines):
+            cells = _layout_cells(line)
+            for pos, cell in cells:
+                for alias in aliases:
+                    match = re.fullmatch(re.escape(alias) + r"\s*:\s*(.{1,100})", cell, re.I)
+                    value = match.group(1).strip() if match else ""
+                    if cell.strip().rstrip(":").casefold() == alias:
+                        following = lines[i+1:i+3]
+                        for next_line in following:
+                            if not next_line.strip():
+                                continue
+                            aligned = [v for x,v in _layout_cells(next_line) if pos-3<=x<=pos+8]
+                            if len(aligned)==1:
+                                value = aligned[0]
+                            break
+                    if value and not _invoice_label(value) and 2<=len(value)<=100 and any(c.isalpha() for c in value) and all(ord(c)>=32 and ord(c)!=127 for c in value):
+                        names.add(value)
+        if names:
+            notes[role] = sorted(names)[:5]
     return notes
 
 
