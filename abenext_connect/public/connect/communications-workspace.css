@@ -26,3 +26,29 @@
 @media(max-width:650px){#communications-app .connect-channel-filters #comm-channel-sort{margin-left:0}}
 #communications-app .connect-service-status:not(:empty){margin:0 0 14px;padding:12px 16px;border:1px solid var(--border,#dbe3ef);border-radius:9px;background:#fff}
 @media(max-width:650px){#communications-app .connect-comm-section-heading{flex-direction:column;align-items:flex-start;gap:12px}#communications-app .connect-comm-heading{flex-wrap:wrap}#communications-app .connect-comm-panel>.doc-toolbar{padding:16px}#communications-app .connect-comm-hero{padding:20px}}
+
+/* Compact shared list and detail workspace, no duplicate hero or stacked filters. */
+#communications-app .connect-comm-hero,#communications-app .connect-comm-breadcrumb{display:none}
+#communications-app .connect-comm-section-heading{padding:8px 0 12px;min-height:0}
+#communications-app .connect-comm-section-heading h2{font-size:20px;letter-spacing:0;margin:0 0 4px}
+#communications-app #comm-section-description{font-size:12px}
+#communications-app #comm-business-panel{padding:12px 16px;margin-bottom:12px;border-radius:7px}
+#communications-app #comm-business-panel h2{font-size:14px;margin:0 0 6px}
+#communications-app #comm-business-panel .accounting-fields{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 8px}
+#communications-app #comm-selected-context{font-size:12px;margin:6px 0 0}
+#communications-app #comm-channel-inventory{padding:14px 16px;border-radius:7px}
+#communications-app .connect-channel-filters.connect-desk-filters{display:flex;flex-wrap:wrap;flex-direction:row;align-items:center;gap:8px;margin:12px 0}
+#communications-app .connect-channel-filters .connect-list-search-row{display:flex;flex:1 1 220px;min-width:160px;width:auto;margin:0}
+#communications-app .connect-channel-filters .connect-list-search-row input{width:100%;max-width:none;margin:0}
+#communications-app .connect-channel-filters .connect-list-filter-row{display:flex;flex:1 1 auto;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;margin:0;width:auto}
+#communications-app .connect-channel-filters .connect-list-filter-row select{width:auto;max-width:100%;margin:0;min-width:125px}
+#communications-app .connect-channel-filters #comm-channel-sort{margin-left:auto}
+#communications-app #comm-channel-settings{padding:14px 16px;background:#fff;border:1px solid #dce4ef;border-radius:7px}
+#communications-app .connect-setup-workflow .connect-setup-stage-host{padding:0;border:0;background:none;margin:0;box-shadow:none}
+#communications-app .connect-setup-workflow details.connect-section>.connect-section-body{padding:14px}
+#communications-app .connect-setup-workflow .connect-section-body>h3{font-size:14px;margin:0 0 8px}
+#communications-app .connect-setup-workflow .connect-section-body p{font-size:13px;line-height:1.55}
+#communications-app #comm-channel-create{padding:16px;border-radius:7px}
+#communications-app #comm-provider-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px}
+#communications-app #comm-provider-cards button{min-height:64px;padding:10px}
+@media(max-width:650px){#communications-app #comm-business-panel .accounting-fields{grid-template-columns:1fr}#communications-app .connect-channel-filters .connect-list-filter-row{flex-basis:100%}#communications-app .connect-channel-filters #comm-channel-sort{margin-left:0}}
