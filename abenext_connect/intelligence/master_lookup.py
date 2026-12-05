@@ -5,6 +5,7 @@ customer data access, fuzzy guessing, or posting.
 """
 import json
 import hashlib
+import unicodedata
 
 import frappe
 
@@ -37,6 +38,7 @@ def list_available(name):
 
 
 def _normalize(value):
+    value = unicodedata.normalize("NFC", value).replace("\u0092", "\u2019").replace("\u2019", "'").replace("\u2018", "'")
     return " ".join(value.casefold().split())
 
 
