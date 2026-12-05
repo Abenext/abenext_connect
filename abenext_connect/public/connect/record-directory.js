@@ -83,7 +83,7 @@
     }
     // Preferences contain column indices only, never record data or credentials.
     const defaults=spec.defaults||spec.columns.map((_,i)=>i);
-    const storageKey="abenext-connect-list-columns:v1:"+location.pathname+":"+id;
+    const storageKey="abenext-connect-list-columns:"+(spec.files?"file-library-v1":"v1")+":"+location.pathname+":"+id;
     function validColumns(value){
       if(!Array.isArray(value))return defaults.slice();
       const clean=[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<spec.columns.length))];
