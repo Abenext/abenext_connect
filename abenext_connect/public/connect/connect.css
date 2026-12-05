@@ -441,6 +441,15 @@ body:has(#overview)>header .connect-dashboard-breadcrumb{font-weight:400;color:v
 .connect-confirm-actions .connect-ui-primary:hover{background:#a6093d}
 .connect-confirm-actions .connect-ui-danger:hover{background:#941c14}
 .connect-confirm-actions button:focus-visible{outline:2px solid #c20d49;outline-offset:3px}
+/* ShareFile read-only document browser. */
+.connect-sf-folder-trail{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0;color:var(--navy)}
+.layout .connect-sf-folder-trail button{padding:5px 9px;border:1px solid var(--border);background:#fff;color:#393939;font-size:13px;font-weight:700;border-radius:6px}
+.layout .connect-sf-folder-trail button:disabled{opacity:1;background:#f4f5f7;cursor:default}
+.connect-sf-document-preview{border:1px solid var(--border);border-radius:8px;margin-top:16px;background:#fff;overflow:hidden}
+.connect-sf-preview-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.connect-sf-preview-content{display:block;width:100%;height:min(70vh,760px);min-height:320px;border:0;background:#f5f6f8}
+img.connect-sf-preview-content{object-fit:contain}
+.connect-sf-document-preview[hidden]{display:none!important}
 /* List preferences reuse the existing confirmation dialog design. */
 .connect-list-settings-dialog .connect-list-settings-fields{display:grid;gap:5px;margin-top:14px}
 .connect-list-settings-dialog .connect-list-settings-row{display:grid;grid-template-columns:minmax(0,1fr) 30px 30px;gap:6px;align-items:center;padding:6px 8px;border:1px solid #e3e5e7;border-radius:6px}
