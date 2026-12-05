@@ -44,6 +44,37 @@ def _error(exc):
 
 
 @frappe.whitelist(methods=["GET"])
+def list_businesses():
+    """Return only list-safe metadata for the caller's readable businesses."""
+    from abenext_connect.finance.setup_api import list_configurations
+    probe._admin()
+    rows=list_configurations()
+    if not rows:
+        return []
+    revisions=frappe.get_list(probe.DOCTYPE,
+        filters={"name":["in",[row["name"] for row in rows]]},
+        fields=["name","modified"],limit_page_length=len(rows))
+    revisions={row["name"]:str(row["modified"]) for row in revisions}
+    configs=frappe.get_all(DOCTYPE,
+        filters={"name":["in",[_key(name) for name in revisions]]},
+        fields=["configuration","configuration_revision","subdomain","authorized","folder_name","modified"],
+        limit_page_length=len(revisions)) if revisions else []
+    configs={row["configuration"]:row for row in configs}
+    result=[]
+    for row in rows:
+        if row["name"] not in revisions:
+            continue
+        config=configs.get(row["name"])
+        current=bool(config and config["configuration_revision"]==revisions[row["name"]])
+        connected=bool(current and config["authorized"])
+        connection_status="Not configured" if not config else ("Reconnect required" if not current else ("Authorized" if connected else "Authorization required"))
+        result.append({**row,"subdomain":config["subdomain"] if config else "",
+            "connection_status":connection_status,"folder_name":config["folder_name"] if connected else "",
+            "sharefile_modified":str(config["modified"]) if config else ""})
+    return result
+
+
+@frappe.whitelist(methods=["GET"])
 def status(configuration):
     cfg=_cfg(configuration)
     if not frappe.db.exists(DOCTYPE,_key(cfg.name)):
