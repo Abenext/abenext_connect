@@ -70,13 +70,71 @@
     }else if(spec.setupLink){
       const link=node("a","+ New configuration","cta");link.href="/connect-quickbooks";heading.append(link);
     }
+    // Preferences contain column indices only, never record data or credentials.
+    const defaults=spec.defaults||spec.columns.map((_,i)=>i);
+    const storageKey="abenext-connect-list-columns:v1:"+location.pathname+":"+id;
+    function validColumns(value){
+      if(!Array.isArray(value))return defaults.slice();
+      const clean=[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<spec.columns.length))];
+      return clean.length?clean:defaults.slice();
+    }
+    let visible=defaults.slice();
+    try{visible=validColumns(JSON.parse(localStorage.getItem(storageKey)));}catch(e){}
+    function saveColumns(value){
+      visible=validColumns(value);
+      try{localStorage.setItem(storageKey,JSON.stringify(visible));}catch(e){}
+      page=0;render();
+    }
+    const settings=button("List Settings",openSettings,"connect-list-settings");
+    settings.title="Choose visible columns and their order";
+    settings.setAttribute("aria-haspopup","dialog");
+    function openSettings(){
+      if(document.querySelector(".connect-list-settings-dialog"))return;
+      const dialog=node("dialog",undefined,"connect-confirm-dialog connect-list-settings-dialog");
+      const heading=node("h2","List Settings","connect-confirm-title");
+      heading.id="connect-list-settings-title";
+      dialog.setAttribute("aria-labelledby",heading.id);
+      const description=node("p","Select fields and change their order. Your settings are saved in this browser.","connect-confirm-body");
+      const list=node("div",undefined,"connect-list-settings-fields");
+      const notice=node("p",undefined,"connect-list-feedback");notice.setAttribute("role","status");
+      let order=[...visible,...spec.columns.map((_,i)=>i).filter(i=>!visible.includes(i))];
+      let enabled=new Set(visible);
+      function paint(){
+        list.replaceChildren();
+        for(const [position,index] of order.entries()){
+          const row=node("div",undefined,"connect-list-settings-row");
+          const label=node("label"),check=node("input");check.type="checkbox";check.checked=enabled.has(index);
+          check.addEventListener("change",()=>{if(check.checked)enabled.add(index);else enabled.delete(index);notice.textContent="";});
+          label.append(check,node("span",spec.columns[index]));
+          function move(delta){
+            const target=position+delta;if(target<0||target>=order.length)return;
+            [order[position],order[target]]=[order[target],order[position]];paint();
+            list.children[target]?.querySelector(delta<0?".connect-list-up":".connect-list-down")?.focus();
+          }
+          const up=button("↑",()=>move(-1),"connect-list-up"),down=button("↓",()=>move(1),"connect-list-down");
+          up.setAttribute("aria-label","Move "+spec.columns[index]+" up");down.setAttribute("aria-label","Move "+spec.columns[index]+" down");
+          up.disabled=position===0;down.disabled=position===order.length-1;
+          row.append(label,up,down);list.append(row);
+        }
+      }
+      const actions=node("div",undefined,"connect-confirm-actions");
+      const reset=button("Reset to Default",()=>{enabled=new Set(defaults);order=[...defaults,...spec.columns.map((_,i)=>i).filter(i=>!defaults.includes(i))];notice.textContent="";paint();},"connect-ui-secondary");
+      const cancel=button("Cancel",()=>dialog.close(),"connect-ui-secondary");
+      const save=button("Save",()=>{const chosen=order.filter(i=>enabled.has(i));if(!chosen.length){notice.textContent="Select at least one field.";return;}saveColumns(chosen);dialog.close();},"connect-ui-primary");
+      actions.append(reset,cancel,save);dialog.append(heading,description,list,notice,actions);
+      document.body.append(dialog);
+      dialog.addEventListener("close",()=>{dialog.remove();settings.focus();},{once:true});
+      paint();
+      if(typeof dialog.showModal==="function"){try{dialog.showModal();}catch(e){dialog.remove();}}
+      else{dialog.remove();report("List Settings requires a browser with dialog support.");}
+    }
     const filters=node("div",undefined,"connect-record-filters");
     const search=node("input");search.type="search";search.placeholder="Search records";search.maxLength=140;
     search.setAttribute("aria-label","Search "+spec.title.toLowerCase());
     const refresh=spec.refresh?button("Refresh",()=>byId(spec.refresh)?.click()):null;
     filters.classList.add("connect-desk-filters");
     const fields=spec.columns.slice(1).map((col,index)=>{
-      const categorical=/^(provider|status|review status|type)$/i.test(col);
+      const categorical=/^(provider|status|review status|type|connection status)$/i.test(col);
       const input=node(categorical?"select":"input");
       input.setAttribute("aria-label","Filter "+col);
       if(categorical)input.append(new Option("All "+col.toLowerCase(),""));
@@ -90,15 +148,18 @@
     const sort=node("select");sort.setAttribute("aria-label","Sort records");
     sort.append(new Option("Default order","default"));
     spec.columns.forEach((col,i)=>{sort.append(new Option(col+" ↑",i+":asc"),new Option(col+" ↓",i+":desc"));});
-    filters.append(clear,sort);if(refresh)filters.append(refresh);
+    filters.append(clear,settings,sort);if(refresh)filters.append(refresh);
     function partsFor(opt){
+      if(spec.metadata&&opt.dataset.listFields){
+        try{const data=JSON.parse(opt.dataset.listFields);return spec.metadata.map(key=>String(data[key]??""));}catch(e){}
+      }
       const parts=opt.textContent.split(spec.separator||" · ");
       return parts.length===spec.columns.length?parts:[opt.textContent];
     }
     const wrap=node("div",undefined,"accounting-table-wrap");
     const table=node("table",undefined,"accounting-table connect-record-table");
     const thead=node("thead"), header=node("tr");
-    for(const col of [...spec.columns,"Actions"])header.append(node("th",col));
+    function renderHeader(){header.replaceChildren(...visible.map(i=>node("th",spec.columns[i])),node("th","Actions"));}
     thead.append(header);
     const tbody=node("tbody");table.append(thead,tbody);wrap.append(table);
     const empty=node("div",undefined,"connect-list-empty");
@@ -117,6 +178,10 @@
     panel.append(heading,filters,feedback,wrap,empty,footer);
     function render(){
       const all=Array.from(select.options).filter(o=>o.value!=="");
+      renderHeader();
+      for(const field of fields){field.input.hidden=!visible.includes(field.index);if(field.input.hidden)field.input.value="";}
+      if(sort.value!=="default"&&!visible.includes(Number(sort.value.split(":")[0])))sort.value="default";
+      for(const option of sort.options){if(option.value!=="default")option.hidden=!visible.includes(Number(option.value.split(":")[0]));}
       const needle=search.value.trim().toLocaleLowerCase();
       for(const field of fields){
         if(!field.categorical)continue;
@@ -127,7 +192,7 @@
       const filtered=fields.some(f=>f.input.value);
       const matched=all.filter(o=>{
         const parts=partsFor(o);
-        return o.textContent.toLocaleLowerCase().includes(needle)&&fields.every(f=>!f.input.value||(f.categorical?parts[f.index]===f.input.value:String(parts[f.index]||"").toLocaleLowerCase().includes(f.input.value.trim().toLocaleLowerCase())));
+        return visible.some(i=>String(parts[i]||"").toLocaleLowerCase().includes(needle))&&fields.every(f=>!f.input.value||(f.categorical?parts[f.index]===f.input.value:String(parts[f.index]||"").toLocaleLowerCase().includes(f.input.value.trim().toLocaleLowerCase())));
       });
       if(sort.value!=="default"){
         const [index,direction]=sort.value.split(":");
@@ -141,9 +206,8 @@
         const row=node("tr");
         if(opt.value===select.value)row.className="is-selected";
         const raw=opt.textContent;
-        let parts=raw.split(spec.separator||" · ");
-        if(parts.length!==spec.columns.length)parts=[raw];
-        for(let i=0;i<spec.columns.length;i++){
+        const parts=partsFor(opt);
+        for(const i of visible){
           const cell=node("td");
           if(i===0){
             const link=button(parts[0]||raw,()=>choose(opt.value,raw),"connect-record-name");
@@ -168,7 +232,7 @@
     for(const f of fields)f.input.addEventListener(f.categorical?"change":"input",()=>{page=0;render();});
     sort.addEventListener("change",()=>{page=0;render();});
     select.addEventListener("change",()=>render());
-    new MutationObserver(()=>render()).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","label","selected"]});
+    new MutationObserver(()=>render()).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","label","selected","data-list-fields"]});
     render();
   }
   const articles=id=>()=>Array.from(byId(id).querySelector(":scope > section").children).filter(n=>n.matches("article,.qb-grid"));
@@ -176,7 +240,7 @@
   directory("saved",{title:"QuickBooks configurations",columns:["Business","Provider","Company reference"],separator:" — ",newRecord:"Configuration",full:()=>[byId("qb-app").querySelector(".qb-grid")]});
   directory("desktop-company",{title:"Desktop companies",columns:["Business","Company reference"],setupLink:true,full:articles("desktop-app")});
   directory("online-company",{title:"Online companies",columns:["Business","Company reference"],setupLink:true,full:articles("online-app")});
-  directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference"],setupLink:true,full:articles("sf-app")});
+  directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   // These are context filters, not records. The actual multi-record queues
   // use table views; the original dependent fields and handlers remain intact.
   directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh",createPanel:"doc-upload-panel",createLabel:"Document"});
