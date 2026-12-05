@@ -1,5 +1,5 @@
 import unittest
-from abenext_connect.intelligence.document_types import catalog, review_fields, suggested_type
+from abenext_connect.intelligence.document_types import catalog, review_fields, suggested_type, invoice_review_notes
 from abenext_connect.intelligence.review import review_text
 
 
@@ -24,3 +24,35 @@ class DocumentTypesTests(unittest.TestCase):
         self.assertEqual(result["suggested_type"], "Invoice (direction unverified)")
         self.assertFalse(result["posting_enabled"])
         self.assertEqual(result["field_candidates"]["Total"], "40.00")
+
+    def test_layout_invoice_headers_and_money(self):
+        text = (
+            "INVOICE\n"
+            "DATE                       INVOICE NO\n"
+            "10/05/2026                 0032154           Example Food Safety\n"
+            "Student:\n"
+            "Example Restaurant\n"
+            "Subtotal                  $680.00\n"
+            "Sales Tax                 $0.00\n"
+            "Total                     $680.00\n"
+        )
+        result = review_text(text)
+        self.assertEqual(result["suggested_type"], "Invoice (direction unverified)")
+        self.assertEqual(result["field_candidates"], {
+            "Reference": "0032154", "Subtotal": "680.00", "Tax": "0.00", "Total": "680.00",
+        })
+        self.assertEqual(result["field_review_notes"]["Date"], ["10/05/2026"])
+        self.assertEqual(result["field_review_notes"]["Printed party (verify direction and master ID)"], ["Example Restaurant"])
+        self.assertFalse(result["posting_enabled"])
+
+    def test_unambiguous_numeric_invoice_date(self):
+        self.assertEqual(review_fields("Invoice date: 10/25/2026", "Vendor Bill"),
+                         {"Date": "2026-10-25"})
+        self.assertEqual(review_fields("Invoice date: 25/10/2026", "Vendor Bill"),
+                         {"Date": "2026-10-25"})
+        self.assertEqual(review_fields("Invoice date: 01/02/2026", "Vendor Bill"), {})
+
+    def test_currency_and_party_not_guessed(self):
+        text = "Bill to: Example Co\nTotal  $1,200.00"
+        self.assertEqual(review_fields(text, "Vendor Bill"), {"Total": "1200.00"})
+        self.assertIn("Printed party (verify direction and master ID)", invoice_review_notes(text))
