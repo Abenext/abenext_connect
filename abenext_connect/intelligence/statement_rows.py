@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 import re
 
-from .document_types import CATALOG, INVOICE_KINDS
+from .document_types import CATALOG, INVOICE_KINDS, _layout_cells
 
 ALIASES = {
     "Date": ("date", "transaction date"),
@@ -124,33 +124,57 @@ def suggest_rows(text, kind):
     header = None
     found = False
     rows, skipped = [], 0
+    description_start = None
     for line in text.replace("\f","\n\f\n").split("\n"):
         # Page/form-feed boundaries must not carry a prior page header into
         # an unrelated table. Require a repeated header after page breaks.
         if "\f" in line:
             header = None
+            description_start = None
             line=line.rsplit("\f",1)[-1]
         if not line.strip():
+            description_start = None
             continue
         cells = _split(line)
         candidate = _header(cells, allowed)
         if candidate and required <= set(candidate):
             header = candidate
+            description_start = None
             found = True
             continue
         if not header:
             continue
         if len(cells) != len(header):
+            # Fixed-width invoice descriptions can wrap on the next line.
+            # Only join immediately adjacent, aligned text; never totals.
+            if kind in INVOICE_KINDS and description_start is not None and len(cells) == 1:
+                aligned = _layout_cells(line)
+                tail = cells[0]
+                if (len(aligned) == 1 and abs(aligned[0][0] - description_start) <= 3
+                        and any(c.isalpha() for c in tail)
+                        and not re.match(r"(?i)^(?:sub[ -]?total|sales tax|tax|vat|gst|total|amount due|balance due|payment|notes?|terms|page)\b", tail)
+                        and len(rows[-1]["Description"] + " " + tail) <= 256
+                        and all(ord(c) >= 32 and ord(c) != 127 for c in tail)):
+                    rows[-1]["Description"] += " " + tail
+                    continue
+            description_start = None
             if len(cells) > 1:
                 skipped += 1
             continue
         try:
             row = _row(cells, header, kind)
         except (ValueError, ArithmeticError):
+            description_start = None
             skipped += 1
             continue
         if len(rows) >= 200:
+            description_start = None
             skipped += 1
             continue
         rows.append(row)
+        description_start = None
+        if kind in INVOICE_KINDS and "|" not in line and "\t" not in line:
+            positions = _layout_cells(line)
+            if len(positions) == len(header):
+                description_start = positions[header.index("Description")][0]
     return {"rows": rows, "skipped": skipped, "header_found": found}
