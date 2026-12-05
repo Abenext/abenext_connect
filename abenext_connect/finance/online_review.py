@@ -34,6 +34,9 @@ def prepare(payload,configuration,source_digest,requester,records):
     party=_find(records,"Customer" if kind=="Sales Invoice" else "Vendor",fields["Party"])
     lines=[]
     for row in rows:
+        if row.get("QuickBooks Account"):
+            _find(records,"Account",row["QuickBooks Account"])
+            raise ValueError("Explicit account lines or overrides require a future account-aware adapter. Remove the account for service-item validation.")
         item=_find(records,"Item",row["QuickBooks Item/Account"])
         if item["type"]!="Service":
             raise ValueError("Only Service items supported")
