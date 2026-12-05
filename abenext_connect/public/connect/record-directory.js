@@ -64,6 +64,16 @@
     if(spec.newRecord){
       openNew=button("+ New "+spec.newRecord,()=>choose("","New "+spec.newRecord),"cta");
       heading.append(openNew);
+    }else if(spec.createDialog){
+      const dialog=byId(spec.createDialog);
+      if(dialog){
+        openNew=button("+ New "+spec.createLabel,()=>{
+          if(select.disabled||dialog.open)return;
+          if(typeof select.connectOpenCreate==="function")select.connectOpenCreate();
+        },"cta");
+        openNew.setAttribute("aria-haspopup","dialog");openNew.setAttribute("aria-controls",dialog.id);
+        heading.append(openNew);
+      }
     }else if(spec.createPanel){
       const create=byId(spec.createPanel);
       if(create){create.hidden=true;openNew=button("+ New "+spec.createLabel,()=>{create.hidden=!create.hidden;openNew.textContent=create.hidden?"+ New "+spec.createLabel:"Close "+spec.createLabel+" form";},"cta");heading.append(openNew);}
@@ -243,7 +253,7 @@
   directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   // These are context filters, not records. The actual multi-record queues
   // use table views; the original dependent fields and handlers remain intact.
-  directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh",createPanel:"doc-upload-panel",createLabel:"Document"});
+  directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference"],refresh:"approval-refresh"});
   directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
   directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"],anchor:"comm-channel-create",createPanel:"comm-channel-create",createLabel:"Channel"});
