@@ -24,6 +24,7 @@
     for(const item of associated)item.hidden=true;
     select.hidden=true;
     const panel=node(spec.full?"article":"div",undefined,"connect-record-directory"+(spec.full?" doc-toolbar":""));
+    if(spec.files)panel.classList.add("connect-document-directory");
     const heading=node("div",undefined,"connect-record-heading");
     const headingText=node("div");
     const title=node("h2",spec.title), count=node("p","Loading records…");
@@ -67,7 +68,7 @@
     }else if(spec.createDialog){
       const dialog=byId(spec.createDialog);
       if(dialog){
-        openNew=button("+ New "+spec.createLabel,()=>{
+        openNew=button(spec.files?"+ Upload files":"+ New "+spec.createLabel,()=>{
           if(select.disabled||dialog.open)return;
           if(typeof select.connectOpenCreate==="function")select.connectOpenCreate();
         },"cta");
@@ -139,17 +140,17 @@
       else{dialog.remove();report("List Settings requires a browser with dialog support.");}
     }
     const filters=node("div",undefined,"connect-record-filters");
-    const search=node("input");search.type="search";search.placeholder="Search records";search.maxLength=140;
+    const search=node("input");search.type="search";search.placeholder=spec.files?"Search files":"Search records";search.maxLength=140;
     search.setAttribute("aria-label","Search "+spec.title.toLowerCase());
     const refresh=spec.refresh?button("Refresh",()=>byId(spec.refresh)?.click()):null;
     filters.classList.add("connect-desk-filters");
     const fields=spec.columns.slice(1).map((col,index)=>{
-      const categorical=/^(provider|status|review status|type|connection status)$/i.test(col);
+      const categorical=/^(provider|status|review status|type|connection status|ocr status)$/i.test(col);
       const input=node(categorical?"select":"input");
       input.setAttribute("aria-label","Filter "+col);
       if(categorical)input.append(new Option("All "+col.toLowerCase(),""));
       else {input.type="search";input.maxLength=140;input.placeholder=col;}
-      filters.append(input);
+      if(!spec.files||categorical)filters.append(input);
       return {input,col,index:index+1,categorical};
     });
     filters.prepend(search);
@@ -169,7 +170,17 @@
     const wrap=node("div",undefined,"accounting-table-wrap");
     const table=node("table",undefined,"accounting-table connect-record-table");
     const thead=node("thead"), header=node("tr");
-    function renderHeader(){header.replaceChildren(...visible.map(i=>node("th",spec.columns[i])),node("th","Actions"));}
+    function renderHeader(){
+      header.replaceChildren(...visible.map(i=>{
+        const th=node("th",spec.columns[i]);
+        if(spec.files){
+          const asc=i+":asc",desc=i+":desc",current=sort.value;
+          th.replaceChildren(button(spec.columns[i]+(current===asc?" ↑":current===desc?" ↓":""),()=>{sort.value=current===asc?desc:asc;page=0;render();},"connect-document-sort"));
+          th.setAttribute("aria-sort",current===asc?"ascending":current===desc?"descending":"none");
+        }
+        return th;
+      }),node("th","Actions"));
+    }
     thead.append(header);
     const tbody=node("tbody");table.append(thead,tbody);wrap.append(table);
     const empty=node("div",undefined,"connect-list-empty");
@@ -186,6 +197,7 @@
     const feedback=node("p",undefined,"connect-list-feedback");feedback.setAttribute("role","status");feedback.hidden=true;
     function report(message){feedback.textContent=message;feedback.hidden=!message;}
     panel.append(heading,filters,feedback,wrap,empty,footer);
+    if(spec.files){emptyTitle.textContent="No documents";emptyText.textContent="Upload a PDF or image to get started.";wrap.classList.add("connect-document-table");}
     function render(){
       const all=Array.from(select.options).filter(o=>o.value!=="");
       renderHeader();
@@ -206,11 +218,15 @@
       });
       if(sort.value!=="default"){
         const [index,direction]=sort.value.split(":");
-        matched.sort((a,b)=>String(partsFor(a)[Number(index)]||"").localeCompare(String(partsFor(b)[Number(index)]||""),undefined,{numeric:true,sensitivity:"base"})*(direction==="desc"?-1:1));
+        matched.sort((a,b)=>{
+          const size=opt=>Number(opt.dataset.byteCount||0);
+          const compared=spec.files&&spec.columns[Number(index)]==="Size"?size(a)-size(b):String(partsFor(a)[Number(index)]||"").localeCompare(String(partsFor(b)[Number(index)]||""),undefined,{numeric:true,sensitivity:"base"});
+          return compared*(direction==="desc"?-1:1);
+        });
       }
       const pageSize=25;
       page=Math.min(page,Math.max(0,Math.ceil(matched.length/pageSize)-1));
-      count.textContent=all.length+" record"+(all.length===1?"":"s")+(needle||filtered?" · "+matched.length+" matching":"");
+      count.textContent=all.length+(spec.files?" file":" record")+(all.length===1?"":"s")+(needle||filtered?" · "+matched.length+" matching":"");
       tbody.replaceChildren();
       for(const opt of matched.slice(page*pageSize,(page+1)*pageSize)){
         const row=node("tr");
@@ -221,17 +237,28 @@
           const cell=node("td");
           if(i===0){
             const link=button(parts[0]||raw,()=>choose(opt.value,raw),"connect-record-name");
-            link.disabled=select.disabled||opt.disabled;cell.append(link);
+            link.disabled=select.disabled||opt.disabled;
+            if(spec.files){
+              const file=node("span",undefined,"connect-document-file");
+              const ext=String(parts[0]||"").split(".").pop().toLowerCase();
+              const glyph=node("span",ext==="pdf"?"PDF":(["png","jpg","jpeg"].includes(ext)?"IMG":"FILE"),"connect-document-glyph");
+              glyph.dataset.type=ext==="pdf"?"pdf":"image";glyph.setAttribute("aria-hidden","true");
+              link.title=parts[0]||raw;file.append(glyph,link);cell.append(file);
+            }else cell.append(link);
+          }else if(spec.files&&/status/i.test(spec.columns[i])){
+            const state=node("span",parts[i]||"Not run","connect-document-state");
+            state.dataset.state=/approved|suggestions ready/i.test(parts[i])?"ready":/queued|processing|pending/i.test(parts[i])?"pending":/failed|rejected/i.test(parts[i])?"failed":"neutral";cell.append(state);
           }else cell.textContent=parts[i]||"—";
           row.append(cell);
         }
         const action=node("td"), open=button("Open",()=>choose(opt.value,raw));
         open.disabled=select.disabled||opt.disabled;action.className="connect-table-action-cell";const actions=[open];
+        if(spec.files&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(opt.value,parts[0]||raw));download.disabled=open.disabled;actions.push(download);}
         if(typeof select.connectDelete==="function"){const remove=button("Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
         const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);row.append(action);tbody.append(row);
       }
       empty.hidden=matched.length>0;
-      emptyText.textContent=needle||filtered?"No matching records.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
+      emptyText.textContent=needle||filtered?"No matching records.":spec.files?"Upload a PDF or image to get started.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
       info.textContent=matched.length?(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,matched.length)+" of "+matched.length:"0 records";
       prev.disabled=page===0;next.disabled=(page+1)*pageSize>=matched.length;
       if(openNew)openNew.disabled=select.disabled;
@@ -253,7 +280,7 @@
   directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   // These are context filters, not records. The actual multi-record queues
   // use table views; the original dependent fields and handlers remain intact.
-  directory("doc-saved",{title:"Saved documents",columns:["Document","Review status"],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
+  directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","OCR status","Review status"],metadata:["original_name","size_label","modified","ocr_status","review_status"],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference"],refresh:"approval-refresh"});
   directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
   directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"],anchor:"comm-channel-create",createPanel:"comm-channel-create",createLabel:"Channel"});
