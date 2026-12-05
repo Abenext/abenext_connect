@@ -61,8 +61,20 @@
       const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>{detail.hidden=!detail.hidden;open.textContent=detail.hidden?"Open":"Close";});action.append(open);line.append(action);
       detail.hidden=true;detail.dataset.detail="1";cell.colSpan=6;cell.append(item);detail.append(cell);body.append(line,detail);
     }
-    function filter(){const needle=el("master-search").value.trim().toLocaleLowerCase();let matches=0;for(const line of body.querySelectorAll("tr[data-search]")){const show=line.dataset.search.includes(needle);line.hidden=!show;if(!show){line.nextElementSibling.hidden=true;line.querySelector("button").textContent="Open";}if(show)matches++;}empty.hidden=matches>0;}
-    el("master-search").oninput=filter;filter();
+    const filters=[["master-provider-filter",1,"All providers"],["master-type-filter",2,"All types"],["master-status-filter",4,"All statuses"]];
+    const lines=Array.from(body.querySelectorAll("tr[data-search]")).map(line=>[line,line.nextElementSibling]);
+    for(const [id,col,label] of filters){const field=el(id),previous=field.value,values=[...new Set(lines.map(([line])=>line.cells[col].textContent))].sort();field.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));field.value=values.includes(previous)?previous:"";}
+    function filter(){
+      const needle=el("master-search").value.trim().toLocaleLowerCase(),sort=el("master-sort").value;let matches=0;
+      const ordered=lines.slice();if(sort)ordered.sort((a,b)=>a[0].cells[0].textContent.localeCompare(b[0].cells[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
+      for(const [line,detail] of ordered){
+        const show=line.dataset.search.includes(needle)&&filters.every(([id,col])=>!el(id).value||line.cells[col].textContent===el(id).value);
+        line.hidden=!show;if(!show){detail.hidden=true;line.querySelector("button").textContent="Open";}if(show)matches++;body.append(line,detail);
+      }
+      empty.hidden=matches>0;
+    }
+    el("master-search").oninput=filter;for(const [id] of filters)el(id).onchange=filter;el("master-sort").onchange=filter;
+    el("master-clear").onclick=()=>{el("master-search").value="";el("master-sort").value="";for(const [id] of filters)el(id).value="";filter();};filter();
     el("master-status").textContent=rows.length+" proposals · No financial writes.";
   }
   el("master-refresh").addEventListener("click",()=>perform(queue));
