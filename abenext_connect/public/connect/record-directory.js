@@ -221,8 +221,10 @@
     const feedback=node("p",undefined,"connect-list-feedback");feedback.setAttribute("role","status");feedback.hidden=true;
     function report(message){feedback.textContent=message;feedback.hidden=!message;}
     if(spec.files){const tabs=node("div",undefined,"connect-document-tabs");tabs.append(node("span","Items"));panel.append(heading,tabs,filters,feedback,wrap,cards,empty,footer);}else panel.append(heading,filters,feedback,wrap,empty,footer);
-    if(spec.files){emptyTitle.textContent="No documents";emptyText.textContent="Upload a PDF or image to get started.";wrap.classList.add("connect-document-table");}
+    if(spec.files){emptyTitle.textContent="No items";emptyText.textContent="Upload a PDF or image to get started.";wrap.classList.add("connect-document-table");}
+    let explorerContext="";
     function render(){
+      if(spec.files&&explorerContext!==select.dataset.folderContext){explorerContext=select.dataset.folderContext;page=0;search.value="";fields.forEach(f=>f.input.value="");if(itemType)itemType.value="";favoriteOnly=false;panel.querySelector(".connect-document-favorites")?.setAttribute("aria-pressed","false");}
       const all=Array.from(select.options).filter(o=>o.value!=="");
       if(spec.files){title.textContent=select.dataset.folderTitle||"Files";title.classList.add("connect-document-folder-title");}
       renderHeader();
@@ -296,15 +298,16 @@
           const icon=node("span",isFolder(opt)?"":String(parts[0]).toLowerCase().endsWith(".pdf")?"PDF":"IMG",isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
           if(!isFolder(opt))icon.dataset.type=String(parts[0]).toLowerCase().endsWith(".pdf")?"pdf":"image";
           const link=button(parts[0]||raw,()=>openItem(opt),"connect-record-name");link.disabled=open.disabled;title.append(icon,link);
+          const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>{const key=favoriteKey(opt);if(favorites.has(key))favorites.delete(key);else favorites.add(key);render();},"connect-document-star");star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));title.append(star);
           const meta=node("p",isFolder(opt)?"Folder":[parts[1],parts[2]].filter(Boolean).join(" · "));
           card.append(title,meta,action.firstChild);cards.append(card);
         }
       }
       empty.hidden=matched.length>0;
-      emptyText.textContent=needle||filtered?"No matching records.":spec.files?"Upload a PDF or image to get started.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
+      emptyText.textContent=needle||filtered?"No matching records.":spec.files?"Create a folder or upload a document to get started.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
       info.textContent=matched.length?(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,matched.length)+" of "+matched.length:"0 records";
       prev.disabled=page===0;next.disabled=(page+1)*pageSize>=matched.length;
-      if(openNew)openNew.disabled=select.disabled;
+      if(openNew)openNew.disabled=select.disabled||(spec.files&&!byId("doc-company")?.value);
       if(detailTitle && !detail.hidden && select.value && select.selectedOptions.length)detailTitle.textContent=select.selectedOptions[0].textContent;
       if(refresh)refresh.disabled=select.disabled;
     }
