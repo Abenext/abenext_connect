@@ -37,6 +37,8 @@
       select.disabled=disabled||!el("master-snapshot").value||!picker.dataset.masterPicker;
     }
     el("review-refresh-masters").disabled=busy||!active;
+    for(const node of el("review-new-party").querySelectorAll("input,select,button"))node.disabled=busy||!!locked||!active;
+    el("review-new-party-submit").disabled=busy||!!locked||!active||!el("master-snapshot").value;
     if(active){
       const hasSnapshot=!!el("master-snapshot").value;
       el("review-master-status").textContent=hasSnapshot?"Saved master snapshot selected. Choose an Item, Account or Party.":"No master snapshot selected. Refresh masters or capture QuickBooks masters for this company.";
@@ -81,6 +83,7 @@
   function reset() {
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
+    el("review-new-party").hidden=true;
     if(pageUrl) URL.revokeObjectURL(pageUrl);
     pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
@@ -109,12 +112,56 @@
     return "";
   }
   function printedParty(){
-    const values=ocrResult?.field_review_notes?.["Printed party (verify direction and master ID)"];
+    const values=(ocrResult||appliedResult)?.field_review_notes?.["Printed party (verify direction and master ID)"];
     return Array.isArray(values)?values.join(" / "):"";
+  }
+  function partySearchName(){
+    const values=(ocrResult||appliedResult)?.field_review_notes?.["Printed party (verify direction and master ID)"];
+    return Array.isArray(values)&&values.length===1?values[0].slice(0,140):"";
+  }
+  function openPartyProposal(kind){
+    if(!active||["Pending Approval","Approved for review"].includes(active.status))return;
+    el("review-new-party-kind").value=kind;
+    el("review-new-party-name").value=kind==="Customer"?partySearchName():"";
+    el("review-new-party-email").value="";
+    el("review-new-party-phone").value="";
+    el("review-new-party-status").textContent="";
+    el("review-new-party").hidden=false;
+    controls();
+    el("review-new-party-name").focus();
+  }
+  async function suggestPartyOptions(){
+    if(!active||!el("master-snapshot").value)return;
+    const printed=partySearchName(),snapshot=el("master-snapshot").value,name=active.name;
+    const picker=el("accounting-fields").querySelector("[data-party-picker]");
+    if(!picker||!printed)return;
+    const kind=picker.dataset.masterPicker;
+    const kinds=kind?[kind]:["Customer","Vendor"];
+    const hints=[];
+    for(const k of kinds){
+      const data=await rpc("search",{name,snapshot,kind:k,query:printed},false,masterBase);
+      if(active?.name!==name||el("master-snapshot").value!==snapshot||!picker.isConnected)return;
+      const exact=data.matches.filter(r=>r.exact);
+      if(exact.length===1&&!data.more){
+        hints.push(k+" match: "+exact[0].name);
+        // Matching a name does not establish buyer/seller direction. Only
+        // select an exact candidate after an operator selects the type.
+        if(kind===k){
+          const select=picker.querySelector("select");
+          if(!select.value&&active.revision===0&&active.status==="Draft"){
+            if(!Array.from(select.options).some(o=>o.value===exact[0].list_id))select.append(new Option(exact[0].name,exact[0].list_id));
+            select.value=exact[0].list_id;dirty=true;
+          }
+        }
+      }else if(exact.length>1)hints.push(k+": multiple exact matches; select manually");
+    }
+    picker.querySelector(".connect-review-picker-hint").textContent="Printed party: "+printed+(hints.length?" · "+hints.join(" · "):" · No unique exact match. Search or propose a new party.")+(!kind?" · Confirm document type before selecting.":"");
+    controls();
   }
   function masterPicker(kind, field, value="", id=""){
     const box=document.createElement("div");box.dataset.masterPicker=kind;
     box.className="connect-review-master-picker";
+    if(field==="Party")box.dataset.partyPicker="1";
     const query=document.createElement("input");query.type="search";query.maxLength=140;query.autocomplete="off";
     query.placeholder=kind?"Search "+kind.toLowerCase():"Choose invoice or bill first";
     query.setAttribute("aria-label","Search "+field);
@@ -125,7 +172,7 @@
     select.append(placeholder());if(value)select.append(prior());select.value=value;
     const load=document.createElement("button");load.type="button";load.textContent="Find";
     const hint=document.createElement("small");hint.className="connect-review-picker-hint";
-    if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();if(kind==="Customer")query.value=printedParty().slice(0,140);}
+    if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();query.value=kind==="Vendor"?"":partySearchName();}
     else if(!kind)hint.textContent="Select Sales Invoice or Vendor Bill to choose the correct master.";
     const search=()=>perform(async()=>{
       if(!active)return;
@@ -141,7 +188,14 @@
     load.addEventListener("click",search);
     query.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();search();}});
     select.addEventListener("change",()=>{dirty=true;controls();});
-    box.append(query,load,select,hint);return box;
+    box.append(query,load,select,hint);
+    if(field==="Party"){
+      for(const k of (kind?[kind]:["Customer","Vendor"])){
+        const create=document.createElement("button");create.type="button";create.textContent="+ New "+k;create.className="connect-new-party-action";
+        create.addEventListener("click",()=>openPartyProposal(k));box.append(create);
+      }
+    }
+    return box;
   }
   function appendRow(schema, rowData = {}) {
     const body = el("accounting-rows");
@@ -424,7 +478,21 @@
         hint.textContent=(select.getAttribute("aria-label")==="Party"&&printedParty()?"Printed party: "+printedParty()+" · ":"")+data.matches.length+" matches"+(data.more?" · search for more":"")+" · saved snapshot";
       }
     }
+    await suggestPartyOptions();
   }
+  el("review-new-party-kind").addEventListener("change",()=>{
+    el("review-new-party-name").value=el("review-new-party-kind").value==="Customer"?partySearchName():"";
+  });
+  el("review-new-party-close").addEventListener("click",()=>{el("review-new-party").hidden=true;});
+  el("review-new-party-submit").addEventListener("click",()=>perform(async()=>{
+    if(!active||["Pending Approval","Approved for review"].includes(active.status))return;
+    const kind=el("review-new-party-kind").value,name=el("review-new-party-name").value.trim();
+    if(!["Customer","Vendor"].includes(kind)||!name)throw Error("Enter a confirmed customer or vendor name.");
+    if(!el("master-snapshot").value)throw Error("Select a current master snapshot first.");
+    if(!await window.ConnectUI.confirm("Submit new "+kind+" '"+name+"' for independent approval? No QuickBooks write."))return;
+    const result=await rpc("submit",{configuration:active.configuration,snapshot:el("master-snapshot").value,kind,operation:"Add",name,email:el("review-new-party-email").value.trim(),phone:el("review-new-party-phone").value.trim()},true,"/api/method/abenext_connect.finance.master_request_api.");
+    el("review-new-party-status").textContent=result.status+" · "+name+" · Open Master Data to review the proposal. Refresh masters after the provider record exists.";
+  }));
   el("review-refresh-masters").addEventListener("click",()=>perform(refreshMasters));
   el("master-snapshot").addEventListener("change",()=>{
     for(const select of el("accounting-review").querySelectorAll("[data-master-picker] select")){
