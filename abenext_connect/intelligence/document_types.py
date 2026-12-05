@@ -4,7 +4,7 @@ from datetime import date
 import re
 
 INVOICE = ("Reference", "Date", "Due Date", "Party", "Currency", "Subtotal", "Tax", "Total")
-LINES = ("Description", "Quantity", "Rate", "Amount", "QuickBooks Item/Account")
+LINES = ("Description", "Quantity", "Rate", "Amount", "QuickBooks Item/Account", "QuickBooks Account")
 STATEMENT = ("Institution", "Account Last Four", "Period Start", "Period End", "Currency", "Opening Balance", "Closing Balance")
 BANK_ROWS = ("Date", "Description", "Reference", "Withdrawal", "Deposit", "Balance", "QuickBooks Account", "Match Status")
 CARD_ROWS = ("Date", "Description", "Reference", "Charge", "Credit/Payment", "QuickBooks Account", "Match Status")
