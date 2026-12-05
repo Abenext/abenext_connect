@@ -244,3 +244,34 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app #doc-upload-status{font-size:13px;overflow-wrap:anywhere;margin:10px 0;color:#475569}
 #review-app #doc-upload-status:empty{display:none}
 #review-app .review-upload-buttons{justify-content:flex-end;border-top:1px solid #e5e7eb;padding-top:14px;margin-top:16px}
+
+/* Document library: uncluttered file manager, scoped to Documents. */
+#review-app .review-file-library[hidden],#review-app .review-file-detail-bar[hidden]{display:none!important}
+#review-app .review-file-library{padding:20px 22px;background:white}
+#review-app .review-library-context{display:flex;align-items:end;gap:12px;margin:0 0 16px}
+#review-app .review-library-context label{display:flex;flex-direction:column;gap:5px;width:min(100%,420px);font-size:14px;font-weight:700;color:var(--desk-field-text)}
+#review-app .review-library-context select{width:100%;margin:0}
+#review-app .connect-document-directory .connect-record-heading h2{font-size:20px;margin:0}
+#review-app .connect-document-directory .connect-record-heading{align-items:center;margin-bottom:14px}
+#review-app .connect-document-directory .connect-record-filters{margin:0 0 12px}
+#review-app .connect-document-table table{min-width:780px}
+#review-app .connect-document-table td{padding-top:11px;padding-bottom:11px}
+#review-app .connect-document-table td:first-child{min-width:0}
+#review-app .connect-document-file{display:flex;align-items:center;gap:12px;min-width:180px}
+#review-app .connect-document-file .connect-record-name{white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.4}
+#review-app .connect-document-file .connect-record-name:hover{color:#c30b49;text-decoration:underline}
+#review-app .connect-document-glyph{position:relative;display:inline-flex;align-items:flex-end;justify-content:center;box-sizing:border-box;width:31px;height:38px;flex:none;padding-bottom:6px;border-radius:5px;border:1px solid #dbe4ec;background:#edf4fb;color:#35669e;font-size:8px;font-weight:800;letter-spacing:.2px}
+#review-app .connect-document-glyph::after{content:"";position:absolute;right:-1px;top:-1px;width:9px;height:9px;background:#fff;border-left:1px solid currentColor;border-bottom:1px solid currentColor;border-radius:0 4px 0 2px}
+#review-app .connect-document-glyph[data-type=pdf]{background:#fff0ef;border-color:#f0c9c4;color:#bf342b}
+#review-app .connect-document-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap;color:#667085}
+#review-app .connect-document-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+#review-app .connect-document-state[data-state=ready]{color:#18764e}
+#review-app .connect-document-state[data-state=pending]{color:#9a6700}
+#review-app .connect-document-state[data-state=failed]{color:#b42318}
+#review-app .connect-document-table button.connect-document-sort{padding:0;min-height:0;border:0;background:transparent;font-size:13px;font-weight:700;box-shadow:none;text-align:left}
+#review-app .review-file-detail-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:10px 0;scroll-margin-top:80px}
+#review-app .review-file-detail-bar span{font-size:15px;font-weight:700;overflow-wrap:anywhere}
+#review-app .review-drop-zone{display:grid;gap:8px;border:1px dashed #9eb8d4;border-radius:8px;padding:16px;background:#f8fafc}
+#review-app .review-drop-zone input[type=file]{border:0;background:transparent;padding:6px 0}
+#review-app .review-drop-zone.is-dragging{background:#eaf3fc;border-color:#467fb6;outline:2px solid #c5d8ed}
+@media(max-width:650px){#review-app .review-file-library{padding:14px}#review-app .review-library-context{flex-direction:column;align-items:stretch}}
