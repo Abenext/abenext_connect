@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Document review | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=unified-forms-1">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=ui-clean-1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=file-folders-1"></head>
+<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=ui-clean-1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=unified-explorer-1"></head>
 <body><header>{% include 'templates/includes/connect_brand.html' %}<small>Private development · Document review</small></header>
 {% if allowed %}
 <main class="layout" id="review-app" data-csrf="{{ csrf_token | e }}">
@@ -14,8 +14,8 @@
 <div class="review-library-context">
 <label>QuickBooks configuration<select id="doc-company"><option value="">Select a saved configuration</option></select></label>
 </div>
-<div class="review-folder-toolbar"><nav id="doc-folder-path" aria-label="Folder path"></nav><button type="button" id="doc-new-folder">+ New folder</button></div>
-<div id="doc-folder-list" class="review-folder-list" aria-label="Subfolders" hidden></div>
+<div class="review-folder-toolbar"><nav id="doc-folder-path" aria-label="Folder path"></nav></div>
+<button type="button" id="doc-new-folder">+ New folder</button>
 <dialog id="doc-folder-dialog" class="review-party-dialog" aria-labelledby="doc-folder-title">
 <div class="review-dialog-heading"><h2 id="doc-folder-title">New folder</h2><button id="doc-folder-dismiss" type="button" aria-label="Close">×</button></div>
 <p id="doc-folder-context" class="review-dialog-note"></p>
@@ -79,6 +79,6 @@
 <div class="doc-actions"><button type="button" id="approval-validate">Validate saved draft</button><button type="button" class="cta" id="approval-submit">Submit for approval</button><a href="/connect-accounting-approvals">Open approval queue</a></div>
 <p id="approval-status" role="status" aria-live="polite"></p><section id="statement-check" hidden><hr><h3>Bank / card statement comparison</h3><p>Check saved statement balances and compare with a trusted register CSV. Bank deposits/withdrawals use positive/negative signed movement; card charges/payments use positive/negative liability movement. No live verification or posting.</p><div class="doc-actions"><button type="button" id="statement-balance">Check balances</button></div><label for="statement-account">Statement account ListID (select saved snapshot above)</label><input id="statement-account" maxlength="90" autocomplete="off"><label for="statement-register">Register CSV — normalized columns: TxnID,AccountListID,Date,Currency,Reference,Amount</label><textarea id="statement-register" rows="5" maxlength="524288" placeholder="Paste normalized register CSV"></textarea><div class="doc-actions"><button type="button" id="statement-compare">Compare register</button><button type="button" id="statement-refresh">Refresh comparison history</button></div><label for="statement-history">Saved comparisons</label><select id="statement-history"><option value="">Select comparison</option></select><p id="statement-summary" role="status" aria-live="polite"></p><div id="statement-results" class="accounting-table-wrap"></div></section>
 </article></div></section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=file-folders-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=file-folders-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=unified-explorer-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=unified-explorer-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as site Administrator for this diagnostic.</p><a class="cta" href="/connect-login?next=/connect-document-review">Sign in</a></main>{% endif %}
-<script src="/assets/abenext_connect/connect/section-workspace.js?v=file-folders-1" defer></script></body></html>
+<script src="/assets/abenext_connect/connect/section-workspace.js?v=unified-explorer-1" defer></script></body></html>
