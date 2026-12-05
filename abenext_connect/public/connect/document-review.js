@@ -5,7 +5,7 @@
   const el = id => document.getElementById(id);
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
-  let ocrState = "", ocrTimer = null, previewTimer = null, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null;
+  let ocrState = "", ocrTimer = null, previewTimer = null, previewPending = false, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null;
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
@@ -65,7 +65,7 @@
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
-    clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewGeneration++;
+    clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     if(pageUrl) URL.revokeObjectURL(pageUrl);
     pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
@@ -156,7 +156,7 @@
     if(pageUrl){URL.revokeObjectURL(pageUrl);pageUrl=null;}
     pageNumber=page;holder.textContent="Preparing screened PDF page "+page+"…";
     let attempts=0;
-    previewTimer=true;
+    previewPending=true;
     const poll=async()=>{
       if(generation!==previewGeneration||active?.name!==name)return;
       try{
@@ -167,7 +167,7 @@
           previewTimer=setTimeout(poll,3000);return;
         }
         if(result.status!=="Ready"||typeof result.image!=="string")throw Error("PDF preview unavailable. Download the original or refresh OCR status.");
-        previewTimer=null;pageCount=result.pages;
+        previewTimer=null;previewPending=false;pageCount=result.pages;
         const bytes=Uint8Array.from(atob(result.image),c=>c.charCodeAt(0));
         pageUrl=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
         const img=document.createElement("img");img.alt="Original PDF page "+page;img.src=pageUrl;
@@ -179,7 +179,7 @@
         nav.append(previous,label,next);holder.replaceChildren(img,nav);
       }catch(error){
         if(generation!==previewGeneration||active?.name!==name)return;
-        previewTimer=null;holder.textContent=error.message;
+        previewTimer=null;previewPending=false;holder.textContent=error.message;
         const retry=document.createElement("button");retry.type="button";retry.textContent="Retry preview";retry.addEventListener("click",()=>requestPage(page));holder.append(retry);
       }
     };
@@ -295,9 +295,10 @@
     const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
       &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;
     if(ocrResult&&pristine)applyOCR();
-    if(data.result?.screening==="No threat reported by local scanner"&&active.media_type==="application/pdf"&&!pageUrl&&!previewTimer)requestPage(pageNumber);
+    if(data.result?.screening==="No threat reported by local scanner"&&active.media_type==="application/pdf"&&!pageUrl&&!previewPending)requestPage(pageNumber);
     if(["Queued","Processing"].includes(ocrState)){
-      ocrTimer=setTimeout(()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(()=>{if(active?.name===name)perform(refreshOCR);},1500);return;}perform(refreshOCR);},3000);
+      const poll=()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(poll,1500);return;}perform(refreshOCR);};
+      ocrTimer=setTimeout(poll,3000);
     }
     controls();
   }
