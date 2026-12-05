@@ -332,6 +332,17 @@
     const rows=Array.from(el("accounting-rows").rows);
     const tabs=el("qb-line-tabs");tabs.hidden=theme!=="bill";
     for(const button of tabs.querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.lineView===lineView));
+    if(theme==="bill"){
+      const schema=active.catalog[kind];
+      const order=lineView==="expenses"?["QuickBooks Account","Amount","Description","QuickBooks Item/Account","Quantity","Rate"]:orderedColumns(schema,kind);
+      for(const row of [el("accounting-head").rows[0],...rows]){
+        const cells=Array.from(row.cells);
+        for(const column of [...order,"Action"]){
+          const cell=cells.find(td=>td.dataset.column===column||(column==="Action"&&!td.dataset.column));
+          if(cell)row.append(cell);
+        }
+      }
+    }
     let shown=0;
     for(const row of rows){
       const item=rowValue(row,"QuickBooks Item/Account"),account=rowValue(row,"QuickBooks Account");
@@ -341,6 +352,7 @@
       if(!row.hidden)shown++;
     }
     el("qb-lines-empty").hidden=shown>0;
+    el("qb-lines-empty").textContent=theme==="bill"&&lineView!=="all"?"No lines in this view. Add a row or select All lines.":"No lines yet. Add a row to continue.";
     el("accounting-add-row").textContent=theme==="bill"&&lineView!=="all"?"+ Add "+(lineView==="expenses"?"expense":"item"):"+ Add row";
     const totals=el("qb-review-totals");totals.replaceChildren();
     const schema=active.catalog[kind];
@@ -634,7 +646,7 @@
     appendRow(active.catalog[el("accounting-type").value]); dirty=true;updateLineView();controls();
     if(el("master-snapshot").value)perform(populateMasterOptions);
   });
-  el("accounting-review").addEventListener("input", event => { if (event.target.type==="search"&&event.target.closest("[data-master-picker]"))return;if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true;updateLineView();controls();} });
+  el("accounting-review").addEventListener("input", event => { if (event.target.type==="search"&&event.target.closest("[data-master-picker]"))return;if (event.target.closest("#accounting-fields, #accounting-rows")) {dirty=true;updateLineView();controls();} });
   el("review-submit").addEventListener("click", () => perform(async () => {
     if (!active) return;
     if (!el("review-text").value.trim()) {
