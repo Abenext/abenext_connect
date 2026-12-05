@@ -3,7 +3,7 @@ from dataclasses import asdict
 import hashlib
 import re
 from .classifier import MAX_TEXT_CHARS, classify_text
-from .document_types import catalog, review_fields, suggested_type
+from .document_types import catalog, review_fields, suggested_type, INVOICE_KINDS, invoice_review_notes
 from .statement_rows import suggest_rows
 
 
@@ -24,6 +24,7 @@ def review_text(text, selected_kind=None):
     return {"classification": result,
             "suggested_type": kind, "type_selected_by_operator": bool(selected_kind), "review_catalog": catalog(),
             "field_candidates": review_fields(normalized, kind),
+            "field_review_notes": invoice_review_notes(normalized) if kind in INVOICE_KINDS else {},
             "row_candidates": suggest_rows(normalized, kind),
             "text_digest": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
             "reference_candidates": sorted(set(refs))[:10],
