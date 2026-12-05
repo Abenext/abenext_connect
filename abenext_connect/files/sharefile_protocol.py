@@ -142,8 +142,20 @@ def children(payload):
                 if metadata.endswith("/ShareFile.Api.Models."+kind+"@Element"):
                     typ="ShareFile.Api.Models."+kind
                     break
+        def display_text(value, limit=240):
+            return value[:limit] if isinstance(value,str) else ""
+        size=row.get("FileSizeBytes")
+        if type(size) is not int or size<0:
+            kb=row.get("FileSizeInKB")
+            size=kb*1024 if type(kb) is int and kb>=0 else None
+        creator=" ".join(part for part in (
+            display_text(row.get("CreatorFirstName"),120),
+            display_text(row.get("CreatorLastName"),120)) if part)
         result.append({"id":identity,"name":name,
                        "type":typ.rsplit(".",1)[-1] if typ else "Unknown",
-                       "size":row.get("FileSizeBytes") if type(row.get("FileSizeBytes")) is int else None})
+                       "size":size,
+                       "last_modified":display_text(row.get("ProgenyEditDate") or row.get("LastModifiedDate"),80),
+                       "modified_by":display_text(row.get("LastActivityUserNameShort")),
+                       "creator":creator})
     return {"items":result,"preview_only":True,
             "more":bool(payload.get("odata.nextLink") or payload.get("@odata.nextLink") or len(result)>=100)}
