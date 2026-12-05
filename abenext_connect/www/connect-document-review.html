@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Document review | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=unified-forms-1">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=ui-clean-1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=master-pickers-1"></head>
+<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=ui-clean-1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=party-layout-2"></head>
 <body><header>{% include 'templates/includes/connect_brand.html' %}<small>Private development · Document review</small></header>
 {% if allowed %}
 <main class="layout" id="review-app" data-csrf="{{ csrf_token | e }}">
@@ -33,13 +33,13 @@
 <article id="accounting-review" class="accounting-review">
 <h2>3. Accounting review</h2><span class="status-label" id="review-state">Draft</span>
 <p id="review-classification"></p>
-<label for="accounting-type">Document type</label><select id="accounting-type"></select>
-<p id="accounting-route"></p>
-<div class="accounting-fields"><label>Saved snapshot<select id="master-snapshot"><option value="">Select snapshot</option></select></label></div><div class="doc-actions"><button id="review-refresh-masters" type="button">Refresh masters</button><a id="review-master-capture" href="/connect-quickbooks" target="_blank" rel="noopener">Capture QuickBooks masters</a></div><p id="review-master-status" role="status" aria-live="polite">Select a company master snapshot.</p>
+<div class="review-type-section"><label for="accounting-type">Document type</label><select id="accounting-type"></select>
+<p id="accounting-route"></p><div id="review-direction-actions" hidden><p>Is this money you receive or money you owe?</p><div class="review-direction-buttons"><button type="button" id="review-choose-sale"><strong>Sales Invoice</strong><span>Our customer owes us</span></button><button type="button" id="review-choose-bill"><strong>Vendor Bill</strong><span>We owe our supplier</span></button></div></div></div>
+<div class="review-master-bar"><div><label for="master-snapshot">QuickBooks master data</label><select id="master-snapshot"><option value="">Select snapshot</option></select></div><button id="review-refresh-masters" type="button">Refresh</button><p id="review-master-status" role="status" aria-live="polite">Select a company master snapshot.</p><a id="review-master-capture" href="/connect-quickbooks" target="_blank" rel="noopener">Capture QuickBooks masters</a></div>
 <div id="accounting-fields" class="accounting-fields"></div>
-<div id="review-new-party" hidden>
-  <h3>New QuickBooks party proposal</h3>
-  <p>Confirm the name and party type. This submits a proposal for independent approval, not a live QuickBooks write.</p>
+<dialog id="review-new-party" aria-labelledby="review-new-party-title" class="review-party-dialog">
+  <div class="review-dialog-heading"><div><h2 id="review-new-party-title">New party</h2><p>Add a customer or vendor proposal.</p></div><button id="review-new-party-dismiss" type="button" aria-label="Close new party form">×</button></div>
+  <p class="review-dialog-note">An independent reviewer must approve this request. It does not create a live QuickBooks record yet.</p>
   <div class="accounting-fields">
     <label>Party type<select id="review-new-party-kind"><option>Customer</option><option>Vendor</option></select></label>
     <label>Name<input id="review-new-party-name" maxlength="100" autocomplete="off"></label>
@@ -48,7 +48,7 @@
   </div>
   <div class="doc-actions"><button id="review-new-party-submit" type="button" class="cta">Submit for approval</button><button id="review-new-party-close" type="button">Close</button><a href="/connect-masters" target="_blank" rel="noopener">Master Data</a></div>
   <p id="review-new-party-status" role="status" aria-live="polite"></p>
-</div>
+</dialog>
 <p id="review-notice" class="notice" role="status" aria-live="polite"></p>
 <h3>Transaction / statement rows</h3><p>Review suggested rows and enter missing rows manually. Daily/POS/merchant reports require explicit gross, tax, refunds, net and discounts (including zero) and same-date tender rows with matching reported totals. This does not verify settlement or tax basis. QuickBooks live account verification is pending.</p>
 <div class="accounting-table-wrap"><table class="accounting-table"><thead id="accounting-head"></thead><tbody id="accounting-rows"></tbody></table></div>
@@ -61,6 +61,6 @@
 <div class="doc-actions"><button type="button" id="approval-validate">Validate saved draft</button><button type="button" class="cta" id="approval-submit">Submit for approval</button><a href="/connect-accounting-approvals">Open approval queue</a></div>
 <p id="approval-status" role="status" aria-live="polite"></p><section id="statement-check" hidden><hr><h3>Bank / card statement comparison</h3><p>Check saved statement balances and compare with a trusted register CSV. Bank deposits/withdrawals use positive/negative signed movement; card charges/payments use positive/negative liability movement. No live verification or posting.</p><div class="doc-actions"><button type="button" id="statement-balance">Check balances</button></div><label for="statement-account">Statement account ListID (select saved snapshot above)</label><input id="statement-account" maxlength="90" autocomplete="off"><label for="statement-register">Register CSV — normalized columns: TxnID,AccountListID,Date,Currency,Reference,Amount</label><textarea id="statement-register" rows="5" maxlength="524288" placeholder="Paste normalized register CSV"></textarea><div class="doc-actions"><button type="button" id="statement-compare">Compare register</button><button type="button" id="statement-refresh">Refresh comparison history</button></div><label for="statement-history">Saved comparisons</label><select id="statement-history"><option value="">Select comparison</option></select><p id="statement-summary" role="status" aria-live="polite"></p><div id="statement-results" class="accounting-table-wrap"></div></section>
 </article></div></section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=party-proposal-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=list-settings-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=party-layout-2" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=list-settings-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as site Administrator for this diagnostic.</p><a class="cta" href="/connect-login?next=/connect-document-review">Sign in</a></main>{% endif %}
 <script src="/assets/abenext_connect/connect/section-workspace.js?v=selection-1" defer></script></body></html>
