@@ -122,7 +122,7 @@
       : "Use the company name shown in your QuickBooks Online account.";
   }
   function clearProbe() {
-    stopPolling(); probe = null; completeSnapshot = false; probeSaved=false; probeTerminal=false; live("idle","Ready to connect","Start a read-only diagnostic to check your company."); el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
+    stopPolling(); probe = null; completeSnapshot = false; probeSaved=false; probeTerminal=false; live("idle","",""); el("probe-password").value = ""; el("probe-credentials").hidden = true; el("probe-message").textContent = ""; el("master-preview").replaceChildren();
   }
   function populate(doc) {
     workflowStates.clear();
