@@ -1,32 +1,13 @@
 """Administrator-only logical folders; never move original bytes or review records."""
-import hashlib
-import unicodedata
-
 import frappe
 
 from abenext_connect.finance import desktop_probe as probe
 from . import draft_api as drafts
+from .folder_policy import clean_name, folder_id
 
 DOCTYPE = "Abenext Connect Document Folder"
 MAX_FOLDERS = 200
 MAX_DEPTH = 8
-
-
-def clean_name(value):
-    if not isinstance(value, str):
-        raise ValueError("Enter a folder name.")
-    value = unicodedata.normalize("NFC", value.strip())
-    if not 1 <= len(value) <= 80 or value in (".", "..") or any(
-        ch in '/\\:*?"<>|' or unicodedata.category(ch).startswith("C") for ch in value
-    ):
-        raise ValueError("Use a folder name of 1–80 characters without path separators or special characters.")
-    return value
-
-
-def folder_id(configuration, parent, label):
-    return hashlib.sha256(
-        "\0".join((configuration, parent, label.casefold())).encode("utf-8")
-    ).hexdigest()
 
 
 def require_folder(configuration, name):
