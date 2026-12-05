@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickBooks setup | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=eye-2">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=inline-2">
+<link rel="stylesheet" href="/assets/abenext_connect/connect/quickbooks.css?v=compact-3">
 <link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=selection-1"></head>
 <body>
 <header>{% include 'templates/includes/connect_brand.html' %}<small>QuickBooks</small></header>
@@ -25,15 +25,15 @@
 <div class="connect-field"><label for="provider">QuickBooks type</label><select id="provider">{% for provider in providers %}<option>{{ provider }}</option>{% endfor %}</select></div>
 <div class="connect-field"><label for="company_hint">Company name in QuickBooks</label><input id="company_hint" maxlength="140" autocomplete="off" required aria-describedby="provider-help"></div></div>
 <p id="provider-help"></p>
-<details class="connect-advanced"><summary>Sync preferences</summary>
-<fieldset><legend>Master types</legend>
+<div class="connect-field-row qb-preferences-row">
+<fieldset class="qb-master-types"><legend>Master types</legend><div class="qb-master-options">
 <label class="qb-check"><input type="checkbox" id="sync_customers" checked>Customers</label>
 <label class="qb-check"><input type="checkbox" id="sync_vendors" checked>Vendors</label>
 <label class="qb-check"><input type="checkbox" id="sync_accounts" checked>Chart of accounts</label>
 <label class="qb-check"><input type="checkbox" id="sync_items" checked>Items</label>
-</fieldset>
-<label for="frequency">Sync frequency</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select>
-</details><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Next step</h3><p>Assign this company to its customer before connecting QuickBooks.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-desktop">Open connection setup</a></div></div>
+</div></fieldset>
+<div class="connect-field"><label for="frequency">Sync frequency</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select></div>
+</div><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Next step</h3><p>Assign this company to its customer before connecting QuickBooks.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-desktop">Open connection setup</a></div></div>
 </form></div></details>
 </article>
 <div id="qb-desktop-tools" hidden>
@@ -41,7 +41,7 @@
 <summary class="connect-section-summary"><span class="connect-section-copy"><strong>Desktop connection</strong><small>Prepare QWC and read master data</small></span><span class="connect-section-state" id="qb-connection-state" data-state="idle">Not checked</span><span class="connect-section-chevron" aria-hidden="true"></span></summary>
 <div class="connect-section-body">
 <div id="probe-live" class="qb-live" data-state="idle" aria-live="polite">
-<div class="qb-live-heading"><span id="probe-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">QuickBooks Desktop · Live diagnostic</span><h3 id="probe-live-title">Ready to connect</h3><p id="probe-live-detail">Start a read-only diagnostic to check your company.</p></div></div>
+<div class="qb-live-heading"><span id="probe-live-icon" class="qb-live-icon" aria-hidden="true">○</span><div><span class="qb-live-label">QuickBooks Desktop · Live diagnostic</span><h3 id="probe-live-title"></h3><p id="probe-live-detail"></p></div></div>
 <div id="probe-live-progress" class="qb-live-progress" hidden><div id="probe-live-bar" class="qb-live-bar"></div></div><p id="probe-live-meta" class="qb-live-meta"></p>
 <ol class="connect-process-steps qb-inline-steps" id="probe-live-steps"><li data-stage="0" data-status="pending"><span class="connect-process-marker" aria-hidden="true">1</span><div class="connect-service-progress-copy"><button type="button" class="connect-service-jump" aria-expanded="false" aria-controls="probe-step-0"><strong>Prepare connection</strong><small>Select company file, mode and authorization.</small><span class="connect-service-jump-arrow" aria-hidden="true">›</span></button><div class="connect-workflow-content" id="probe-step-0" hidden><div class="qb-help">Read-only accounting queries. The 15-minute test requires a current backup and permission to register FileID metadata.</div>
 <div class="connect-field-row qb-connection-fields"><div class="connect-field"><label for="probe-mode">Test mode</label><select id="probe-mode"><option value="preview">Quick preview</option><option value="snapshot">Complete master identity snapshot (up to 2,000 records)</option><option value="transaction_check">Approved Invoice/Bill duplicate check</option></select></div><div class="connect-field"><label for="probe-company-file">Exact Windows company file path (.QBW)</label><input id="probe-company-file" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Full path of the open company file"></div><div class="connect-field"><label>Authorization</label><label class="qb-check"><input type="checkbox" id="probe-consent">I have a current backup and authorize FileID registration (QuickBooks read/write permission). Diagnostic queries are read-only.</label></div></div>
@@ -70,6 +70,6 @@
 </div>
 </div>
 </section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=inline-2" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=filters-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=compact-3" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=filters-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/connect-login?next=/connect-quickbooks">Sign in</a></main>{% endif %}
 <script src="/assets/abenext_connect/connect/section-workspace.js?v=selection-1" defer></script></body></html>
