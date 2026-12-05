@@ -22,7 +22,7 @@
     el("doc-back").disabled=busy;
     el("doc-new-folder").disabled=busy||!el("doc-company").value;
     for(const node of el("doc-folder-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
-    for(const node of document.querySelectorAll("#doc-folder-path button,#doc-folder-list button"))node.disabled=busy;
+    for(const node of document.querySelectorAll("#doc-folder-path button"))node.disabled=busy;
     el("doc-upload").disabled = busy || !el("doc-upload-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
@@ -127,37 +127,42 @@
     perform(async()=>{if(!await discard())return;reset();currentFolder=id;await refresh();el("doc-status").textContent="";});
   }
   function renderFolders(){
-    const path=el("doc-folder-path"),list=el("doc-folder-list");
-    path.replaceChildren();list.replaceChildren();
-    const chain=[{name:"",folder_name:"Files"},...folderChain(currentFolder)];
+    const path=el("doc-folder-path");
+    path.replaceChildren();
+    const company=el("doc-company").selectedOptions[0]?.textContent||"";
+    const chain=[{name:"",folder_name:"Documents"},...folderChain(currentFolder)];
     for(const [index,row] of chain.entries()){
-      if(index){const sep=document.createElement("span");sep.textContent="/";sep.setAttribute("aria-hidden","true");path.append(sep);}
+      if(index){const sep=document.createElement("span");sep.textContent="›";sep.setAttribute("aria-hidden","true");path.append(sep);}
       const button=document.createElement("button");button.type="button";button.textContent=row.folder_name;
       if(row.name===currentFolder)button.setAttribute("aria-current","location");
       button.addEventListener("click",()=>browseFolder(row.name));path.append(button);
     }
-    const children=folders.filter(row=>(row.parent_folder||"")===currentFolder);
-    for(const row of children){
-      const button=document.createElement("button");button.type="button";button.className="review-folder-tile";
-      const icon=document.createElement("span");icon.className="review-folder-glyph";icon.setAttribute("aria-hidden","true");
-      const label=document.createElement("span");label.textContent=row.folder_name;
-      button.append(icon,label);button.title=row.folder_name;button.addEventListener("click",()=>browseFolder(row.name));list.append(button);
-    }
-    list.hidden=!children.length;controls();
+    el("doc-saved").dataset.folderTitle=chain.length>1?chain[chain.length-1].folder_name:(el("doc-company").value?company.split(" · ")[0]:"Files");
+    controls();
   }
+  el("doc-saved").connectBrowseFolder=id=>{
+    if(folders.some(f=>f.name===id&&(f.parent_folder||"")===currentFolder))browseFolder(id);
+  };
   async function refresh(selected = "") {
     const cfg = el("doc-company").value;
     folders=cfg?await rpc("list_folders",{configuration:cfg},false,folderBase):[];
     if(currentFolder&&!folders.some(f=>f.name===currentFolder))currentFolder="";
     renderFolders();
     const rows = cfg ? await rpc("list_documents", {configuration:cfg,folder:currentFolder}) : [];
+    const subfolders=folders.filter(row=>(row.parent_folder||"")===currentFolder);
     el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
+      ...subfolders.map(row=>{
+        const option=new Option(row.folder_name,"folder:"+row.name);
+        option.dataset.itemKind="folder";option.dataset.folderId=row.name;
+        option.dataset.listFields=JSON.stringify({original_name:row.folder_name,size_label:"—",modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:"",review_status:""});
+        return option;
+      }),
       ...rows.map(row=>{
         const option=new Option(row.original_name+" · "+row.review_status,row.name);
         const bytes=Number(row.byte_count)||0;
         const size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
-        option.dataset.byteCount=String(bytes);
-        option.dataset.listFields=JSON.stringify({original_name:row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
+        option.dataset.byteCount=String(bytes);option.dataset.itemKind="file";
+        option.dataset.listFields=JSON.stringify({original_name:row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
         return option;
       }));
     el("doc-saved").value = selected;
@@ -468,7 +473,7 @@
   el("doc-saved").connectBeforeChoose = discard;
   el("doc-saved").addEventListener("change", async () => {
     if (!el("doc-saved").connectSelectionApproved && !(await discard())) { el("doc-saved").value = active ? active.name : ""; return; }
-    perform(async () => { const name = el("doc-saved").value; if (name) await show(await rpc("open_document", {name})); else reset(); });
+    perform(async () => { const name = el("doc-saved").value; if(name.startsWith("folder:")){el("doc-saved").value="";return;} if (name) await show(await rpc("open_document", {name})); else reset(); });
   });
   const uploadDialog=el("doc-upload-panel");
   function uploadDestination(){el("doc-upload-destination").textContent="Upload to: "+(el("doc-upload-company").value===el("doc-company").value?folderLabel(currentFolder):"Files (root)");}
