@@ -14,7 +14,7 @@
     const body=await r.json();if(!("message" in body))throw Error("Invalid response.");return body.message;
   }
   function controls(){for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;}
-  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("client-status").textContent=e.message;el("client-content").hidden=true;el("client-documents").replaceChildren();el("client-submissions").replaceChildren();}finally{finish();busy=false;controls();}}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("client-status").textContent=e.message;el("client-content").hidden=true;el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();}finally{finish();busy=false;controls();}}
   async function loadCompanies(start=0){
     const data=await rpc("companies",{start});
     if(start===0)el("client-company").replaceChildren(new Option("Select company",""));
@@ -23,7 +23,7 @@
     el("client-content").hidden=false;el("client-status").textContent="Select an assigned company.";
   }
   async function loadFolders(){
-    folder=null;el("client-folders").replaceChildren();el("client-documents").replaceChildren();el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
+    folder=null;el("client-folders").replaceChildren();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
     if(!membership())return;
     const rows=await rpc("folders",{membership:membership()});
     for(const row of rows){const b=document.createElement("button");b.type="button";b.textContent=row.folder_name;b.addEventListener("click",()=>perform(async()=>{
@@ -66,7 +66,7 @@
   let documentRows=[];
   function filterDocuments(){
     const needle=el("client-doc-search").value.trim().toLocaleLowerCase(),type=el("client-doc-type").value,status=el("client-doc-status").value,sort=el("client-doc-sort").value;
-    const ordered=documentRows.slice();if(sort)ordered.sort((a,b)=>a.cells[0].textContent.localeCompare(b.cells[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
+    const ordered=documentRows.filter(row=>row.parentNode===el("client-documents"));if(sort)ordered.sort((a,b)=>a.cells[0].textContent.localeCompare(b.cells[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
     let count=0;for(const row of ordered){const show=row.cells[0].textContent.toLocaleLowerCase().includes(needle)&&(!type||row.cells[1].textContent===type)&&(!status||row.cells[3].textContent===status);row.hidden=!show;if(show)count++;el("client-documents").append(row);}
     el("client-doc-match").textContent=count+" of "+documentRows.length+" on this page";
   }
