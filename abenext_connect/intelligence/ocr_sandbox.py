@@ -56,6 +56,16 @@ def sandbox_runner(program, args, directory):
         if not definitions.is_dir() or definitions.is_symlink() or not daily or not any(0 <= time.time()-p.stat().st_mtime <= 72*3600 for p in daily):
             raise RuntimeError("Local scanner definitions unavailable or stale")
         cmd += ["--ro-bind",str(definitions),"/defs"]
+        # ClamAV 1.5+ verifies signed CVD databases using packaged trust
+        # certificates. Mount only the dedicated trust store, read-only,
+        # never all of /etc/clamav (which can contain service credentials).
+        # Older engines may not ship this directory; scanner errors still
+        # fail closed and signature verification is never disabled.
+        certs = Path("/etc/clamav/certs")
+        if certs.exists() or certs.is_symlink():
+            if not certs.is_dir() or certs.resolve() != certs:
+                raise RuntimeError("Invalid local scanner certificate directory")
+            cmd += ["--ro-bind", str(certs), str(certs)]
     cmd += ["--dev", "/dev", "--proc", "/proc",
             "--bind", str(root), "/work", "--chdir", "/work",
             required["prlimit"], "--as=1073741824", "--cpu=25",
