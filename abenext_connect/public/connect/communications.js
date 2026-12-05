@@ -23,9 +23,9 @@
  const svgNS="http://www.w3.org/2000/svg";
  function make(tag,value,cls){const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e;}
  function brand(provider){const info=providerBrand[provider]||["whatsapp","#168b48"],svg=document.createElementNS(svgNS,"svg"),path=document.createElementNS(svgNS,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.classList.add("connect-provider-mark");path.setAttribute("fill",info[1]);path.setAttribute("d",providerMarks[info[0]]||providerMarks.whatsapp);svg.append(path);return svg;}
- const sectionInfo={inbox:["Inbox","Read and review incoming WhatsApp messages and imported emails."],channels:["Connections","Set up WhatsApp, Twilio and Email accounts for your selected company."],bot:["WhatsApp Bot","Manage your welcome message, menu, replies and business FAQs."],advanced:["Advanced settings","Manage history, media, call handoff, diagnostics and licensing readiness."]};
+ const sectionInfo={inbox:["Messages","Read and review incoming WhatsApp messages and imported emails."],channels:["WhatsApp & Email Setup","Set up WhatsApp, Twilio and Email accounts for your selected company."],bot:["WhatsApp Bot","Manage your welcome message, menu, replies and business FAQs."],advanced:["Integration Settings","Manage history, media, call handoff, diagnostics and licensing readiness."]};
  let activeTab="inbox";
- const tabButtons=Array.from(app.querySelectorAll("[data-comm-tab]"));
+ const sections=Object.keys(sectionInfo);
  function updatePrimaryActions(){
    const hasCustomer=!!v("comm-customer"),hasCompany=!!v("comm-company");
    const noCompanies=hasCustomer&&!Array.from(el("comm-company").options).some(option=>!!option.value);
@@ -43,19 +43,19 @@
      if(link.dataset.connectCommTab===key)link.setAttribute("aria-current","page");
      else link.removeAttribute("aria-current");
    }
-   for(const b of tabButtons){const active=b.dataset.commTab===key;b.setAttribute("aria-selected",String(active));b.tabIndex=active?0:-1;el("comm-panel-"+b.dataset.commTab).hidden=!active;}
+   for(const section of sections)el("comm-panel-"+section).hidden=section!==key;
    const [title,description]=sectionInfo[key];
    el("comm-section-title").textContent=title;el("comm-section-crumb").textContent=title;el("comm-section-description").textContent=description;
    if(writeHistory&&location.hash!=="#"+key)history.pushState(null,"","#"+key);
    updatePrimaryActions();
  }
  function tabFromUrl(){const key=location.hash.slice(1);switchTab(Object.prototype.hasOwnProperty.call(sectionInfo,key)?key:"inbox",false);}
- for(const b of tabButtons){
-   b.addEventListener("click",()=>switchTab(b.dataset.commTab));
-   b.addEventListener("keydown",event=>{
-     const index=tabButtons.indexOf(b),last=tabButtons.length-1;
-     const next=event.key==="ArrowRight"?(index+1)%tabButtons.length:event.key==="ArrowLeft"?(index+last)%tabButtons.length:event.key==="Home"?0:event.key==="End"?last:null;
-     if(next===null)return;event.preventDefault();const target=tabButtons[next];target.focus();switchTab(target.dataset.commTab);
+ // Sidebar is the sole workspace navigation; preserve hash URLs and shared state.
+ for(const link of app.querySelectorAll("nav.connect-sidebar [data-connect-comm-tab]")){
+   link.addEventListener("click",event=>{
+     if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();switchTab(link.dataset.connectCommTab);
+     window.scrollTo({top:0,behavior:"auto"});
    });
  }
  window.addEventListener("popstate",tabFromUrl);window.addEventListener("hashchange",tabFromUrl);
