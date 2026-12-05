@@ -25,6 +25,8 @@
     select.hidden=true;
     const panel=node(spec.full?"article":"div",undefined,"connect-record-directory"+(spec.full?" doc-toolbar":""));
     if(spec.files)panel.classList.add("connect-document-directory");
+    const isFolder=opt=>!!spec.files&&opt.dataset.itemKind==="folder";
+    const openItem=opt=>isFolder(opt)?select.connectBrowseFolder?.(opt.dataset.folderId):choose(opt.value,opt.textContent);
     const heading=node("div",undefined,"connect-record-heading");
     const headingText=node("div");
     const title=node("h2",spec.title), count=node("p","Loading records…");
@@ -73,7 +75,11 @@
           if(typeof select.connectOpenCreate==="function")select.connectOpenCreate();
         },"cta");
         openNew.setAttribute("aria-haspopup","dialog");openNew.setAttribute("aria-controls",dialog.id);
-        heading.append(openNew);
+        if(spec.files){
+          const group=node("div",undefined,"connect-document-heading-actions");
+          const createFolder=byId("doc-new-folder");if(createFolder)group.append(createFolder);
+          group.append(openNew);heading.append(group);
+        }else heading.append(openNew);
       }
     }else if(spec.createPanel){
       const create=byId(spec.createPanel);
@@ -83,7 +89,7 @@
     }
     // Preferences contain column indices only, never record data or credentials.
     const defaults=spec.defaults||spec.columns.map((_,i)=>i);
-    const storageKey="abenext-connect-list-columns:"+(spec.files?"file-library-v1":"v1")+":"+location.pathname+":"+id;
+    const storageKey="abenext-connect-list-columns:"+(spec.files?"file-explorer-v2":"v1")+":"+location.pathname+":"+id;
     function validColumns(value){
       if(!Array.isArray(value))return defaults.slice();
       const clean=[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<spec.columns.length))];
@@ -142,6 +148,7 @@
     const filters=node("div",undefined,"connect-record-filters");
     const search=node("input");search.type="search";search.placeholder=spec.files?"Search files":"Search records";search.maxLength=140;
     search.setAttribute("aria-label","Search "+spec.title.toLowerCase());
+    if(spec.files)search.placeholder="Search this folder…";
     const refresh=spec.refresh?button("Refresh",()=>byId(spec.refresh)?.click()):null;
     filters.classList.add("connect-desk-filters");
     const fields=spec.columns.slice(1).map((col,index)=>{
@@ -154,11 +161,27 @@
       return {input,col,index:index+1,categorical};
     });
     filters.prepend(search);
-    const clear=button("Clear",()=>{search.value="";fields.forEach(f=>f.input.value="");sort.value="default";page=0;render();},"connect-filter-clear");
+    const clear=button("Clear",()=>{search.value="";fields.forEach(f=>f.input.value="");if(itemType)itemType.value="";favoriteOnly=false;panel.querySelector(".connect-document-favorites")?.setAttribute("aria-pressed","false");sort.value="default";page=0;render();},"connect-filter-clear");
     clear.title="Clear all filters";
     const sort=node("select");sort.setAttribute("aria-label","Sort records");
     sort.append(new Option("Default order","default"));
     spec.columns.forEach((col,i)=>{sort.append(new Option(col+" ↑",i+":asc"),new Option(col+" ↓",i+":desc"));});
+    let itemType=null,viewMode="list",favoriteOnly=false;
+    const favorites=new Set();
+    const favoriteKey=opt=>opt.value;
+    if(spec.files){
+      itemType=node("select");itemType.setAttribute("aria-label","Item type");
+      itemType.append(new Option("All items",""),new Option("Folders","folder"),new Option("Files","file"));
+      filters.append(itemType);itemType.addEventListener("change",()=>{page=0;render();});
+      const toggle=node("div",undefined,"connect-document-view-toggle");
+      const list=button("☰",()=>setView("list")),grid=button("▦",()=>setView("grid"));
+      list.title="List view";grid.title="Grid view";list.setAttribute("aria-label","List view");grid.setAttribute("aria-label","Grid view");
+      function setView(mode){viewMode=mode;list.setAttribute("aria-pressed",String(mode==="list"));grid.setAttribute("aria-pressed",String(mode==="grid"));render();}
+      list.setAttribute("aria-pressed","true");grid.setAttribute("aria-pressed","false");toggle.append(list,grid);
+      const star=button("☆ Favorites",()=>{favoriteOnly=!favoriteOnly;star.setAttribute("aria-pressed",String(favoriteOnly));page=0;render();},"connect-document-favorites");
+      star.setAttribute("aria-pressed","false");star.title="Favorites for this browser tab";
+      filters.append(toggle,star);
+    }
     filters.append(clear,settings,sort);if(refresh)filters.append(refresh);
     function partsFor(opt){
       if(spec.metadata&&opt.dataset.listFields){
@@ -183,6 +206,7 @@
     }
     thead.append(header);
     const tbody=node("tbody");table.append(thead,tbody);wrap.append(table);
+    const cards=node("div",undefined,"connect-document-grid");cards.hidden=true;
     const empty=node("div",undefined,"connect-list-empty");
     const emptyIcon=node("span",undefined,"connect-list-empty-icon");emptyIcon.setAttribute("aria-hidden","true");
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),path=document.createElementNS("http://www.w3.org/2000/svg","path");
@@ -196,10 +220,11 @@
     footer.append(info,prev,next);
     const feedback=node("p",undefined,"connect-list-feedback");feedback.setAttribute("role","status");feedback.hidden=true;
     function report(message){feedback.textContent=message;feedback.hidden=!message;}
-    panel.append(heading,filters,feedback,wrap,empty,footer);
+    if(spec.files){const tabs=node("div",undefined,"connect-document-tabs");tabs.append(node("span","Items"));panel.append(heading,tabs,filters,feedback,wrap,cards,empty,footer);}else panel.append(heading,filters,feedback,wrap,empty,footer);
     if(spec.files){emptyTitle.textContent="No documents";emptyText.textContent="Upload a PDF or image to get started.";wrap.classList.add("connect-document-table");}
     function render(){
       const all=Array.from(select.options).filter(o=>o.value!=="");
+      if(spec.files){title.textContent=select.dataset.folderTitle||"Files";title.classList.add("connect-document-folder-title");}
       renderHeader();
       for(const field of fields){field.input.hidden=!visible.includes(field.index);if(field.input.hidden)field.input.value="";}
       if(sort.value!=="default"&&!visible.includes(Number(sort.value.split(":")[0])))sort.value="default";
@@ -211,14 +236,15 @@
         const selected=field.input.value, signature=JSON.stringify(values);
         if(field.signature!==signature){field.input.replaceChildren(new Option("All "+field.col.toLowerCase(),""),...values.map(v=>new Option(v,v)));field.input.value=values.includes(selected)?selected:"";field.signature=signature;}
       }
-      const filtered=fields.some(f=>f.input.value);
+      const filtered=fields.some(f=>f.input.value)||!!itemType?.value||favoriteOnly;
       const matched=all.filter(o=>{
         const parts=partsFor(o);
-        return visible.some(i=>String(parts[i]||"").toLocaleLowerCase().includes(needle))&&fields.every(f=>!f.input.value||(f.categorical?parts[f.index]===f.input.value:String(parts[f.index]||"").toLocaleLowerCase().includes(f.input.value.trim().toLocaleLowerCase())));
+        return (!itemType?.value||itemType.value===(isFolder(o)?"folder":"file"))&&(!favoriteOnly||favorites.has(favoriteKey(o)))&&visible.some(i=>String(parts[i]||"").toLocaleLowerCase().includes(needle))&&fields.every(f=>!f.input.value||(f.categorical?parts[f.index]===f.input.value:String(parts[f.index]||"").toLocaleLowerCase().includes(f.input.value.trim().toLocaleLowerCase())));
       });
       if(sort.value!=="default"){
         const [index,direction]=sort.value.split(":");
         matched.sort((a,b)=>{
+          if(isFolder(a)!==isFolder(b))return isFolder(a)?-1:1;
           const size=opt=>Number(opt.dataset.byteCount||0);
           const compared=spec.files&&spec.columns[Number(index)]==="Size"?size(a)-size(b):String(partsFor(a)[Number(index)]||"").localeCompare(String(partsFor(b)[Number(index)]||""),undefined,{numeric:true,sensitivity:"base"});
           return compared*(direction==="desc"?-1:1);
@@ -226,8 +252,9 @@
       }
       const pageSize=25;
       page=Math.min(page,Math.max(0,Math.ceil(matched.length/pageSize)-1));
-      count.textContent=all.length+(spec.files?" file":" record")+(all.length===1?"":"s")+(needle||filtered?" · "+matched.length+" matching":"");
-      tbody.replaceChildren();
+      count.textContent=all.length+(spec.files?" item":" record")+(all.length===1?"":"s")+(needle||filtered?" · "+matched.length+" matching":"");
+      tbody.replaceChildren();cards.replaceChildren();
+      wrap.hidden=spec.files&&viewMode==="grid";cards.hidden=!spec.files||viewMode!=="grid";
       for(const opt of matched.slice(page*pageSize,(page+1)*pageSize)){
         const row=node("tr");
         if(opt.value===select.value)row.className="is-selected";
@@ -236,30 +263,42 @@
         for(const i of visible){
           const cell=node("td");
           if(i===0){
-            const link=button(parts[0]||raw,()=>choose(opt.value,raw),"connect-record-name");
+            const link=button(parts[0]||raw,()=>openItem(opt),"connect-record-name");
             link.disabled=select.disabled||opt.disabled;
             if(spec.files){
               const file=node("span",undefined,"connect-document-file");
               const ext=String(parts[0]||"").split(".").pop().toLowerCase();
-              const glyph=node("span",ext==="pdf"?"PDF":(["png","jpg","jpeg"].includes(ext)?"IMG":"FILE"),"connect-document-glyph");
+              const glyph=node("span",isFolder(opt)?"":ext==="pdf"?"PDF":(["png","jpg","jpeg"].includes(ext)?"IMG":"FILE"),isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
               glyph.dataset.type=ext==="pdf"?"pdf":"image";glyph.setAttribute("aria-hidden","true");
-              link.title=parts[0]||raw;file.append(glyph,link);cell.append(file);
+              const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>{const key=favoriteKey(opt);if(favorites.has(key))favorites.delete(key);else favorites.add(key);render();},"connect-document-star");
+              star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));
+              link.title=parts[0]||raw;file.append(star,glyph,link);cell.append(file);
             }else cell.append(link);
           }else if(spec.files&&/status/i.test(spec.columns[i])){
-            const state=node("span",parts[i]||"Not run","connect-document-state");
+            const state=node("span",isFolder(opt)?"—":parts[i]||"Not run","connect-document-state");
+            if(isFolder(opt))state.classList.add("is-folder");
             state.dataset.state=/approved|suggestions ready/i.test(parts[i])?"ready":/queued|processing|pending/i.test(parts[i])?"pending":/failed|rejected/i.test(parts[i])?"failed":"neutral";cell.append(state);
           }else cell.textContent=parts[i]||"—";
           row.append(cell);
         }
-        const action=node("td"), open=button("Open",()=>choose(opt.value,raw));
+        const action=node("td"), open=button("Open",()=>openItem(opt));
         open.disabled=select.disabled||opt.disabled;action.className="connect-table-action-cell";const actions=[open];
-        if(spec.files&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(opt.value,parts[0]||raw));download.disabled=open.disabled;actions.push(download);}
-        if(typeof select.connectDelete==="function"){const remove=button("Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
-        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);
-        if(spec.files&&typeof select.connectMove==="function"){
-          const move=button("Move",()=>select.connectMove(opt.value,parts[0]||raw),"connect-document-move");move.disabled=open.disabled;move.title="Move to folder";action.append(move);
+        if(spec.files&&!isFolder(opt)&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(opt.value,parts[0]||raw));download.disabled=open.disabled;actions.push(download);}
+        if(!isFolder(opt)&&typeof select.connectDelete==="function"){const remove=button("Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
+        if(spec.files&&!isFolder(opt)&&typeof select.connectMove==="function"){
+          const move=button("Move",()=>select.connectMove(opt.value,parts[0]||raw));move.disabled=open.disabled;actions.splice(actions.length-1,0,move);
         }
+        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);
         row.append(action);tbody.append(row);
+        if(spec.files&&viewMode==="grid"){
+          const card=node("article",undefined,"connect-document-card");
+          const title=node("div",undefined,"connect-document-card-title");
+          const icon=node("span",isFolder(opt)?"":String(parts[0]).toLowerCase().endsWith(".pdf")?"PDF":"IMG",isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
+          if(!isFolder(opt))icon.dataset.type=String(parts[0]).toLowerCase().endsWith(".pdf")?"pdf":"image";
+          const link=button(parts[0]||raw,()=>openItem(opt),"connect-record-name");link.disabled=open.disabled;title.append(icon,link);
+          const meta=node("p",isFolder(opt)?"Folder":[parts[1],parts[2]].filter(Boolean).join(" · "));
+          card.append(title,meta,action.firstChild);cards.append(card);
+        }
       }
       empty.hidden=matched.length>0;
       emptyText.textContent=needle||filtered?"No matching records.":spec.files?"Upload a PDF or image to get started.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
@@ -284,7 +323,7 @@
   directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   // These are context filters, not records. The actual multi-record queues
   // use table views; the original dependent fields and handlers remain intact.
-  directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","OCR status","Review status"],metadata:["original_name","size_label","modified","ocr_status","review_status"],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
+  directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","Creator","OCR status","Review status"],metadata:["original_name","size_label","modified","owner","ocr_status","review_status"],defaults:[0,1,2,3],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference"],refresh:"approval-refresh"});
   directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
   directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"],anchor:"comm-channel-create",createPanel:"comm-channel-create",createLabel:"Channel"});
