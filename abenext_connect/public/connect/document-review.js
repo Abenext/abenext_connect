@@ -136,7 +136,7 @@
     const picker=el("accounting-fields").querySelector("[data-party-picker]");
     if(!picker||!printed)return;
     const kind=picker.dataset.masterPicker;
-    const kinds=kind?[kind]:["Customer","Vendor"];
+    const kinds=kind==="Vendor"?["Vendor"]:kind?[kind]:["Customer","Vendor"];
     const hints=[];
     for(const k of kinds){
       const data=await rpc("search",{name,snapshot,kind:k,query:printed},false,masterBase);
@@ -146,7 +146,7 @@
         hints.push(k+" match: "+exact[0].name);
         // Matching a name does not establish buyer/seller direction. Only
         // select an exact candidate after an operator selects the type.
-        if(kind===k){
+        if(kind===k&&k==="Customer"){
           const select=picker.querySelector("select");
           if(!select.value&&active.revision===0&&active.status==="Draft"){
             if(!Array.from(select.options).some(o=>o.value===exact[0].list_id))select.append(new Option(exact[0].name,exact[0].list_id));
