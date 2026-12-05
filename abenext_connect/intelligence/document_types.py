@@ -168,7 +168,7 @@ def invoice_evidence(text):
                     # amount from the next labelled summary (e.g. Sales Tax
                     # followed by Total). Never cross another explicit label.
                     if any(_invoice_label(value) or any(
-                            re.match(re.escape(alias) + r"(?:[ \\t]*[:#]|[ \\t]+)", value, re.I)
+                            re.match(re.escape(alias) + r"(?:[ \t]*[:#]|[ \t]+)", value, re.I)
                             for alias, _ in _INVOICE_LABELS)
                            for _, value in below):
                         break
@@ -230,10 +230,10 @@ def invoice_review_notes(text):
             notes[field] = dates[:5]
     # Retain payment terms and currency marks as printed evidence, not
     # an inferred due date or ISO currency.
-    if re.search(r"(?i)\\bdue on receipt\\b", text):
+    if re.search(r"(?i)\bdue on receipt\b", text):
         notes["Payment terms"] = ["Due on Receipt"]
     marks = sorted({m.group(0) for field in MONEY for value in evidence.get(field, [])
-                    for m in re.finditer(r"US\\$|CA\\$|C\\$|A\\$|\\$|£|€", value)})
+                    for m in re.finditer(r"US\$|CA\$|C\$|A\$|\$|£|€", value)})
     if marks and not evidence["Currency"]:
         notes["Printed currency symbol (confirm currency)"] = marks[:5]
     amounts = review_fields(text, "Invoice (direction unverified)")
