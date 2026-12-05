@@ -77,7 +77,7 @@
     if (busy) return;
     busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch(error){window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    catch(error){if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
     finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
