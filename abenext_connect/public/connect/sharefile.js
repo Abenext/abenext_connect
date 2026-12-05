@@ -198,16 +198,18 @@
     const data=await rpc("preview_folder",{configuration:el("sf-company").value,folder_path:path},true);
     folderPath=path.slice();clearPreview();
     const shell=document.createElement("div");shell.className="connect-sf-explorer";
-    const top=document.createElement("div");top.className="connect-sf-explorer-top";
-    const breadcrumb=document.createElement("nav");breadcrumb.className="connect-sf-folder-trail";breadcrumb.setAttribute("aria-label","Folder path");
-    for(const [index,entry] of data.trail.entries()){
-      if(index){const sep=document.createElement("span");sep.textContent="›";breadcrumb.append(sep);}
-      const b=makeButton(entry.name,()=>browse(path.slice(0,index)));b.disabled=index===data.trail.length-1;
-      breadcrumb.append(b);
+    // The verified root is already named in the workflow. Only show navigation
+    // when browsing a child, without duplicating the folder title.
+    if(path.length){
+      const breadcrumb=document.createElement("div");breadcrumb.className="connect-sf-folder-trail";breadcrumb.setAttribute("role","navigation");breadcrumb.setAttribute("aria-label","Folder path");
+      for(const [index,entry] of data.trail.entries()){
+        if(index){const sep=document.createElement("span");sep.textContent="›";breadcrumb.append(sep);}
+        if(index===data.trail.length-1){
+          const current=document.createElement("span");current.textContent=entry.name;current.setAttribute("aria-current","location");breadcrumb.append(current);
+        }else breadcrumb.append(makeButton(entry.name,()=>browse(path.slice(0,index))));
+      }
+      shell.append(breadcrumb);
     }
-    const title=document.createElement("h3");title.className="connect-sf-folder-title";
-    title.append(itemIcon({type:"Folder"}),document.createTextNode(data.trail[data.trail.length-1]?.name||"Verified folder"));
-    top.append(breadcrumb,title);
     const toolbar=document.createElement("div");toolbar.className="connect-sf-explorer-toolbar";
     const label=document.createElement("strong");label.textContent="Items";label.className="connect-sf-items-label";
     const search=document.createElement("input");search.type="search";search.placeholder="Search this folder";search.setAttribute("aria-label","Search this folder");
@@ -261,7 +263,7 @@
       empty.hidden=rows.length>0;
     }
     search.addEventListener("input",render);
-    shell.append(top,toolbar,wrap,empty);
+    shell.append(toolbar,wrap,empty);
     el("sf-results").replaceChildren(shell);render();listed=true;progress();
     window.ConnectServiceProgress.reveal(app,"sf-results");
   }
