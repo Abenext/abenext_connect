@@ -119,17 +119,26 @@ def _candidate(field, value):
 INVOICE_KINDS = {kind for kind, schema in CATALOG.items() if schema[0] == INVOICE}
 INVOICE_ALIASES = {
     **{field: ALIASES.get(field, ()) for field in INVOICE},
-    "Reference": (*ALIASES["Reference"], "invoice #", "invoice no.", "invoice num", "invoice #."),
+    "Reference": (*ALIASES["Reference"], "invoice #", "invoice no.", "invoice num", "invoice #.", "invoice id", "invoice ref", "invoice reference", "invoice #:", "inv no", "inv no.", "inv #", "bill #", "bill no.", "receipt #"),
+    "Date": (*ALIASES["Date"], "issued date", "issue date", "date issued", "invoice issued", "invoice dated"),
+    "Due Date": (*ALIASES["Due Date"], "date due", "bill due", "due on"),
     "Subtotal": (*ALIASES["Subtotal"], "sub-total"),
     "Tax": (*ALIASES["Tax"], "sales tax", "vat", "gst"),
     "Total": (*ALIASES["Total"], "amount due", "balance due", "total due"),
-    "Party": ("bill to", "billed to", "customer", "vendor", "supplier", "student", "sold to", "issued to"),
+    "Party": ("bill to", "billed to", "billing to", "customer", "customer name", "vendor", "vendor name", "supplier", "supplier name", "student", "sold to", "issued to"),
 }
 _INVOICE_LABELS = sorted(
     ((alias, field) for field, aliases in INVOICE_ALIASES.items() for alias in aliases),
     key=lambda item: -len(item[0]),
 )
 _MONEY_TOKEN = r"-?(?:USD|CAD|AUD|NZD|GBP|EUR|PKR|US\$|CA\$|C\$|A\$|\$|£|€)?[ \t]*-?(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?"
+
+
+def _party_value(value):
+    return (2 <= len(value) <= 100 and any(c.isalpha() for c in value)
+            and all(ord(c) >= 32 and ord(c) != 127 for c in value)
+            and not re.fullmatch(r"(?:tax |commercial |sales |purchase )?invoice|bill|receipt|statement|description|customer|vendor|supplier|name|address|date|total|payment terms", value.strip(), re.I)
+            and not _invoice_label(value))
 
 
 def _invoice_label(cell):
@@ -201,6 +210,14 @@ def _invoice_candidate(field, value):
         iso = _candidate(field, value)
         if iso:
             return iso
+        # Written month names explicitly determine date order.
+        from datetime import datetime
+        for fmt in ("%b %d, %Y", "%B %d, %Y", "%b %d %Y", "%B %d %Y",
+                    "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d-%B-%Y"):
+            try:
+                return datetime.strptime(value, fmt).date().isoformat()
+            except ValueError:
+                pass
         match = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", value)
         if not match:
             return None
@@ -242,25 +259,26 @@ def invoice_review_notes(text):
     elif all(field in amounts for field in ("Subtotal", "Tax", "Total")):
         if Decimal(amounts["Subtotal"]) + Decimal(amounts["Tax"]) != Decimal(amounts["Total"]):
             notes["Amount check"] = ["Subtotal plus tax differs from total; verify discounts, fees or extraction"]
-    parties = sorted(set(v for v in evidence["Party"] if 2<=len(v)<=100
-                         and any(c.isalpha() for c in v) and all(ord(c)>=32 for c in v)))
+    parties = sorted(set(v for v in evidence["Party"] if _party_value(v)))
     if parties:
         notes["Printed party (verify direction and master ID)"] = parties[:5]
     # Distinguish an explicitly labelled recipient from a supplier. Never
     # infer the issuer from a logo or an unrelated name elsewhere on a page.
-    role_aliases = {"Printed customer": ("bill to", "billed to", "customer", "student", "sold to", "issued to"),
-                    "Printed vendor": ("vendor", "supplier")}
+    role_aliases = {"Printed customer": ("bill to", "billed to", "billing to", "customer name", "customer", "student", "sold to", "issued to"),
+                    "Printed vendor": ("vendor name", "vendor", "supplier name", "supplier")}
     lines = text.replace("\r", "").split("\n")
     for role, aliases in role_aliases.items():
         names = set()
         for i, line in enumerate(lines):
             cells = _layout_cells(line)
-            for pos, cell in cells:
+            for ci, (pos, cell) in enumerate(cells):
                 for alias in aliases:
                     match = re.fullmatch(re.escape(alias) + r"\s*:\s*(.{1,100})", cell, re.I)
                     value = match.group(1).strip() if match else ""
                     if cell.strip().rstrip(":").casefold() == alias:
-                        following = lines[i+1:i+3]
+                        if ci+1<len(cells) and _party_value(cells[ci+1][1]):
+                            value=cells[ci+1][1]
+                        following = lines[i+1:i+3] if not value else []
                         for next_line in following:
                             if not next_line.strip():
                                 continue
@@ -268,7 +286,7 @@ def invoice_review_notes(text):
                             if len(aligned)==1:
                                 value = aligned[0]
                             break
-                    if value and not _invoice_label(value) and 2<=len(value)<=100 and any(c.isalpha() for c in value) and all(ord(c)>=32 and ord(c)!=127 for c in value):
+                    if value and _party_value(value):
                         names.add(value)
         if names:
             notes[role] = sorted(names)[:5]
