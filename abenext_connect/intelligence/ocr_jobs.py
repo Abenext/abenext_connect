@@ -4,9 +4,12 @@ No untrusted public uploads, no external AI, no auto-approval. A job token
 and draft revision fence stale workers. Queue one current job per site.
 Never include originals or extracted text in job arguments or error logs.
 """
+import base64
 import json
 import secrets
+import tempfile
 import time
+from pathlib import Path
 
 import frappe
 
@@ -144,3 +147,97 @@ def status(name):
     return {"status":state, "result":payload,
             "worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True,
             "full_enabled":frappe.conf.get("abenext_connect_full_ocr_verified") is True}
+
+
+# Private, short-lived raster previews. PDF parsing stays in the long worker;
+# never embed an active PDF or pass document bytes as queue arguments.
+PREVIEW_TTL = 300
+PREVIEW_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _preview_scope(doc, page):
+    if doc.media_type != "application/pdf":
+        raise ValueError("PDF preview requires a PDF document.")
+    if doc.ocr_status not in ("Suggestions ready", "No readable text"):
+        raise ValueError("Complete screened OCR before viewing PDF pages.")
+    payload = json.loads(doc.ocr_result or "{}")
+    revision = int(doc.review_revision or 0)
+    if (payload.get("revision") != revision
+            or payload.get("source_digest") != doc.content_digest
+            or payload.get("screening") != "No threat reported by local scanner"
+            or str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision):
+        raise ValueError("Document changed. Rerun screened OCR before preview.")
+    # Preview OCR does not reliably report the complete PDF page count.
+    pages = 1 if payload.get("preview_only") is True else payload.get("page_count")
+    if type(pages) is not int or not 1 <= pages <= 12 or type(page) is not int or not 1 <= page <= pages:
+        raise ValueError("PDF preview page is outside the screened range.")
+    key = "abenext_connect:ocr_page:" + doc.name + ":" + str(revision) + ":" + str(page)
+    return key, pages
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_page(name, page=1):
+    doc = drafts._doc(name)
+    if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
+            or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
+        frappe.throw("Verified OCR worker is required for PDF preview.", frappe.ValidationError)
+    with probe._lock():
+        doc.reload()
+        key, pages = drafts._validate(_preview_scope, doc, page)
+        cache = frappe.cache()
+        cached = cache.get_value(key)
+        if cached:
+            return {k: v for k, v in {**cached, "pages": pages}.items() if k != "token"}
+        token = secrets.token_hex(16)
+        cache.set_value(key, {"status": "Queued", "token": token}, expires_in_sec=PREVIEW_TTL)
+        try:
+            frappe.enqueue("abenext_connect.intelligence.ocr_jobs.render_preview_page",
+                           queue="long", timeout=90, draft_name=doc.name,
+                           page=page, revision=int(doc.review_revision or 0), token=token)
+        except Exception:
+            cache.delete_value(key)
+            frappe.throw("PDF preview queue unavailable.", frappe.ValidationError)
+    return {"status": "Queued", "pages": pages}
+
+
+def render_preview_page(draft_name, page, revision, token):
+    if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
+            or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
+        return
+    cache = frappe.cache()
+    key = "abenext_connect:ocr_page:" + draft_name + ":" + str(revision) + ":" + str(page)
+    cached = cache.get_value(key)
+    if not cached or cached.get("token") != token or cached.get("status") != "Queued":
+        return
+    try:
+        doc = frappe.get_doc(drafts.DOCTYPE, draft_name)
+        current_key, _ = _preview_scope(doc, page)
+        if current_key != key:
+            return
+        _, mime, raw, digest = storage.read_original(doc)
+        if mime != "application/pdf" or digest != doc.content_digest:
+            raise ValueError("Invalid original")
+        with tempfile.TemporaryDirectory(prefix="connect-ocr-") as directory:
+            root = Path(directory)
+            source = root / "source.pdf"
+            source.write_bytes(raw)
+            prefix = root / "page"
+            sandbox_runner("pdftoppm", ["-f", str(page), "-l", str(page),
+                           "-scale-to", "1600", "-singlefile", "-png",
+                           str(source), str(prefix)], directory)
+            with prefix.with_suffix(".png").open("rb") as image:
+                png = image.read(PREVIEW_MAX_BYTES + 1)
+            if len(png) > PREVIEW_MAX_BYTES or not png.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("Invalid or oversized page preview")
+        # Recheck current authorization evidence and revision after rendering.
+        doc.reload()
+        current_key, _ = _preview_scope(doc, page)
+        if current_key != key or doc.content_digest != digest:
+            return
+        result = {"status": "Ready", "image": base64.b64encode(png).decode("ascii")}
+    except Exception:
+        result = {"status": "Failed"}
+    with probe._lock():
+        cached = cache.get_value(key)
+        if cached and cached.get("token") == token:
+            cache.set_value(key, result, expires_in_sec=PREVIEW_TTL)
