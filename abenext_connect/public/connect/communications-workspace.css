@@ -52,3 +52,13 @@
 #communications-app #comm-provider-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px}
 #communications-app #comm-provider-cards button{min-height:64px;padding:10px}
 @media(max-width:650px){#communications-app #comm-business-panel .accounting-fields{grid-template-columns:1fr}#communications-app .connect-channel-filters .connect-list-filter-row{flex-basis:100%}#communications-app .connect-channel-filters #comm-channel-sort{margin-left:0}}
+
+/* Use the existing QuickBooks connected timeline, scoped to provider steps. */
+#communications-app .connect-scoped-workflow{margin:0;padding:16px 18px}
+#communications-app .connect-scoped-workflow[hidden],#communications-app .connect-scoped-workflow .connect-process-steps>li[hidden]{display:none!important}
+#communications-app .connect-scoped-workflow .connect-process-steps>li.is-last-visible::after{display:none}
+#communications-app .connect-scoped-workflow .connect-process-steps>li.is-last-visible{padding-bottom:0}
+#communications-app .connect-scoped-workflow .connect-process-steps>li:not(.is-last-visible)::after{content:"";position:absolute;left:10px;top:34px;bottom:-5px;width:2px;background:#dce3eb}
+#communications-app #comm-channel-settings:has(.connect-scoped-workflow)>.connect-setup-intro{display:none}
+#communications-app #comm-channel-settings:has(.connect-scoped-workflow){padding:0;border:0;background:transparent}
+#communications-app .connect-scoped-workflow .connect-workflow-content h3{font-size:14px;margin:0 0 8px}
