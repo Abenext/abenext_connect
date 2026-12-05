@@ -154,6 +154,23 @@
           }
         }
       }else if(exact.length>1)hints.push(k+": multiple exact matches; select manually");
+      else if(k==="Customer"){
+        // A spelling variation must never be treated as an exact identity.
+        // Offer a narrow token search as a manual suggestion only.
+        const words=printed.match(/[\p{L}\p{N}]{5,}/gu)||[];
+        const token=words[words.length-1];
+        if(token&&token.toLowerCase()!==printed.toLowerCase()){
+          const near=await rpc("search",{name,snapshot,kind:k,query:token},false,masterBase);
+          if(active?.name!==name||el("master-snapshot").value!==snapshot||!picker.isConnected)return;
+          if(near.matches.length){
+            hints.push("Possible customer: "+near.matches.slice(0,5).map(r=>r.name).join(" / ")+" (confirm manually)");
+            if(kind===k){
+              const select=picker.querySelector("select");
+              for(const r of near.matches)if(!Array.from(select.options).some(o=>o.value===r.list_id))select.append(new Option(r.name,r.list_id));
+            }
+          }
+        }
+      }
     }
     picker.querySelector(".connect-review-picker-hint").textContent="Printed party: "+printed+(hints.length?" · "+hints.join(" · "):" · No unique exact match. Search or propose a new party.")+(!kind?" · Confirm document type before selecting.":"");
     controls();
