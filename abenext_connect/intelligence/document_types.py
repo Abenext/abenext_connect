@@ -164,6 +164,14 @@ def invoice_evidence(text):
                     if not following.strip():
                         continue
                     below = _layout_cells(following)
+                    # A blank amount on a summary row is missing, not the
+                    # amount from the next labelled summary (e.g. Sales Tax
+                    # followed by Total). Never cross another explicit label.
+                    if any(_invoice_label(value) or any(
+                            re.match(re.escape(alias) + r"(?:[ \\t]*[:#]|[ \\t]+)", value, re.I)
+                            for alias, _ in _INVOICE_LABELS)
+                           for _, value in below):
+                        break
                     limit = cells[ci+1][0] if ci+1<len(cells) else start+42
                     aligned = [(abs(pos-start), value) for pos,value in below
                                if start-3<=pos<limit and not _invoice_label(value)]
@@ -220,6 +228,20 @@ def invoice_review_notes(text):
                            and _invoice_candidate(field, v) is None))
         if dates:
             notes[field] = dates[:5]
+    # Retain payment terms and currency marks as printed evidence, not
+    # an inferred due date or ISO currency.
+    if re.search(r"(?i)\\bdue on receipt\\b", text):
+        notes["Payment terms"] = ["Due on Receipt"]
+    marks = sorted({m.group(0) for field in MONEY for value in evidence.get(field, [])
+                    for m in re.finditer(r"US\\$|CA\\$|C\\$|A\\$|\\$|£|€", value)})
+    if marks and not evidence["Currency"]:
+        notes["Printed currency symbol (confirm currency)"] = marks[:5]
+    amounts = review_fields(text, "Invoice (direction unverified)")
+    if not evidence["Tax"] and amounts.get("Subtotal") == amounts.get("Total") and amounts.get("Total"):
+        notes["Tax"] = ["Not printed; confirm whether zero applies"]
+    elif all(field in amounts for field in ("Subtotal", "Tax", "Total")):
+        if Decimal(amounts["Subtotal"]) + Decimal(amounts["Tax"]) != Decimal(amounts["Total"]):
+            notes["Amount check"] = ["Subtotal plus tax differs from total; verify discounts, fees or extraction"]
     parties = sorted(set(v for v in evidence["Party"] if 2<=len(v)<=100
                          and any(c.isalpha() for c in v) and all(ord(c)>=32 for c in v)))
     if parties:
@@ -237,6 +259,8 @@ def review_fields(text, kind):
             normalized = {_invoice_candidate(field, v.strip()) for v in candidates}
             if len(normalized) == 1 and None not in normalized:
                 values[field] = normalized.pop()
+        # Do not infer a zero tax from a blank field or replace printed
+        # amounts. Arithmetic disagreements need an explicit review.
         return values
     values = {}
     for field in CATALOG[kind][0]:
