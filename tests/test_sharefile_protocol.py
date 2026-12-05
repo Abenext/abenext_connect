@@ -29,3 +29,16 @@ class ShareFileProtocolTests(unittest.TestCase):
         self.assertEqual(s.folder(row,"fo12345")["name"],"Client")
         with self.assertRaises(ValueError):s.folder(row,"fo12346")
         self.assertTrue(s.children({"value":[row],"odata.nextLink":"untrusted"})["more"])
+
+    def test_children_explorer_metadata(self):
+        row={"Id":"fo12345","Name":"Accounts","odata.type":"ShareFile.Api.Models.Folder",
+             "FileSizeBytes":23*1024*1024,"ProgenyEditDate":"2026-11-23T12:00:00Z",
+             "CreatorFirstName":"Test","CreatorLastName":"User","LastActivityUserNameShort":"T. User"}
+        item=s.children({"value":[row]})["items"][0]
+        self.assertEqual(item["size"],23*1024*1024)
+        self.assertEqual(item["creator"],"Test User")
+        self.assertEqual(item["last_modified"],row["ProgenyEditDate"])
+        self.assertEqual(item["modified_by"],"T. User")
+        missing=s.children({"value":[{"Id":"fo12346","Name":"Empty"}]})["items"][0]
+        self.assertIsNone(missing["size"])
+        self.assertEqual(missing["creator"],"")
