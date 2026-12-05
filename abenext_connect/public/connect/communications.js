@@ -39,6 +39,10 @@
  function switchTab(key,writeHistory=true){
    if(!Object.prototype.hasOwnProperty.call(sectionInfo,key))return;
    activeTab=key;
+   for(const link of app.querySelectorAll("nav.connect-sidebar [data-connect-comm-tab]")){
+     if(link.dataset.connectCommTab===key)link.setAttribute("aria-current","page");
+     else link.removeAttribute("aria-current");
+   }
    for(const b of tabButtons){const active=b.dataset.commTab===key;b.setAttribute("aria-selected",String(active));b.tabIndex=active?0:-1;el("comm-panel-"+b.dataset.commTab).hidden=!active;}
    const [title,description]=sectionInfo[key];
    el("comm-section-title").textContent=title;el("comm-section-crumb").textContent=title;el("comm-section-description").textContent=description;
