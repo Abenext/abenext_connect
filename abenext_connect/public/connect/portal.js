@@ -37,7 +37,7 @@
     if(!folder)return;
     const data=await rpc("documents",{membership:membership(),folder:folder.name,start});
     const rows=data.items.map(row=>{const tr=document.createElement("tr");for(const val of [row.filename,row.document_type,bytes(row.size),row.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}const td=document.createElement("td"),a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant:row.grant});a.textContent="Download";a.rel="noreferrer";td.append(a);tr.append(td);return tr;});
-    el("client-documents").replaceChildren(...rows);el("client-count").textContent=data.items.length;el("client-approved").textContent=data.items.filter(r=>r.status==="Approved for review").length;
+    el("client-documents").replaceChildren(...rows); documentFilters();el("client-count").textContent=data.items.length;el("client-approved").textContent=data.items.filter(r=>r.status==="Approved for review").length;
     docNext=data.next;el("client-more").hidden=docNext===null;el("client-intake").hidden=!folder.allow_upload;
     el("client-status").textContent=data.items.length?"Shared documents loaded.":"No shared documents on this page.";
   }
@@ -62,4 +62,20 @@
     el("client-file").value="";el("client-consent").checked=false;el("client-status").textContent=result.status;await loadSubmissions();
   }));
   perform(async()=>{const access=await rpc("access_status");if(!access.available){el("client-status").textContent=access.message;return;}await loadCompanies();});
+
+  let documentRows=[];
+  function filterDocuments(){
+    const needle=el("client-doc-search").value.trim().toLocaleLowerCase(),type=el("client-doc-type").value,status=el("client-doc-status").value,sort=el("client-doc-sort").value;
+    const ordered=documentRows.slice();if(sort)ordered.sort((a,b)=>a.cells[0].textContent.localeCompare(b.cells[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
+    let count=0;for(const row of ordered){const show=row.cells[0].textContent.toLocaleLowerCase().includes(needle)&&(!type||row.cells[1].textContent===type)&&(!status||row.cells[3].textContent===status);row.hidden=!show;if(show)count++;el("client-documents").append(row);}
+    el("client-doc-match").textContent=count+" of "+documentRows.length+" on this page";
+  }
+  function documentFilters(){
+    documentRows=Array.from(el("client-documents").rows).filter(row=>row.cells.length>=5);
+    for(const [id,col,label] of [["client-doc-type",1,"All types"],["client-doc-status",3,"All statuses"]]){const field=el(id),previous=field.value,values=[...new Set(documentRows.map(row=>row.cells[col].textContent))].filter(Boolean).sort();field.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));field.value=values.includes(previous)?previous:"";}
+    filterDocuments();
+  }
+  el("client-doc-search").addEventListener("input",filterDocuments);
+  for(const id of ["client-doc-type","client-doc-status","client-doc-sort"])el(id).addEventListener("change",filterDocuments);
+  el("client-doc-clear").addEventListener("click",()=>{for(const id of ["client-doc-search","client-doc-type","client-doc-status","client-doc-sort"])el(id).value="";filterDocuments();});
 })();
