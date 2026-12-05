@@ -6,7 +6,7 @@ import json
 from pathlib import PurePath
 
 from abenext_connect.files.integrity import safe_name
-from .document_types import CATALOG
+from .document_types import CATALOG, INVOICE_KINDS
 
 MAX_FILE = 5 * 1024 * 1024
 MAX_ROWS = 200
@@ -59,9 +59,11 @@ def normalize_review(kind, values, rows):
         raise ValueError("Maximum 200 review rows")
     clean = []
     for row in rows:
-        if not isinstance(row, dict) or set(row) != set(columns):
+        # Preserve historical invoice row shape for immutable approval hashes.
+        legacy = kind in INVOICE_KINDS and isinstance(row, dict) and set(row) == set(columns) - {"QuickBooks Account"}
+        if not isinstance(row, dict) or (set(row) != set(columns) and not legacy):
             raise ValueError("Row fields do not match selected type")
-        item = {key: _value(row[key]) for key in columns}
+        item = {key: _value(row[key]) for key in columns if key in row}
         if any(item.values()):
             clean.append(item)
     payload = {"kind": kind, "fields": {key: _value(values[key]) for key in header}, "rows": clean}
