@@ -131,3 +131,27 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 
 /* Section descriptions are help text, not status badges. */
 :is(.layout,.client-shell) .connect-section-copy small{display:block;background:transparent;border:0;border-radius:0;padding:0;margin:0;font-size:12px;font-weight:400;color:#73777c;line-height:1.45}
+
+/* Single breadcrumb header on interior workspaces. Dashboard and sidebar stay unchanged. */
+body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:9px;min-width:0;font-size:13px;line-height:1.5}
+.connect-top-breadcrumb a{text-decoration:none;overflow-wrap:anywhere}
+.connect-top-breadcrumb .connect-crumb-link{color:#596574;font-weight:550}
+.connect-top-breadcrumb .connect-crumb-record{color:#202124;font-weight:650}
+.connect-top-breadcrumb a:hover{color:#2458b5;text-decoration:underline}
+.connect-top-breadcrumb .connect-crumb-separator{color:#98a2ad;font-weight:400}
+.layout.connect-breadcrumb-workspace>section{padding-top:18px}
+.layout.connect-breadcrumb-workspace>section>:is(.eyebrow,h1,.page-intro,.connect-comm-hero){display:none!important}
+.layout.connect-breadcrumb-workspace:is(#sync-app,#master-app)>section>h1+p{display:none!important}
+.layout.connect-breadcrumb-workspace .connect-record-detail-bar{display:none!important}
+#customer-app.connect-breadcrumb-workspace #customer-create-panel>.customer-list-heading,#customer-app.connect-breadcrumb-workspace #customer-details>article:first-child:has(#customer-detail-title){display:none!important}
+#communications-app.connect-breadcrumb-workspace #comm-section-heading>div:first-child{display:none!important}
+#communications-app.connect-breadcrumb-workspace #comm-section-heading{justify-content:flex-end;margin:8px 0}
+#communications-app.connect-breadcrumb-workspace #comm-section-heading:has(.connect-comm-primary-actions>:not([hidden])){min-height:34px}
+#communications-app.connect-breadcrumb-workspace #comm-section-heading:not(:has(.connect-comm-primary-actions>:not([hidden]))){display:none!important}
+#client-app.connect-breadcrumb-workspace>.client-hero>:is(.eyebrow,h1){display:none!important}
+#client-app.connect-breadcrumb-workspace>.client-hero>p:not([id]){display:none!important}
+#client-app.connect-breadcrumb-workspace>.client-hero{padding:10px 14px;margin-bottom:12px}
+.connect-page-information{margin:0 0 12px;font-size:12px;color:#667085}
+.connect-page-information summary{cursor:pointer;font-weight:500}
+.connect-page-information p{margin:6px 0 0;line-height:1.5}
+@media(min-width:761px){body:has(>main.connect-breadcrumb-workspace)>header{position:sticky;top:0;z-index:15}.connect-breadcrumb-workspace .connect-record-detail,.connect-breadcrumb-workspace #customer-details,.connect-breadcrumb-workspace #customer-create-panel,.connect-breadcrumb-workspace .doc-workspace,.connect-breadcrumb-workspace .connect-comm-panel,.connect-breadcrumb-workspace>section{scroll-margin-top:76px}}
