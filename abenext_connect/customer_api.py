@@ -65,7 +65,7 @@ def customers():
 
 
 @frappe.whitelist(methods=["GET"])
-def customer_list(search="",start=0,page_size=25,status="All"):
+def customer_list(search="",start=0,page_size=25,status="All",sort="name_asc",code=""):
     """Paginated customer directory, restricted to the existing administrator role."""
     probe._admin()
     if not isinstance(search,str) or len(search)>140 or status not in ("All","Active","Disabled"):
@@ -76,6 +76,9 @@ def customer_list(search="",start=0,page_size=25,status="All"):
         frappe.throw("Invalid pagination.",frappe.ValidationError)
     if start<0 or page_size not in (25,50,100):
         frappe.throw("Invalid pagination.",frappe.ValidationError)
+    orders={"name_asc":"customer_name ASC, name ASC","name_desc":"customer_name DESC, name ASC","code_asc":"customer_code ASC, name ASC","code_desc":"customer_code DESC, name ASC","updated_desc":"modified DESC, name ASC","updated_asc":"modified ASC, name ASC"}
+    if not isinstance(sort,str) or sort not in orders or not isinstance(code,str) or len(code)>140:
+        frappe.throw("Invalid customer sort or code filter.",frappe.ValidationError)
     # Static SQL with bound parameters; LOCATE treats wildcard characters literally.
     conditions=[];params={}
     if status!="All":
@@ -85,10 +88,13 @@ def customer_list(search="",start=0,page_size=25,status="All"):
     if search:
         conditions.append("(LOCATE(%(search)s, LOWER(customer_name)) > 0 OR LOCATE(%(search)s, LOWER(customer_code)) > 0)")
         params["search"]=search.lower()
+    if code.strip():
+        conditions.append("LOCATE(%(code)s, LOWER(customer_code)) > 0")
+        params["code"]=code.strip().lower()
     where=" WHERE "+" AND ".join(conditions) if conditions else ""
     total=frappe.db.sql("SELECT COUNT(*) FROM `tabAbenext Connect Customer`"+where,params)[0][0]
     rows=frappe.db.sql("SELECT name, customer_name, customer_code, enabled, modified FROM `tabAbenext Connect Customer`"+where+
-        " ORDER BY customer_name ASC, name ASC LIMIT %(page_size)s OFFSET %(start)s",
+        " ORDER BY "+orders[sort]+" LIMIT %(page_size)s OFFSET %(start)s",
         {**params,"page_size":page_size,"start":start},as_dict=True)
     return {"rows":rows,"total":total,"start":start,"page_size":page_size}
 
