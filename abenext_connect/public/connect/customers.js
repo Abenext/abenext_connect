@@ -41,7 +41,7 @@
     el("customer-status").textContent="";
   }
   async function loadDirectory(){
-    const data=await rpc("customer_list",{search:value("customer-search"),status:value("customer-filter"),start:directoryStart,page_size:Number(value("customer-page-size"))});
+    const data=await rpc("customer_list",{search:value("customer-search"),status:value("customer-filter"),code:value("customer-code-filter"),sort:value("customer-sort"),start:directoryStart,page_size:Number(value("customer-page-size"))});
     directoryTotal=data.total;
     if(directoryStart>=directoryTotal&&directoryStart>0){directoryStart=Math.max(0,Math.floor(Math.max(0,directoryTotal-1)/data.page_size)*data.page_size);return loadDirectory();}
     el("customer-count").textContent=directoryTotal+" customer"+(directoryTotal===1?"":"s");
@@ -81,7 +81,12 @@
   el("customer-cancel").addEventListener("click",()=>perform(backToList));
   el("customer-back").addEventListener("click",()=>perform(backToList));
   function search(){return perform(async()=>{directoryStart=0;await loadDirectory();});}
-  el("customer-search-button").addEventListener("click",search);
+  let filterTimer=null;
+  function autoSearch(){clearTimeout(filterTimer);filterTimer=setTimeout(()=>{if(busy){autoSearch();return;}if(!el("customer-directory").hidden)search();},300);}
+  for(const id of ["customer-search","customer-code-filter"])el(id).addEventListener("input",autoSearch);
+  el("customer-sort").addEventListener("change",search);
+  el("customer-clear").addEventListener("click",()=>{clearTimeout(filterTimer);el("customer-search").value="";el("customer-code-filter").value="";el("customer-filter").value="All";el("customer-sort").value="name_asc";search();});
+  el("customer-search-button").addEventListener("click",()=>{clearTimeout(filterTimer);search();});
   el("customer-search").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();search();}});
   el("customer-filter").addEventListener("change",search);
   el("customer-page-size").addEventListener("change",search);
