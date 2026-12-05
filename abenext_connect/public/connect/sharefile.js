@@ -6,6 +6,19 @@
   const auto="/api/method/abenext_connect.files.scheduled_export.";
   const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   let busy=false,current=null;
+  const oauthErrors={
+    signature:"ShareFile callback verification failed. Check the saved Client Secret and reconnect.",
+    account:"ShareFile returned a different account. Confirm the saved subdomain and select the matching account.",
+    exchange:"ShareFile token exchange failed. Verify the Client ID and Client Secret, then reconnect.",
+    token:"ShareFile returned an unexpected token response. Contact your administrator before retrying."
+  };
+  const callbackUrl=new URL(window.location.href);
+  const errorCode=callbackUrl.searchParams.get("oauth_error");
+  const oauthError=Object.prototype.hasOwnProperty.call(oauthErrors,errorCode)?oauthErrors[errorCode]:"";
+  if(callbackUrl.searchParams.has("oauth_error")){
+    callbackUrl.searchParams.delete("oauth_error");
+    window.history.replaceState(null,"",callbackUrl.pathname+callbackUrl.search+callbackUrl.hash);
+  }
   let listed=false,imported=false,phase=-1,failed=-1;
   const timeline=window.ConnectServiceProgress.create(app,[
     ["Save credentials","Save the ShareFile application settings."],
@@ -62,6 +75,7 @@
   el("sf-connect").addEventListener("click",()=>perform(async()=>{
     const data=await rpc("connect",{configuration:el("sf-company").value},true);
     const url=new URL(data.authorize_url);if(url.origin!=="https://secure.sharefile.com"||url.pathname!=="/oauth/authorize")throw Error("Unexpected authorization URL.");
+    try{sessionStorage.setItem("abenext-sharefile-oauth-company",el("sf-company").value);}catch(e){}
     window.location.assign(url.href);
   }));
   el("sf-disconnect").addEventListener("click",()=>perform(async()=>{
@@ -122,5 +136,12 @@
   }
   el("sf-sync-load").addEventListener("click",()=>perform(async()=>showSettings(await rpc("sync_settings",{configuration:cfg()},false,sync))));
   el("sf-sync-save").addEventListener("click",()=>perform(async()=>showSettings(await rpc("save_sync_settings",{configuration:cfg(),direction:el("sf-sync-direction").value,frequency:el("sf-sync-frequency").value,requested:el("sf-sync-requested").checked},true,sync))));
-  perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
+  perform(async()=>{
+    const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");
+    el("sf-company").replaceChildren(new Option("Select business",""),...rows.map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));
+    let selected="";
+    try{selected=sessionStorage.getItem("abenext-sharefile-oauth-company")||"";sessionStorage.removeItem("abenext-sharefile-oauth-company");}catch(e){}
+    if(rows.some(r=>r.name===selected)){el("sf-company").value=selected;await load();}
+    if(oauthError){failed=1;el("sf-status").textContent=oauthError;window.ConnectUI.notify(oauthError);}
+  });
 })();
