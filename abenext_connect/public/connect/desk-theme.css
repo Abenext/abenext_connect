@@ -184,3 +184,14 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 :is(.layout,.client-shell) table .connect-select-cell input.connect-row-check:disabled{cursor:not-allowed;opacity:.5}
 :is(.layout,.client-shell) table .connect-select-cell input.connect-row-check:focus-visible{outline:2px solid var(--desk-focus);outline-offset:3px}
 :is(.layout,.client-shell) table tbody tr.connect-row-checked td{background:#fff0f5}
+
+/* Document review: independent snapshot-backed master selection. */
+#review-app .connect-review-master-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;min-width:0;align-items:center}
+#review-app .connect-review-master-picker select{grid-column:1/-1;width:100%;min-width:0;margin:0}
+#review-app .connect-review-master-picker input[type=search]{width:100%;min-width:0;margin:0;height:34px;font-size:12px;font-weight:500}
+#review-app .connect-review-master-picker button{height:34px;min-height:34px;padding:4px 9px}
+#review-app .connect-review-picker-hint{grid-column:1/-1;color:var(--muted);font-size:11px;font-weight:400;overflow-wrap:anywhere;white-space:normal}
+#review-app #accounting-review .accounting-table{min-width:960px}
+#review-app #accounting-rows td:has(.connect-review-master-picker){min-width:180px}
+#review-app #accounting-rows input[aria-label="Description"]{min-width:200px}
+#review-app #accounting-rows input:is([aria-label="Quantity"],[aria-label="Rate"],[aria-label="Amount"]){min-width:78px}
