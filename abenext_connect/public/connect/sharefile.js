@@ -167,38 +167,102 @@
     await rpc("disconnect",{configuration:el("sf-company").value},true);await load();
   }));
   el("sf-map").addEventListener("click",()=>perform(async()=>show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:el("sf-folder").value.trim()},true))));
+  function itemIcon(row){
+    const folder=itemType(row)==="folder";
+    const ext=String(row.name||"").split(".").pop().toLowerCase();
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 32 32");svg.setAttribute("aria-hidden","true");svg.classList.add("connect-sf-item-icon");
+    function shape(d,fill){const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",d);p.setAttribute("fill",fill);svg.append(p);}
+    if(folder){
+      shape("M2 6Q2 3 5 3H13L17 7H27Q30 7 30 10V26H2Z","#b88c29");
+      shape("M5 10H29Q31 10 30 13L27 27H3Q1 27 2 24Z","#ffe080");
+    }else{
+      const color=ext==="pdf"?"#cc3550":/^(xlsx?|csv)$/.test(ext)?"#20854e":/^(docx?)$/.test(ext)?"#2864b5":/^(png|jpe?g|gif|webp)$/.test(ext)?"#8561bd":"#728096";
+      shape("M6 2H20L28 10V29H6Z",color);shape("M20 2V10H28Z","#ffffff88");
+      const t=document.createElementNS(svg.namespaceURI,"text");t.setAttribute("x","17");t.setAttribute("y","22");t.setAttribute("text-anchor","middle");t.setAttribute("font-size","7");t.setAttribute("font-weight","700");t.setAttribute("fill","#fff");t.textContent=ext.slice(0,4).toUpperCase();svg.append(t);
+    }
+    return svg;
+  }
+  function sizeText(value){
+    if(typeof value!=="number"||value<0)return "—";
+    if(!value)return "0 B";
+    const unit=Math.min(4,Math.floor(Math.log(value)/Math.log(1024)));
+    return Number((value/Math.pow(1024,unit)).toFixed(unit?1:0))+" "+["B","KB","MB","GB","TB"][unit];
+  }
+  function modifiedText(value){
+    if(!value)return "—";
+    const date=new Date(value);
+    return Number.isNaN(date.valueOf())?"—":new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"2-digit",year:"numeric"}).format(date);
+  }
   async function browse(path){
     const data=await rpc("preview_folder",{configuration:el("sf-company").value,folder_path:path},true);
     folderPath=path.slice();clearPreview();
-    const breadcrumb=document.createElement("div");breadcrumb.className="connect-sf-folder-trail";
+    const shell=document.createElement("div");shell.className="connect-sf-explorer";
+    const top=document.createElement("div");top.className="connect-sf-explorer-top";
+    const breadcrumb=document.createElement("nav");breadcrumb.className="connect-sf-folder-trail";breadcrumb.setAttribute("aria-label","Folder path");
     for(const [index,entry] of data.trail.entries()){
-      if(index){const sep=document.createElement("span");sep.textContent="/";breadcrumb.append(sep);}
+      if(index){const sep=document.createElement("span");sep.textContent="›";breadcrumb.append(sep);}
       const b=makeButton(entry.name,()=>browse(path.slice(0,index)));b.disabled=index===data.trail.length-1;
       breadcrumb.append(b);
     }
+    const title=document.createElement("h3");title.className="connect-sf-folder-title";
+    title.append(itemIcon({type:"Folder"}),document.createTextNode(data.trail[data.trail.length-1]?.name||"Verified folder"));
+    top.append(breadcrumb,title);
+    const toolbar=document.createElement("div");toolbar.className="connect-sf-explorer-toolbar";
+    const label=document.createElement("strong");label.textContent="Items";label.className="connect-sf-items-label";
+    const search=document.createElement("input");search.type="search";search.placeholder="Search this folder";search.setAttribute("aria-label","Search this folder");
+    const count=document.createElement("span");count.className="connect-sf-item-count";count.setAttribute("role","status");
+    toolbar.append(label,search,count);
     const wrap=document.createElement("div"),table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
-    wrap.className="accounting-table-wrap";table.className="accounting-table connect-record-table";
-    for(const title of ["Name","Type","Size","Actions"]){const th=document.createElement("th");th.textContent=title;header.append(th);}head.append(header);table.append(head,body);
-    for(const row of data.items){
-      const tr=document.createElement("tr"),name=document.createElement("td"),type=document.createElement("td"),size=document.createElement("td"),action=document.createElement("td");
-      const folder=itemType(row)==="folder";
-      if(folder){const open=makeButton(row.name,()=>browse([...path,row.id]));open.className="connect-record-name";name.append(open);}
-      else name.textContent=row.name;
-      type.textContent=row.type;
-      size.textContent=folder||typeof row.size!=="number"?"—":row.size<1024?row.size+" B":row.size<1048576?(row.size/1024).toFixed(1)+" KB":(row.size/1048576).toFixed(1)+" MB";
-      action.className="connect-table-action-cell";
-      if(folder){
-        const open=makeButton("Open",()=>browse([...path,row.id]));action.append(window.ConnectTableActions?.create("Open folder "+row.name,[open])||open);
-      }else if(canDownload(row)){
-        const view=makeButton("View",()=>fileAction(row,"view")),download=makeButton("Download",()=>fileAction(row,"download"));
-        view.disabled=!canView(row);const group=window.ConnectTableActions?.create(row.name,[view,download]);
-        if(group)action.append(group);else action.append(view,download);
-      }else action.textContent=itemType(row)==="file"?"Empty or over 5 MiB":"Unsupported item";
-      tr.append(name,type,size,action);body.append(tr);
+    wrap.className="accounting-table-wrap";table.className="accounting-table connect-record-table connect-sf-items";
+    let sortKey="name",sortDir=1;
+    const sortButtons=new Map();
+    for(const [key,label] of [["name","Name"],["size","Size"],["last_modified","Last modified"],["creator","Creator"],["actions","Actions"]]){
+      const th=document.createElement("th");th.scope="col";th.className="connect-sf-col-"+key;
+      if(key==="actions"){th.textContent=label;}else{
+        const sort=document.createElement("button");sort.type="button";sort.className="connect-sf-sort";sort.textContent=label;sort.addEventListener("click",()=>{if(sortKey===key)sortDir*=-1;else{sortKey=key;sortDir=key==="last_modified"?-1:1;}render();});sortButtons.set(key,{sort,th,label});th.append(sort);
+      }
+      header.append(th);
     }
-    wrap.append(table);
-    const p=document.createElement("p");p.textContent=data.items.length+" files and folders listed"+(data.more?"; additional items may exist.":".");
-    el("sf-results").replaceChildren(breadcrumb,p,wrap);listed=true;progress();
+    head.append(header);table.append(head,body);wrap.append(table);
+    const empty=document.createElement("p");empty.className="connect-sf-empty";empty.textContent="No items found.";
+    function render(){
+      const query=search.value.trim().toLocaleLowerCase();
+      const rows=data.items.filter(row=>[row.name,row.creator,row.modified_by].some(v=>String(v||"").toLocaleLowerCase().includes(query)));
+      rows.sort((a,b)=>{
+        const af=itemType(a)==="folder",bf=itemType(b)==="folder";if(af!==bf)return af?-1:1;
+        if(sortKey==="size")return ((a.size??-1)-(b.size??-1))*sortDir;
+        return String(a[sortKey]||"").localeCompare(String(b[sortKey]||""),undefined,{numeric:true,sensitivity:"base"})*sortDir;
+      });
+      for(const [key,entry] of sortButtons){entry.sort.textContent=entry.label+(sortKey===key?(sortDir===1?" ▲":" ▼"):"");entry.th.setAttribute("aria-sort",sortKey===key?(sortDir===1?"ascending":"descending"):"none");}
+      body.replaceChildren();
+      for(const row of rows){
+        const tr=document.createElement("tr"),name=document.createElement("td"),size=document.createElement("td"),modified=document.createElement("td"),creator=document.createElement("td"),action=document.createElement("td");
+        const folder=itemType(row)==="folder";
+        const nameWrap=document.createElement("div");nameWrap.className="connect-sf-item-name";nameWrap.append(itemIcon(row));
+        if(folder||canView(row)){
+          const open=makeButton(row.name,folder?()=>browse([...path,row.id]):()=>fileAction(row,"view"));open.className="connect-record-name";nameWrap.append(open);
+        }else{const text=document.createElement("span");text.textContent=row.name;nameWrap.append(text);}
+        name.append(nameWrap);size.textContent=sizeText(row.size);
+        modified.textContent=modifiedText(row.last_modified);
+        if(row.modified_by){const by=document.createElement("small");by.textContent=row.modified_by;modified.append(by);}
+        creator.textContent=row.creator||"—";
+        action.className="connect-table-action-cell";
+        if(folder){
+          const open=makeButton("Open",()=>browse([...path,row.id]));action.append(window.ConnectTableActions?.create("Open folder "+row.name,[open])||open);
+        }else if(canDownload(row)){
+          const view=makeButton("View",()=>fileAction(row,"view")),download=makeButton("Download",()=>fileAction(row,"download"));
+          view.disabled=!canView(row);const group=window.ConnectTableActions?.create(row.name,[view,download]);
+          if(group)action.append(group);else action.append(view,download);
+        }else{const msg=document.createElement("small");msg.textContent=itemType(row)==="file"?"Empty or over 5 MiB":"Unsupported item";action.append(msg);}
+        tr.append(name,size,modified,creator,action);body.append(tr);
+      }
+      count.textContent=rows.length+" item"+(rows.length===1?"":"s")+(data.more?" · more items may exist":"");
+      empty.hidden=rows.length>0;
+    }
+    search.addEventListener("input",render);
+    shell.append(top,toolbar,wrap,empty);
+    el("sf-results").replaceChildren(shell);render();listed=true;progress();
     window.ConnectServiceProgress.reveal(app,"sf-results");
   }
   el("sf-preview").addEventListener("click",()=>perform(()=>browse(folderPath.slice())));
