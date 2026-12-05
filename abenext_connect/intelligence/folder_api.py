@@ -26,7 +26,7 @@ def require_folder(configuration, name):
 def list_folders(configuration):
     cfg = drafts._config(configuration)
     return frappe.get_all(DOCTYPE, filters={"configuration": cfg.name},
-                          fields=["name", "parent_folder", "folder_name", "depth", "modified"],
+                          fields=["name", "parent_folder", "folder_name", "depth", "modified", "owner"],
                           order_by="folder_name asc", limit_page_length=MAX_FOLDERS)
 
 
