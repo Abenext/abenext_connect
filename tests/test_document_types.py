@@ -87,3 +87,14 @@ class DocumentTypesTests(unittest.TestCase):
         self.assertEqual(notes["Printed customer"], ["Example Restaurant"])
         self.assertEqual(notes["Printed vendor"], ["Example Training"])
         self.assertNotIn("Party", review_fields("Student: Example Restaurant\nTotal: 680", "Sales Invoice"))
+
+    def test_alternate_invoice_labels_and_heading_not_party(self):
+        text = ("INVOICE\nInvoice ID: INV-144153\nIssued date: December 5, 2026\n"
+                "Date due: 15-Dec-2026\nCustomer name: Example LLC\nTotal: 190.00")
+        values = review_fields(text, "Sales Invoice")
+        self.assertEqual(values["Reference"], "INV-144153")
+        self.assertEqual(values["Date"], "2026-12-05")
+        self.assertEqual(values["Due Date"], "2026-12-15")
+        self.assertEqual(invoice_review_notes(text)["Printed customer"], ["Example LLC"])
+        self.assertNotIn("Printed party (verify direction and master ID)",
+                         invoice_review_notes("Customer:\nINVOICE\nTotal: 190"))
