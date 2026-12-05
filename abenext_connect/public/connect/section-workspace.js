@@ -207,7 +207,7 @@
       if(app.id==="master-app"&&visible(by("master-create-panel")))return {name:"New master proposal",target:by("master-create-panel"),back:by("master-new")};
       if(app.id==="master-app"){
         const detail=app.querySelector("tr[data-detail]:not([hidden])");
-        if(visible(detail)&&detail.previousElementSibling)return {name:detail.previousElementSibling.cells[0]?.textContent.trim(),target:detail,back:detail.previousElementSibling.querySelector("button")};
+        if(visible(detail)&&detail.previousElementSibling)return {name:Array.from(detail.previousElementSibling.cells).find(cell=>!cell.classList.contains("connect-select-cell"))?.textContent.trim(),target:detail,back:detail.previousElementSibling.querySelector("button")};
       }
       if(app.id==="communications-app"){
         const tab=app.querySelector("[data-comm-tab][aria-selected=true]");
@@ -242,6 +242,66 @@
     new MutationObserver(schedule).observe(app,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","disabled","aria-selected","selected"]});
     app.addEventListener("change",schedule);app.addEventListener("click",schedule);
     render();
+  }
+  if(document.readyState==="loading"||document.readyState==="interactive")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
+})();
+
+/* Select records on the current visible list page; no bulk write or delete. */
+(() => {
+  "use strict";
+  const selector="table.connect-record-table,table.customer-list-table,#client-app table:has(#client-documents)";
+  const cellClass="connect-select-cell";
+  function dataCells(row){return Array.from(row.cells).filter(c=>!c.classList.contains(cellClass));}
+  function check(cell){return cell?.querySelector("input.connect-row-check");}
+  function cellFor(row){return Array.from(row.cells).find(c=>c.classList.contains(cellClass));}
+  function add(row,header){
+    const cell=document.createElement(header?"th":"td");
+    cell.className=cellClass;
+    if(header)cell.scope="col";
+    const input=document.createElement("input");input.type="checkbox";input.className="connect-row-check";
+    input.setAttribute("aria-label",header?"Select all visible records":"Select "+(dataCells(row)[0]?.textContent.trim()||"record"));
+    cell.append(input);row.prepend(cell);return input;
+  }
+  function refresh(table){
+    const header=table.tHead?.rows[0];if(!header||table.tHead.rows.length!==1)return;
+    const columns=dataCells(header).length;if(columns<2)return;
+    const all=check(cellFor(header))||add(header,true);
+    const selectable=[];
+    for(const body of table.tBodies)for(const row of body.rows){
+      const cells=dataCells(row);
+      if(cells.length===1&&cells[0].colSpan>=columns){
+        if(cells[0].colSpan!==columns+1)cells[0].colSpan=columns+1;
+        continue;
+      }
+      if(cells.length!==columns||cells.some(c=>c.colSpan!==1)||row.dataset.detail)continue;
+      const input=check(cellFor(row))||add(row,false);
+      if(row.hidden){input.checked=false;}
+      else selectable.push(input);
+      row.classList.toggle("connect-row-checked",input.checked);
+    }
+    const enabled=selectable.filter(input=>!input.disabled);
+    const selected=enabled.filter(input=>input.checked).length;
+    all.checked=enabled.length>0&&selected===enabled.length;
+    all.indeterminate=selected>0&&selected<enabled.length;
+    if(all.disabled!==(enabled.length===0))all.disabled=enabled.length===0;
+  }
+  function init(){
+    const app=document.querySelector("main.layout,main.client-shell");if(!app)return;
+    let pending=false;
+    function scan(){pending=false;app.querySelectorAll(selector).forEach(refresh);}
+    function schedule(){if(!pending){pending=true;requestAnimationFrame(scan);}}
+    app.addEventListener("change",event=>{
+      const input=event.target;if(!input.matches("input.connect-row-check"))return;
+      const table=input.closest("table");if(!table?.matches(selector))return;
+      if(input.closest("thead")){
+        for(const body of table.tBodies)for(const row of body.rows){
+          const box=check(cellFor(row));if(box&&!box.disabled&&!row.hidden)box.checked=input.checked;
+        }
+      }
+      refresh(table);
+    });
+    new MutationObserver(schedule).observe(app,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","disabled"]});
+    scan();
   }
   if(document.readyState==="loading"||document.readyState==="interactive")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
