@@ -173,3 +173,10 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 :is(.layout,.client-shell) table.connect-record-table thead th:last-child,#customer-app .customer-list-table thead th:last-child,#client-app #client-list-filters+.accounting-table-wrap thead th:last-child{border-radius:0 7px 7px 0}
 :is(.layout,.client-shell) .connect-desk-filters #client-doc-match{font-size:11px;color:#64748b}
 @media(max-width:650px){:is(.layout,.client-shell) .connect-desk-filters input[type=search],:is(.layout,.client-shell) .connect-desk-filters select{flex:1 1 120px;max-width:none}:is(.layout,.client-shell) .connect-desk-filters select[aria-label^="Sort"]{margin-left:0}}
+
+/* First-column selection, matching the compact Desk list view. */
+:is(.layout,.client-shell) table :is(th,td).connect-select-cell{box-sizing:border-box;width:42px;min-width:42px;max-width:42px;padding:8px 10px 8px 13px;text-align:center;vertical-align:middle}
+:is(.layout,.client-shell) table .connect-select-cell input.connect-row-check{appearance:auto;display:inline-block;box-sizing:border-box;width:14px;height:14px;min-width:14px;min-height:14px;margin:0;padding:0;vertical-align:middle;accent-color:#6554e9;cursor:pointer}
+:is(.layout,.client-shell) table .connect-select-cell input.connect-row-check:disabled{cursor:not-allowed;opacity:.5}
+:is(.layout,.client-shell) table .connect-select-cell input.connect-row-check:focus-visible{outline:2px solid #6554e9;outline-offset:3px}
+:is(.layout,.client-shell) table tbody tr.connect-row-checked td{background:#f1efff}
