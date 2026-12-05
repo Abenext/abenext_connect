@@ -37,6 +37,18 @@
 <p id="accounting-route"></p>
 <div class="accounting-fields"><label>Saved snapshot<select id="master-snapshot"><option value="">Select snapshot</option></select></label></div><div class="doc-actions"><button id="review-refresh-masters" type="button">Refresh masters</button><a id="review-master-capture" href="/connect-quickbooks" target="_blank" rel="noopener">Capture QuickBooks masters</a></div><p id="review-master-status" role="status" aria-live="polite">Select a company master snapshot.</p>
 <div id="accounting-fields" class="accounting-fields"></div>
+<div id="review-new-party" hidden>
+  <h3>New QuickBooks party proposal</h3>
+  <p>Confirm the name and party type. This submits a proposal for independent approval, not a live QuickBooks write.</p>
+  <div class="accounting-fields">
+    <label>Party type<select id="review-new-party-kind"><option>Customer</option><option>Vendor</option></select></label>
+    <label>Name<input id="review-new-party-name" maxlength="100" autocomplete="off"></label>
+    <label>Email<input id="review-new-party-email" type="email" maxlength="100" autocomplete="off"></label>
+    <label>Phone<input id="review-new-party-phone" maxlength="40" autocomplete="off"></label>
+  </div>
+  <div class="doc-actions"><button id="review-new-party-submit" type="button" class="cta">Submit for approval</button><button id="review-new-party-close" type="button">Close</button><a href="/connect-masters" target="_blank" rel="noopener">Master Data</a></div>
+  <p id="review-new-party-status" role="status" aria-live="polite"></p>
+</div>
 <p id="review-notice" class="notice" role="status" aria-live="polite"></p>
 <h3>Transaction / statement rows</h3><p>Review suggested rows and enter missing rows manually. Daily/POS/merchant reports require explicit gross, tax, refunds, net and discounts (including zero) and same-date tender rows with matching reported totals. This does not verify settlement or tax basis. QuickBooks live account verification is pending.</p>
 <div class="accounting-table-wrap"><table class="accounting-table"><thead id="accounting-head"></thead><tbody id="accounting-rows"></tbody></table></div>
@@ -49,6 +61,6 @@
 <div class="doc-actions"><button type="button" id="approval-validate">Validate saved draft</button><button type="button" class="cta" id="approval-submit">Submit for approval</button><a href="/connect-accounting-approvals">Open approval queue</a></div>
 <p id="approval-status" role="status" aria-live="polite"></p><section id="statement-check" hidden><hr><h3>Bank / card statement comparison</h3><p>Check saved statement balances and compare with a trusted register CSV. Bank deposits/withdrawals use positive/negative signed movement; card charges/payments use positive/negative liability movement. No live verification or posting.</p><div class="doc-actions"><button type="button" id="statement-balance">Check balances</button></div><label for="statement-account">Statement account ListID (select saved snapshot above)</label><input id="statement-account" maxlength="90" autocomplete="off"><label for="statement-register">Register CSV — normalized columns: TxnID,AccountListID,Date,Currency,Reference,Amount</label><textarea id="statement-register" rows="5" maxlength="524288" placeholder="Paste normalized register CSV"></textarea><div class="doc-actions"><button type="button" id="statement-compare">Compare register</button><button type="button" id="statement-refresh">Refresh comparison history</button></div><label for="statement-history">Saved comparisons</label><select id="statement-history"><option value="">Select comparison</option></select><p id="statement-summary" role="status" aria-live="polite"></p><div id="statement-results" class="accounting-table-wrap"></div></section>
 </article></div></section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=master-pickers-2" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=list-settings-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=4" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=party-proposal-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=list-settings-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as site Administrator for this diagnostic.</p><a class="cta" href="/connect-login?next=/connect-document-review">Sign in</a></main>{% endif %}
 <script src="/assets/abenext_connect/connect/section-workspace.js?v=selection-1" defer></script></body></html>
