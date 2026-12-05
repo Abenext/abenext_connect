@@ -72,11 +72,6 @@ body:has(>main.layout>nav.connect-sidebar)>main.layout{min-height:calc(100vh - 5
 .layout .connect-service-progress-heading strong{font-size:14px;font-weight:600}
 .layout .connect-service-progress-copy button.connect-service-jump{font-weight:500}
 .layout .connect-service-progress-copy button.connect-service-jump:hover:not(:disabled){background:#f4f5f6}
-#communications-app .connect-comm-tabs{display:flex;flex-wrap:wrap;gap:20px;margin:16px 0 20px;padding:0 0 0 2px;border-bottom:1px solid var(--border)}
-#communications-app .connect-comm-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 3px;min-height:36px;box-shadow:none;background:transparent;gap:6px;color:#62676e}
-#communications-app .connect-comm-tabs button strong{font-size:13px;font-weight:550}
-#communications-app .connect-comm-tabs button span{display:inline;font-size:13px;font-weight:600}
-#communications-app .connect-comm-tabs button[aria-selected=true],#communications-app .connect-comm-tabs button[aria-pressed=true]{border-bottom-color:var(--desk-accent);background:transparent;color:var(--desk-accent)}
 .connect-admin-label{background:#f1f2f3;color:#62676e;font-weight:500;padding:5px 9px;border-radius:5px}
 .client-shell .client-hero{background:#fff;border:1px solid var(--border);border-radius:8px;padding:18px}
 .client-shell .client-hero h1{font-size:24px}
@@ -164,17 +159,19 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 @media(min-width:761px){body:has(>main.connect-breadcrumb-workspace)>header{position:sticky;top:0;z-index:15}.connect-breadcrumb-workspace .connect-record-detail,.connect-breadcrumb-workspace #customer-details,.connect-breadcrumb-workspace #customer-create-panel,.connect-breadcrumb-workspace .doc-workspace,.connect-breadcrumb-workspace .connect-comm-panel,.connect-breadcrumb-workspace>section{scroll-margin-top:76px}}
 
 /* Desk list filters: one compact toolbar, wrapping only when space requires. */
-:is(.layout,.client-shell) .connect-desk-filters{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;margin:0 0 8px;border:0;border-radius:0;background:transparent;min-width:0}
+:is(.layout,.client-shell) .connect-desk-filters,#customer-app .customer-list-filters.connect-desk-filters,#communications-app .connect-channel-filters.connect-desk-filters{box-sizing:border-box;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;padding:6px 0;margin:0 0 8px;border:0;border-radius:0;background:transparent;min-width:0;width:100%}
 :is(.layout,.client-shell) .connect-desk-filters :is(.connect-list-search-row,.connect-list-filter-row){display:contents}
+:is(.layout,.client-shell) .connect-desk-filters .connect-filter-label{display:none}
 :is(.layout,.client-shell) .connect-desk-filters input[type=search],:is(.layout,.client-shell) .connect-desk-filters select{box-sizing:border-box;width:auto;flex:1 1 120px;min-width:100px;max-width:210px;height:32px;min-height:32px;max-height:32px;font-size:12px;padding:5px 9px;margin:0;border:1px solid var(--desk-field-border);border-radius:6px;background:var(--desk-field);color:var(--desk-field-text);box-shadow:none}
 :is(.layout,.client-shell) .connect-desk-filters input[type=search]:first-child{flex:1 1 170px;max-width:240px}
+:is(.layout,.client-shell) .connect-desk-filters > :is(input,select,button),:is(.layout,.client-shell) .connect-desk-filters :is(.connect-list-search-row,.connect-list-filter-row)>:is(input,select,button){align-self:center;float:none}
 :is(.layout,.client-shell) .connect-desk-filters select{padding-right:20px}
 :is(.layout,.client-shell) .connect-desk-filters select[aria-label^="Sort"]{margin-left:auto;flex:0 1 150px;background:#f1f2f3}
 :is(.layout,.client-shell) .connect-desk-filters button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;width:auto;height:32px;min-height:32px;padding:5px 10px;font-size:12px;font-weight:550;border-radius:6px;border:1px solid #e3e5e7;background:#f1f2f3;color:#42474d;box-shadow:none;white-space:nowrap}
 :is(.layout,.client-shell) .connect-desk-filters button:hover:not(:disabled){background:#e6e9ec}
 :is(.layout,.client-shell) .connect-desk-filters button.connect-filter-clear::before{content:"×";font-size:17px;line-height:1;color:#64748b}
 :is(.layout,.client-shell) .connect-desk-filters input[type=search]:focus,:is(.layout,.client-shell) .connect-desk-filters select:focus{background:#fff;border-color:#93b8db;outline:1px solid #93b8db;outline-offset:0}
-#customer-app .customer-list-filters.connect-desk-filters #customer-search{height:32px;min-height:32px;max-height:32px;flex:1 1 180px;max-width:240px;padding-left:10px;background-image:none}
+#customer-app .customer-list-filters.connect-desk-filters #customer-search{height:32px;min-height:32px;max-height:32px;flex:1 1 220px;min-width:150px;width:220px;max-width:300px;padding-left:10px;background-image:none}
 :is(.layout,.client-shell) table.connect-record-table thead th,#customer-app .customer-list-table thead th,#client-app #client-list-filters+.accounting-table-wrap thead th{background:#edf0f2;color:var(--desk-field-text);font-size:var(--desk-field-font-size);font-weight:var(--desk-field-font-weight);padding:8px 12px;white-space:nowrap;border-color:#e2e5e8}
 :is(.layout,.client-shell) table.connect-record-table thead th:first-child,#customer-app .customer-list-table thead th:first-child,#client-app #client-list-filters+.accounting-table-wrap thead th:first-child{border-radius:7px 0 0 7px}
 :is(.layout,.client-shell) table.connect-record-table thead th:last-child,#customer-app .customer-list-table thead th:last-child,#client-app #client-list-filters+.accounting-table-wrap thead th:last-child{border-radius:0 7px 7px 0}
