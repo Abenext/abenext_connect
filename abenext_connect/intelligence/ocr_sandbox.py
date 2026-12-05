@@ -68,7 +68,12 @@ def sandbox_runner(program, args, directory):
             cmd += ["--ro-bind", str(certs), str(certs)]
     cmd += ["--dev", "/dev", "--proc", "/proc",
             "--bind", str(root), "/work", "--chdir", "/work",
-            required["prlimit"], "--as=1073741824", "--cpu=25",
+            required["prlimit"],
+            # ClamAV loads the complete signed signature database before scanning.
+            # Give only the scanner additional bounded address space; OCR/PDF
+            # parsers retain the original 1 GiB limit.
+            "--as=3221225472" if program == "clamscan" else "--as=1073741824",
+            "--cpu=25",
             "--fsize=33554432", "--nofile=64", "--core=0", "--",
             required[program], *translated]
     try:
