@@ -368,7 +368,10 @@
     const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
       &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;
     const unchangedSuggestion=active.revision===0&&active.status==="Draft"&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot&&JSON.stringify(ocrResult)!==JSON.stringify(appliedResult);
-    if(ocrResult&&(pristine||unchangedSuggestion))applyOCR();
+    if(ocrResult&&(pristine||unchangedSuggestion)){
+      applyOCR();
+      if(el("master-snapshot").value)await populateMasterOptions();
+    }
     if(data.result?.screening==="No threat reported by local scanner"&&active.media_type==="application/pdf"&&!pageUrl&&!previewPending)requestPage(pageNumber);
     if(["Queued","Processing"].includes(ocrState)){
       const poll=()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(poll,1500);return;}perform(refreshOCR);};
@@ -388,6 +391,7 @@
     if(!active||!ocrResult)return;
     if(!await window.ConnectUI.confirm("Replace current editable fields and rows with OCR suggestions? Review them before saving."))return;
     applyOCR();
+    if(el("master-snapshot").value)await populateMasterOptions();
   }));
   async function refreshMasters() {
     if (!active) return;
