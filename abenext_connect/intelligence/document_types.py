@@ -1,5 +1,6 @@
 """Provider-neutral review schemas. Candidate routes are not posting commands."""
 from decimal import Decimal, InvalidOperation
+from datetime import date
 import re
 
 INVOICE = ("Reference", "Date", "Due Date", "Party", "Currency", "Subtotal", "Tax", "Total")
@@ -113,9 +114,125 @@ def _candidate(field, value):
     return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9./_-]{0,59}", value) else None
 
 
+# Invoices often have column headings above their values rather than
+# colon-delimited text. Keep this parser separate from statement extraction.
+INVOICE_KINDS = {kind for kind, schema in CATALOG.items() if schema[0] == INVOICE}
+INVOICE_ALIASES = {
+    **{field: ALIASES.get(field, ()) for field in INVOICE},
+    "Reference": (*ALIASES["Reference"], "invoice #", "invoice no.", "invoice num", "invoice #."),
+    "Subtotal": (*ALIASES["Subtotal"], "sub-total"),
+    "Tax": (*ALIASES["Tax"], "sales tax", "vat", "gst"),
+    "Total": (*ALIASES["Total"], "amount due", "balance due", "total due"),
+    "Party": ("bill to", "billed to", "customer", "vendor", "supplier", "student", "sold to", "issued to"),
+}
+_INVOICE_LABELS = sorted(
+    ((alias, field) for field, aliases in INVOICE_ALIASES.items() for alias in aliases),
+    key=lambda item: -len(item[0]),
+)
+_MONEY_TOKEN = r"-?(?:USD|CAD|AUD|NZD|GBP|EUR|PKR|US\$|CA\$|C\$|A\$|\$|£|€)?[ \t]*-?(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?"
+
+
+def _invoice_label(cell):
+    cell = cell.strip().rstrip(":").strip().casefold()
+    return next((field for alias, field in _INVOICE_LABELS if cell == alias), None)
+
+
+def _layout_cells(line):
+    return [(m.start(), m.group().strip()) for m in re.finditer(r"\S(?:.*?\S)?(?= {2,}|\t|$)", line.expandtabs(8))]
+
+
+def invoice_evidence(text):
+    """Collect explicit labels and aligned next-row values without guessing."""
+    candidates = {field: [] for field in INVOICE}
+    lines = text.replace("\r", "").split("\n")
+    for index, raw in enumerate(lines):
+        line = raw.expandtabs(8)
+        cells = _layout_cells(line)
+        for ci, (start, cell) in enumerate(cells):
+            field = _invoice_label(cell)
+            if field:
+                # Prefer a value on the same row in the next cell, unless it
+                # is another label or an unrelated table heading.
+                next_cell = cells[ci+1][1] if ci+1<len(cells) else ""
+                if next_cell and not _invoice_label(next_cell) and (field == "Party" or _invoice_candidate(field, next_cell) is not None):
+                    candidates[field].append(next_cell)
+                    continue
+                # A header row can contain other, unknown column labels.
+                # Match its value by column position, not by value order.
+                for following in lines[index+1:index+3]:
+                    if not following.strip():
+                        continue
+                    below = _layout_cells(following)
+                    limit = cells[ci+1][0] if ci+1<len(cells) else start+42
+                    aligned = [(abs(pos-start), value) for pos,value in below
+                               if start-3<=pos<limit and not _invoice_label(value)]
+                    if aligned:
+                        candidates[field].append(min(aligned)[1])
+                    break
+                continue
+            for alias, label_field in _INVOICE_LABELS:
+                match = re.fullmatch(re.escape(alias)+r"(?:[ \t]*[:#][ \t]*|[ \t]+)(.{1,100})", cell, re.I)
+                if match:
+                    candidates[label_field].append(match.group(1).strip())
+                    break
+    return candidates
+
+
+def _invoice_candidate(field, value):
+    if field in MONEY:
+        if not re.fullmatch(_MONEY_TOKEN, value):
+            return None
+        clean = re.sub(r"(?:USD|CAD|AUD|NZD|GBP|EUR|PKR|US\$|CA\$|C\$|A\$|\$|£|€|[ \t,])", "", value)
+        return _candidate(field, clean)
+    if field in ("Date", "Due Date"):
+        iso = _candidate(field, value)
+        if iso:
+            return iso
+        match = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", value)
+        if not match:
+            return None
+        first, second, year = map(int, match.groups())
+        # Only normalize a numeric date when its order is unambiguous.
+        if first <= 12 and second <= 12 and first != second:
+            return None
+        month, day = (second, first) if first > 12 else (first, second)
+        try:
+            return date(year, month, day).isoformat()
+        except ValueError:
+            return None
+    if field == "Party":
+        # Printed names are evidence, not verified QuickBooks ListIDs.
+        return None
+    return _candidate(field, value)
+
+
+def invoice_review_notes(text):
+    evidence = invoice_evidence(text)
+    notes = {}
+    for field in ("Date", "Due Date"):
+        dates = sorted(set(v for v in evidence[field]
+                           if re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", v)
+                           and _invoice_candidate(field, v) is None))
+        if dates:
+            notes[field] = dates[:5]
+    parties = sorted(set(v for v in evidence["Party"] if 2<=len(v)<=100
+                         and any(c.isalpha() for c in v) and all(ord(c)>=32 for c in v)))
+    if parties:
+        notes["Printed party (verify direction and master ID)"] = parties[:5]
+    return notes
+
+
 def review_fields(text, kind):
     if kind not in CATALOG:
         raise ValueError("Unsupported document review type")
+    if kind in INVOICE_KINDS:
+        values = {}
+        evidence = invoice_evidence(text)
+        for field, candidates in evidence.items():
+            normalized = {_invoice_candidate(field, v.strip()) for v in candidates}
+            if len(normalized) == 1 and None not in normalized:
+                values[field] = normalized.pop()
+        return values
     values = {}
     for field in CATALOG[kind][0]:
         candidates = []
