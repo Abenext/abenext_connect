@@ -217,7 +217,9 @@
           const select=picker.querySelector("select");
           if(!select.value&&active.revision===0&&active.status==="Draft"){
             if(!Array.from(select.options).some(o=>o.value===exact[0].list_id))select.append(new Option(exact[0].name,exact[0].list_id));
+            const wasAutomatic=appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot;
             select.value=exact[0].list_id;dirty=true;
+            if(wasAutomatic)appliedSnapshot=JSON.stringify(payload());
           }
         }
       }else if(exact.length>1)hints.push(k+": multiple exact matches; select manually");
@@ -690,6 +692,7 @@
     const fields=Object.values(ocrResult.field_candidates||{}).filter(Boolean).length;
     const rows=ocrResult.row_candidates?.rows?.length||0;
     el("review-notice").textContent=(fields||rows ? fields+" fields and "+rows+" rows suggested. Verify against the original and save manually." : "Document classified, but no reliable field values were extracted. Review the original or rerun OCR.")+(hints.length?" Confirm printed values: "+hints.join(" · "):"");
+    if(!rows&&fields)el("review-notice").textContent+=" No reliable item rows found; check the printed table. Missing values were not guessed.";
     appliedResult=ocrResult;appliedSnapshot=JSON.stringify(payload());dirty=true;controls();
   }
   async function refreshOCR() {
