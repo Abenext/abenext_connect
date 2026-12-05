@@ -31,6 +31,10 @@
     const headingText=node("div");
     const title=node("h2",spec.title), count=node("p","Loading records…");
     count.setAttribute("aria-live","polite");headingText.append(title,count);heading.append(headingText);
+    if(spec.files){
+      const context=byId("doc-library")?.querySelector(".review-library-context");
+      if(context){headingText.className="review-current-location";context.prepend(headingText);}
+    }
     let detail=null,detailTitle=null,openNew=null,back=null;
     if(spec.full){
       const targets=spec.full(select).filter(Boolean);
