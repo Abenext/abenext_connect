@@ -42,10 +42,9 @@
     "Folder is outside the verified folder":"This folder is outside the verified folder.",
     "Invalid folder navigation":"Invalid folder path. Return to the verified folder.",
     "Filename and document signature do not match":"The file content does not match its extension.",
-    "ShareFile download diagnostic is not enabled by the server operator.":"Document import is disabled on the server. Ask your administrator to enable the approved ShareFile download configuration.",
     "Only ordinary ShareFile files are supported":"Select a document, not a folder or other ShareFile item.",
     "Only PDF, PNG and JPEG files supported":"Select a PDF, PNG or JPEG document.",
-    "File exceeds 5 MiB diagnostic limit":"The selected document exceeds the 5 MiB import limit or is empty.",
+    "File exceeds 5 MiB diagnostic limit":"The selected document exceeds the 5 MiB download limit or is empty.",
     "Invalid ShareFile item ID":"Select a valid ShareFile document from Read files.",
     "File identity mismatch":"The selected item could not be verified. Refresh Read files.",
     "Unavailable or quarantined file":"The selected file is unavailable or quarantined.",
@@ -53,7 +52,7 @@
     "Choose a current file from the mapped folder preview":"Refresh Read files and choose a current document in the verified folder.",
     "Operator must approve ShareFile storage hosts":"The server administrator must approve the exact ShareFile storage hosts.",
     "ShareFile download failed; verify approved storage host and file access":"Download failed. Ask your administrator to check approved storage hosts and file access.",
-    "Connect the current configuration first":"Reconnect ShareFile before importing.",
+    "Connect the current configuration first":"Reconnect ShareFile before viewing or downloading.",
     "ShareFile mapping changed.":"The folder mapping changed. Verify the folder again.",
     "Remote file changed during download":"The remote file changed. Refresh Read files and retry.",
     "ShareFile request failed or response was invalid":"ShareFile could not verify the selected file. Check its permissions and retry."
@@ -107,7 +106,7 @@
     head.append(title,close);
     const viewer=document.createElement(data.mime==="application/pdf"?"iframe":"img");
     viewer.className="connect-sf-preview-content";viewer.src=previewUrl;
-    if(viewer.tagName==="IFRAME"){viewer.title=data.filename;viewer.setAttribute("sandbox","");}
+    if(viewer.tagName==="IFRAME"){viewer.title=data.filename;viewer.referrerPolicy="no-referrer";}
     else viewer.alt=data.filename;
     host.append(head,viewer);host.hidden=false;host.scrollIntoView({block:"nearest",behavior:"smooth"});
   }
