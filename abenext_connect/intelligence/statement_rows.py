@@ -53,11 +53,17 @@ def _split(line):
     return re.split(r" {2,}", line.strip())
 
 
-def _header(cells, allowed):
+INVOICE_HEADERS = {"Description": ("item description", "product description", "service description", "item", "product", "service", "services", "particulars", "item / description", "product / service", "product/service", "item/service"),
+                   "Quantity": ("qty.", "units", "hours"),
+                   "Rate": ("unit cost", "price", "unit rate", "price per unit"),
+                   "Amount": ("line amount", "extended price", "extended amount", "total price", "total", "net amount")}
+
+
+def _header(cells, allowed, kind=None):
     result = []
     for cell in cells:
         name = " ".join(cell.casefold().split())
-        matches = [field for field in allowed if name in ALIASES.get(field, ())]
+        matches = [field for field in allowed if name in ALIASES.get(field, ()) or (kind in INVOICE_KINDS and name in INVOICE_HEADERS.get(field, ()))]
         if len(matches) != 1:
             return None
         result.append(matches[0])
@@ -109,9 +115,11 @@ def _row(cells, header, kind):
         if bool(a and Decimal(a)) == bool(b and Decimal(b)):
             raise ValueError("Unclear card direction")
     else:
-        if not all(row[k] for k in ("Quantity","Rate","Amount")):
+        # Accept explicitly printed description/amount rows even if the
+        # source table does not have quantity or rate columns. Never invent them.
+        if not row["Amount"] or any(not row[k] for k in ("Quantity", "Rate") if k in header):
             raise ValueError("Incomplete invoice row")
-        if Decimal(row["Quantity"]) * Decimal(row["Rate"]) != Decimal(row["Amount"]):
+        if row["Quantity"] and row["Rate"] and Decimal(row["Quantity"]) * Decimal(row["Rate"]) != Decimal(row["Amount"]):
             raise ValueError("Line amount mismatch")
     return row
 
@@ -119,7 +127,7 @@ def _row(cells, header, kind):
 def suggest_rows(text, kind):
     if kind not in SUPPORTED:
         return {"rows": [], "skipped": 0, "header_found": False}
-    required = set(SUPPORTED[kind])
+    required = {"Description", "Amount"} if kind in INVOICE_KINDS else set(SUPPORTED[kind])
     allowed = set(CATALOG[kind][1]) & set(ALIASES)
     header = None
     found = False
@@ -136,13 +144,17 @@ def suggest_rows(text, kind):
             description_start = None
             continue
         cells = _split(line)
-        candidate = _header(cells, allowed)
+        candidate = _header(cells, allowed, kind)
         if candidate and required <= set(candidate):
             header = candidate
             description_start = None
             found = True
             continue
         if not header:
+            continue
+        if kind in INVOICE_KINDS and re.match(r"(?i)^\s*(?:sub[ -]?total|grand total|invoice total|total(?: amount| due)?|sales tax|tax|vat|gst|amount due|balance due|payment terms)(?:\s|:|$)", line):
+            header = None
+            description_start = None
             continue
         if len(cells) != len(header):
             # Fixed-width invoice descriptions can wrap on the next line.
