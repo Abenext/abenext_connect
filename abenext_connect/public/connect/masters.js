@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const recordCells=row=>Array.from(row.cells).filter(cell=>!cell.classList.contains("connect-select-cell"));
   const app=document.getElementById("master-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.master_request_api.";
   const admin=app.dataset.admin==="1";
@@ -63,12 +64,12 @@
     }
     const filters=[["master-provider-filter",1,"All providers"],["master-type-filter",2,"All types"],["master-status-filter",4,"All statuses"]];
     const lines=Array.from(body.querySelectorAll("tr[data-search]")).map(line=>[line,line.nextElementSibling]);
-    for(const [id,col,label] of filters){const field=el(id),previous=field.value,values=[...new Set(lines.map(([line])=>line.cells[col].textContent))].sort();field.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));field.value=values.includes(previous)?previous:"";}
+    for(const [id,col,label] of filters){const field=el(id),previous=field.value,values=[...new Set(lines.map(([line])=>recordCells(line)[col].textContent))].sort();field.replaceChildren(new Option(label,""),...values.map(v=>new Option(v,v)));field.value=values.includes(previous)?previous:"";}
     function filter(){
       const needle=el("master-search").value.trim().toLocaleLowerCase(),sort=el("master-sort").value;let matches=0;
-      const ordered=lines.slice();if(sort)ordered.sort((a,b)=>a[0].cells[0].textContent.localeCompare(b[0].cells[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
+      const ordered=lines.slice();if(sort)ordered.sort((a,b)=>recordCells(a[0])[0].textContent.localeCompare(recordCells(b[0])[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
       for(const [line,detail] of ordered){
-        const show=line.dataset.search.includes(needle)&&filters.every(([id,col])=>!el(id).value||line.cells[col].textContent===el(id).value);
+        const show=line.dataset.search.includes(needle)&&filters.every(([id,col])=>!el(id).value||recordCells(line)[col].textContent===el(id).value);
         line.hidden=!show;if(!show){detail.hidden=true;line.querySelector("button").textContent="Open";}if(show)matches++;body.append(line,detail);
       }
       empty.hidden=matches>0;
