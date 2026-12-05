@@ -81,3 +81,9 @@ class DocumentTypesTests(unittest.TestCase):
         text = "Subtotal: 680\nTax: 680\nTotal: 680"
         self.assertEqual(review_fields(text, "Vendor Bill")["Tax"], "680.00")
         self.assertIn("Amount check", invoice_review_notes(text))
+
+    def test_party_roles_remain_separate(self):
+        notes = invoice_review_notes("INVOICE\nStudent:\nExample Restaurant\nSupplier: Example Training\nTotal: 680")
+        self.assertEqual(notes["Printed customer"], ["Example Restaurant"])
+        self.assertEqual(notes["Printed vendor"], ["Example Training"])
+        self.assertNotIn("Party", review_fields("Student: Example Restaurant\nTotal: 680", "Sales Invoice"))
