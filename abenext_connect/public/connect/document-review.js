@@ -10,6 +10,8 @@
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
+  const folderBase="/api/method/abenext_connect.intelligence.folder_api.";
+  let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
@@ -18,6 +20,9 @@
     for (const id of actions) el(id).disabled = busy;
     el("doc-download").disabled = busy || !active || !originalBlob;
     el("doc-back").disabled=busy;
+    el("doc-new-folder").disabled=busy||!el("doc-company").value;
+    for(const node of el("doc-folder-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
+    for(const node of document.querySelectorAll("#doc-folder-path button,#doc-folder-list button"))node.disabled=busy;
     el("doc-upload").disabled = busy || !el("doc-upload-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
@@ -62,6 +67,11 @@
     } else url += "?" + new URLSearchParams(data);
     const response = await window.ConnectUI.request(url, options);
     if (!response.ok) {
+      if(endpoint===folderBase){
+        const known=["Enter a folder name.","Use a folder name of 1–80 characters without path separators or special characters.","Invalid folder.","Folder is outside the selected company.","Company configuration changed. Reload first.","Folder depth limit reached.","A folder with this name already exists here.","Company folder limit reached.","Document belongs to another company.","Document folder changed. Refresh files first."];
+        let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
+        throw Error(known.find(message=>messages.includes(message))||"Folder request failed. Refresh files and check server logs.");
+      }
       if(endpoint === ocrBase) {
         const known = ["Confirm authorized local OCR test and supported language.","Invalid OCR mode.","Full-document scanner and worker are not verified.","Isolated OCR worker is not enabled by the server operator.","Draft changed. Reopen it before saving.","Submitted or approved review is locked.","Company configuration changed.","Another OCR test is active.","OCR queue unavailable.","Complete screened OCR before viewing PDF pages.","Document changed. Rerun screened OCR before preview.","PDF preview page is outside the screened range.","PDF preview queue unavailable.","Verified OCR worker is required for PDF preview."];
         let messages=[];
@@ -78,7 +88,7 @@
     if (busy) return;
     busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch(error){if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    catch(error){if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
     finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
@@ -103,9 +113,44 @@
       ...rows.map(row => new Option(row.business_name + " · " + row.company_hint, row.name)));
     if(rows.length===1){el("doc-company").value=rows[0].name;await refresh();}
   }
+  function folderChain(id){
+    const chain=[],seen=new Set();
+    while(id&&chain.length<8&&!seen.has(id)){
+      const row=folders.find(f=>f.name===id);if(!row)break;
+      seen.add(id);chain.unshift(row);id=row.parent_folder||"";
+    }
+    return chain;
+  }
+  function folderLabel(id){return ["Files",...folderChain(id).map(f=>f.folder_name)].join(" / ");}
+  function browseFolder(id){
+    if(busy)return;
+    perform(async()=>{if(!await discard())return;reset();currentFolder=id;await refresh();el("doc-status").textContent="";});
+  }
+  function renderFolders(){
+    const path=el("doc-folder-path"),list=el("doc-folder-list");
+    path.replaceChildren();list.replaceChildren();
+    const chain=[{name:"",folder_name:"Files"},...folderChain(currentFolder)];
+    for(const [index,row] of chain.entries()){
+      if(index){const sep=document.createElement("span");sep.textContent="/";sep.setAttribute("aria-hidden","true");path.append(sep);}
+      const button=document.createElement("button");button.type="button";button.textContent=row.folder_name;
+      if(row.name===currentFolder)button.setAttribute("aria-current","location");
+      button.addEventListener("click",()=>browseFolder(row.name));path.append(button);
+    }
+    const children=folders.filter(row=>(row.parent_folder||"")===currentFolder);
+    for(const row of children){
+      const button=document.createElement("button");button.type="button";button.className="review-folder-tile";
+      const icon=document.createElement("span");icon.className="review-folder-glyph";icon.setAttribute("aria-hidden","true");
+      const label=document.createElement("span");label.textContent=row.folder_name;
+      button.append(icon,label);button.title=row.folder_name;button.addEventListener("click",()=>browseFolder(row.name));list.append(button);
+    }
+    list.hidden=!children.length;controls();
+  }
   async function refresh(selected = "") {
     const cfg = el("doc-company").value;
-    const rows = cfg ? await rpc("list_documents", {configuration:cfg}) : [];
+    folders=cfg?await rpc("list_folders",{configuration:cfg},false,folderBase):[];
+    if(currentFolder&&!folders.some(f=>f.name===currentFolder))currentFolder="";
+    renderFolders();
+    const rows = cfg ? await rpc("list_documents", {configuration:cfg,folder:currentFolder}) : [];
     el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
       ...rows.map(row=>{
         const option=new Option(row.original_name+" · "+row.review_status,row.name);
@@ -358,7 +403,7 @@
   }
   el("doc-company").addEventListener("change", async () => {
     if (!(await discard())) { el("doc-company").value = active ? active.configuration : ""; return; }
-    perform(async () => { reset(); await refresh(); });
+    perform(async () => { reset();currentFolder=""; await refresh(); });
   });
   el("doc-saved").connectDelete = (name, label, report) => perform(async () => {
     if (dirty) { report("Save or discard unsaved changes first."); return; }
@@ -386,12 +431,48 @@
     if(!await discard())return;
     reset();el("doc-saved").value="";await refresh();el("doc-library").scrollIntoView({block:"start",behavior:"auto"});
   }));
+  const folderDialog=el("doc-folder-dialog");
+  function openFolderDialog(mode,name="",label=""){
+    if(busy||!el("doc-company").value||folderDialog.open)return;
+    folderMode=mode;moveDocument=mode==="move"?{name,label,source:currentFolder}:null;
+    el("doc-folder-title").textContent=mode==="move"?"Move file":"New folder";
+    el("doc-folder-context").textContent=mode==="move"?label:"Create in "+folderLabel(currentFolder);
+    el("doc-folder-create-fields").hidden=mode!=="create";el("doc-folder-move-fields").hidden=mode!=="move";
+    el("doc-folder-name").value="";el("doc-folder-status").textContent="";
+    el("doc-folder-target").replaceChildren(new Option("Files (root)",""),...folders.map(f=>new Option(folderLabel(f.name),f.name)));
+    el("doc-folder-target").value=currentFolder;
+    el("doc-folder-submit").textContent=mode==="move"?"Move file":"Create folder";
+    controls();folderDialog.showModal();(mode==="move"?el("doc-folder-target"):el("doc-folder-name")).focus();
+  }
+  el("doc-new-folder").addEventListener("click",()=>openFolderDialog("create"));
+  el("doc-saved").connectMove=(name,label)=>openFolderDialog("move",name,label);
+  for(const id of ["doc-folder-cancel","doc-folder-dismiss"])el(id).addEventListener("click",()=>{if(!busy)folderDialog.close();});
+  folderDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
+  el("doc-folder-name").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();el("doc-folder-submit").click();}});
+  el("doc-folder-submit").addEventListener("click",()=>perform(async()=>{
+    if(!folderDialog.open)return;
+    const configuration=el("doc-company").value;
+    if(folderMode==="create"){
+      const name=el("doc-folder-name").value.trim();
+      if(!name)throw Error("Enter a folder name.");
+      await rpc("create",{configuration,folder_name:name,parent:currentFolder},true,folderBase);
+    }else{
+      if(!moveDocument)return;
+      const target=el("doc-folder-target").value;
+      if(target===moveDocument.source)throw Error("Choose a different destination.");
+      await rpc("move",{configuration,name:moveDocument.name,target,expected_folder:moveDocument.source},true,folderBase);
+    }
+    folderDialog.close();await refresh();
+    window.ConnectUI.notify(folderMode==="create"?"Folder created.":"File moved.","success");
+  }));
   el("doc-saved").connectBeforeChoose = discard;
   el("doc-saved").addEventListener("change", async () => {
     if (!el("doc-saved").connectSelectionApproved && !(await discard())) { el("doc-saved").value = active ? active.name : ""; return; }
     perform(async () => { const name = el("doc-saved").value; if (name) await show(await rpc("open_document", {name})); else reset(); });
   });
   const uploadDialog=el("doc-upload-panel");
+  function uploadDestination(){el("doc-upload-destination").textContent="Upload to: "+(el("doc-upload-company").value===el("doc-company").value?folderLabel(currentFolder):"Files (root)");}
+  el("doc-upload-company").addEventListener("change",uploadDestination);
   el("doc-saved").connectOpenCreate=()=>{
     if(busy||uploadDialog.open)return;
     const company=el("doc-company"), choice=el("doc-upload-company");
@@ -399,7 +480,7 @@
     choice.value=company.value;
     if(!choice.value&&choice.options.length===2)choice.selectedIndex=1;
     el("doc-upload-status").textContent="";
-    controls();
+    uploadDestination();controls();
     uploadDialog.showModal();
     (choice.value?el("doc-file"):choice).focus();
   };
@@ -432,15 +513,15 @@
     if(!configuration)throw Error("Select a QuickBooks configuration.");
     if (!file || file.size > 5*1024*1024 || !file.size || !el("doc-consent").checked) throw Error("Select an authorized file up to 5 MiB.");
     el("doc-upload-status").textContent="Uploading document…";
-    const doc = await rpc("upload", {configuration,filename:file.name,
+    const folder=configuration===el("doc-company").value?currentFolder:"";
+    const doc = await rpc("upload", {configuration,folder,filename:file.name,
       content_base64:await encoded(file),confirmation:"AUTHORIZED_TEST_DOCUMENT"}, true);
     // The draft is already saved: close the upload dialog before refreshing
     // the list, so a subsequent display error cannot invite duplicate upload.
     uploadDialog.close();
-    reset();el("doc-company").value=configuration;
-    el("doc-status").textContent="Document uploaded.";
-    await refresh();el("doc-status").textContent="Document uploaded. Select the filename to open its review.";
-    window.ConnectUI.notify("Document uploaded.","success");
+    reset();el("doc-company").value=configuration;currentFolder=doc.library_folder||"";
+    await refresh();const message=currentFolder!==folder?"Document already exists in "+folderLabel(currentFolder)+". Open the existing file or move it.":"Document uploaded. Select the filename to open its review.";
+    el("doc-status").textContent=message;window.ConnectUI.notify(message,"success");
   }));
   function downloadBlob(blob,filename){
     const url=URL.createObjectURL(blob),link=document.createElement("a");
