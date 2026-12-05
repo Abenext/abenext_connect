@@ -275,3 +275,19 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .review-drop-zone input[type=file]{border:0;background:transparent;padding:6px 0}
 #review-app .review-drop-zone.is-dragging{background:#eaf3fc;border-color:#467fb6;outline:2px solid #c5d8ed}
 @media(max-width:650px){#review-app .review-file-library{padding:14px}#review-app .review-library-context{flex-direction:column;align-items:stretch}}
+
+/* Private document library: folder navigation and logical placement. */
+#review-app .review-folder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:8px 0;border-top:1px solid #eef0f2;border-bottom:1px solid #eef0f2}
+#review-app #doc-folder-path{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;color:#667085}
+#review-app #doc-folder-path button{background:transparent;border:0;padding:5px 7px;min-height:30px;color:#344054;overflow-wrap:anywhere}
+#review-app #doc-folder-path button[aria-current=location]{font-weight:700;color:#c30b49}
+#review-app .review-folder-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:10px;margin-bottom:20px}
+#review-app .review-folder-list[hidden],#review-app #doc-folder-create-fields[hidden],#review-app #doc-folder-move-fields[hidden]{display:none!important}
+#review-app button.review-folder-tile{display:flex;align-items:center;gap:10px;min-height:58px;padding:10px 12px;border-color:#e1e6ed;background:#fafbfc;text-align:left;overflow-wrap:anywhere}
+#review-app button.review-folder-tile:hover:not(:disabled){background:#f1f6fc;border-color:#9bb8d8}
+#review-app .review-folder-glyph{display:inline-block;width:27px;height:19px;position:relative;background:#f0ba53;border:1px solid #d5a041;border-radius:3px;flex:none}
+#review-app .review-folder-glyph::before{content:"";position:absolute;left:1px;top:-6px;width:12px;height:6px;background:#f0ba53;border:1px solid #d5a041;border-bottom:0;border-radius:3px 3px 0 0}
+#review-app button.connect-document-move{font-size:11px;padding:4px 8px;min-height:30px;margin-left:6px;vertical-align:middle}
+#review-app #doc-folder-dismiss{padding:0;width:34px;height:34px;font-size:22px}
+#review-app #doc-folder-dialog input,#review-app #doc-folder-dialog select{width:100%;box-sizing:border-box}
+#review-app #doc-folder-status{font-size:13px;overflow-wrap:anywhere}
