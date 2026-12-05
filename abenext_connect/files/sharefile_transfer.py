@@ -15,7 +15,7 @@ from .integrity import safe_name
 from abenext_connect.intelligence.draft_policy import MAX_FILE, MIME_TYPES
 
 
-def file_metadata(payload, expected):
+def file_metadata(payload, expected, *, allow_other_types=False):
     if not isinstance(payload,dict) or sf.item_id(payload.get("Id"))!=expected:
         raise ValueError("File identity mismatch")
     typ=payload.get("odata.type","")
@@ -23,7 +23,7 @@ def file_metadata(payload, expected):
     if typ not in ("ShareFile.Api.Models.File","#ShareFile.Api.Models.File") and not metadata.endswith("/ShareFile.Api.Models.File@Element"):
         raise ValueError("Only ordinary ShareFile files are supported")
     filename=safe_name(payload.get("FileName") or payload.get("Name"))
-    if PurePath(filename).suffix.lower() not in MIME_TYPES:
+    if not allow_other_types and PurePath(filename).suffix.lower() not in MIME_TYPES:
         raise ValueError("Only PDF, PNG and JPEG files supported")
     size=payload.get("FileSizeBytes")
     if type(size) is not int or not 0<size<=MAX_FILE:
