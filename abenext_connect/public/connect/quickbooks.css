@@ -71,3 +71,33 @@
 #qb-app .qb-inline-steps .connect-workflow-content .connect-field-row{margin-top:6px}
 #qb-app .qb-inline-steps .connect-workflow-content .qb-live-counts span{background:none;padding:0}
 @media(max-width:650px){#qb-app .qb-inline-steps .connect-workflow-content{padding:10px}#qb-app .qb-inline-steps>li{gap:6px}}
+
+/* Compact company preferences and workflow actions; preserve live state and feedback. */
+#qb-app .qb-preferences-row{grid-template-columns:minmax(0,2fr) minmax(160px,1fr);align-items:start;margin:14px 0 16px}
+#qb-app .qb-preferences-row .qb-master-types{border:0;padding:0;margin:0;min-width:0}
+#qb-app .qb-master-types legend{padding:0;margin:0 0 8px;font-size:13px;font-weight:550;color:#52606d}
+#qb-app .qb-master-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
+#qb-app .qb-grid .qb-master-options .qb-check{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:400;color:#263442;line-height:20px}
+#qb-app .qb-grid .qb-check input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;margin:2px 0 0;padding:0;accent-color:#c30b49}
+#qb-app .qb-grid .qb-master-options input[type=checkbox]{margin:0}
+#qb-app .qb-grid .qb-connection-fields .qb-check{display:flex;align-items:flex-start;gap:8px;font-weight:400}
+#qb-app #probe-live[data-state=idle] .qb-live-heading{display:none}
+#qb-app .qb-live-heading{align-items:center;gap:8px;margin:0 0 8px}
+#qb-app .qb-live-heading .qb-live-label{display:none}
+#qb-app .qb-live-heading h3{font:600 13px/20px Inter,system-ui,sans-serif;letter-spacing:0;margin:0;color:var(--live-color)}
+#qb-app .qb-live-heading p{font-size:12px;line-height:18px;margin:0}
+#qb-app .qb-live-heading p:empty{display:none}
+#qb-app .qb-live-icon{width:22px;height:22px;flex:0 0 22px;font-size:13px}
+#qb-app #schedule-live .qb-live-heading h3{display:none}
+#qb-app .qb-inline-steps{margin-top:4px}
+#qb-app .qb-grid .qb-actions,#qb-app .qb-grid .doc-actions{gap:8px;align-items:center}
+#qb-app .qb-grid button:not(.connect-service-jump):not(.qb-link-action):not(.connect-table-icon):not(.connect-table-more):not(.connect-ui-working):not(.connect-record-name):not(.connect-filter-clear),#qb-app .qb-grid .doc-actions a.cta{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 14px;border:1px solid #d6dce3;border-radius:6px;background:#fff;color:#344054;font:600 13px/18px Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 1px 2px #17263f0a;cursor:pointer}
+#qb-app .qb-grid button.cta:not(.connect-ui-working),#qb-app .qb-grid .doc-actions a.cta,#qb-app .qb-grid #schedule-enable:not(.connect-ui-working),#qb-app .qb-grid #download-qwc:not(.connect-ui-working),#qb-app .qb-grid #schedule-download:not(.connect-ui-working){background:#c30b49;border-color:#c30b49;color:#fff}
+#qb-app .qb-grid button:not(.connect-service-jump):not(.qb-link-action):not(.connect-table-icon):not(.connect-table-more):not(.connect-ui-working):not(.connect-record-name):not(.connect-filter-clear):hover:not(:disabled){background:#f1f4f7;border-color:#aeb9c7;color:#17263f}
+#qb-app .qb-grid button.cta:not(.connect-ui-working):hover:not(:disabled),#qb-app .qb-grid .doc-actions a.cta:hover,#qb-app .qb-grid #schedule-enable:not(.connect-ui-working):hover:not(:disabled),#qb-app .qb-grid #download-qwc:not(.connect-ui-working):hover:not(:disabled),#qb-app .qb-grid #schedule-download:not(.connect-ui-working):hover:not(:disabled){background:#a4083c;border-color:#a4083c;color:#fff}
+#qb-app .qb-grid :is(#schedule-disable,#stop-probe):not(.connect-ui-working){color:#b42318;background:#fff;border-color:#efc8c5}
+#qb-app .qb-grid :is(#schedule-disable,#stop-probe):not(.connect-ui-working):hover:not(:disabled){background:#fff1f0;border-color:#d98d86;color:#9b2017}
+#qb-app .qb-grid button:not(.connect-ui-working):disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
+#qb-app .qb-grid button:focus-visible,#qb-app .qb-grid a.cta:focus-visible{outline:2px solid #c30b49;outline-offset:2px}
+@media(max-width:760px){#qb-app .qb-preferences-row{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:400px){#qb-app .qb-master-options{grid-template-columns:minmax(0,1fr)}}
