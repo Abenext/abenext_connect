@@ -1,4 +1,4 @@
-.qb-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:1rem;align-items:start}.qb-grid label{display:block;font-weight:600;margin:.9rem 0 .35rem}.qb-grid input:not([type=checkbox]),.qb-grid select{width:100%}.qb-grid fieldset{border:1px solid var(--border);border-radius:.5rem;margin:0;padding:.6rem 1rem}.qb-grid .qb-check{display:flex;align-items:center;gap:.6rem;font-weight:400;margin:.5rem 0}.qb-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.qb-status{display:inline-block;border:1px solid var(--border);border-radius:.5rem;padding:.5rem .8rem}.qb-grid ul{padding-left:1.3rem}.qb-grid li{margin:.5rem 0}#qb-message{overflow-wrap:anywhere}@media(max-width:850px){.qb-grid{grid-template-columns:1fr}}
+.qb-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:1rem;align-items:start}.qb-grid label{display:block;font-size:var(--desk-field-font-size,13px);font-weight:var(--desk-field-font-weight,600);color:var(--desk-field-text,#123b70);margin:.9rem 0 .35rem}.qb-grid input:not([type=checkbox]),.qb-grid select{width:100%}.qb-grid fieldset{border:1px solid var(--border);border-radius:.5rem;margin:0;padding:.6rem 1rem}.qb-grid .qb-check{display:flex;align-items:center;gap:.6rem;font-weight:400;margin:.5rem 0}.qb-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.qb-status{display:inline-block;border:1px solid var(--border);border-radius:.5rem;padding:.5rem .8rem}.qb-grid ul{padding-left:1.3rem}.qb-grid li{margin:.5rem 0}#qb-message{overflow-wrap:anywhere}@media(max-width:850px){.qb-grid{grid-template-columns:1fr}}
 
 /* Diagnostic progress reflects actual server states, never a fabricated percent. */
 #qb-app .qb-live{border:0;background:transparent;padding:0;margin:0;--live-color:#526178}
@@ -50,9 +50,9 @@
 /* Compact company preferences and workflow actions; preserve live state and feedback. */
 #qb-app .qb-preferences-row{grid-template-columns:minmax(0,2fr) minmax(160px,1fr);align-items:start;margin:14px 0 16px}
 #qb-app .qb-preferences-row .qb-master-types{border:0;padding:0;margin:0;min-width:0}
-#qb-app .qb-master-types legend{padding:0;margin:0 0 8px;font-size:13px;font-weight:550;color:#52606d}
+#qb-app .qb-master-types legend{padding:0;margin:0 0 8px;font-size:var(--desk-field-font-size,13px);font-weight:var(--desk-field-font-weight,550);color:var(--desk-field-text,#123b70)}
 #qb-app .qb-master-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
-#qb-app .qb-grid .qb-master-options .qb-check{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:400;color:#263442;line-height:20px}
+#qb-app .qb-grid .qb-master-options .qb-check{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--desk-field-font-size,13px);font-weight:var(--desk-field-font-weight,400);color:var(--desk-field-text,#123b70);line-height:20px}
 #qb-app .qb-grid .qb-check input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;margin:2px 0 0;padding:0;accent-color:var(--desk-accent,#c30b49)}
 #qb-app .qb-grid .qb-master-options input[type=checkbox]{margin:0}
 #qb-app .qb-grid .qb-connection-fields .qb-check{display:flex;align-items:flex-start;gap:8px;font-weight:400}
