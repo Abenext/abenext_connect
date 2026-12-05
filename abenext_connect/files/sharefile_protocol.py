@@ -135,7 +135,13 @@ def children(payload):
         if identity in seen or not isinstance(name,str) or not 1<=len(name)<=240:
             raise ValueError("Invalid or duplicated child")
         seen.add(identity)
-        typ=str(row.get("odata.type",""))
+        typ=str(row.get("odata.type") or row.get("@odata.type") or "")
+        if not typ:
+            metadata=str(row.get("odata.metadata") or row.get("@odata.context") or "")
+            for kind in ("File","Folder"):
+                if metadata.endswith("/ShareFile.Api.Models."+kind+"@Element"):
+                    typ="ShareFile.Api.Models."+kind
+                    break
         result.append({"id":identity,"name":name,
                        "type":typ.rsplit(".",1)[-1] if typ else "Unknown",
                        "size":row.get("FileSizeBytes") if type(row.get("FileSizeBytes")) is int else None})
