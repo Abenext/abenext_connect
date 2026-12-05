@@ -1,17 +1,17 @@
 /* One compact, clickable section treatment for the Connect workspace. */
-.layout details.connect-section,.client-shell details.connect-section{box-sizing:border-box;min-width:0;border:1px solid #dce4ef;background:#fff;border-radius:10px;margin:0 0 12px;padding:0;overflow:visible;box-shadow:none}
-.layout details.connect-section>summary,.client-shell details.connect-section>summary{box-sizing:border-box;display:flex;align-items:center;gap:14px;min-height:58px;padding:12px 16px;list-style:none;cursor:pointer;color:#142138;font-size:14px;font-weight:650;border-radius:10px}
+.layout details.connect-section,.client-shell details.connect-section{box-sizing:border-box;min-width:0;border:1px solid #dce4ef;background:#fff;border-radius:7px;margin:0 0 10px;padding:0;overflow:visible;box-shadow:none}
+.layout details.connect-section>summary,.client-shell details.connect-section>summary{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:42px;padding:9px 14px;list-style:none;cursor:pointer;color:#263442;font-size:13px;font-weight:600;border-radius:7px}
 details.connect-section>summary::-webkit-details-marker{display:none}
 details.connect-section>summary::marker{content:""}
 .layout details.connect-section>summary:hover,.client-shell details.connect-section>summary:hover{background:#f7f9fc}
 details.connect-section>summary:focus-visible{outline:2px solid #c30b49;outline-offset:2px}
-.layout details.connect-section[open]>summary,.client-shell details.connect-section[open]>summary{border-bottom:1px solid #e5ebf2;border-radius:10px 10px 0 0;background:#fafbfc}
+.layout details.connect-section[open]>summary,.client-shell details.connect-section[open]>summary{border-bottom:1px solid #e5ebf2;border-radius:7px 7px 0 0;background:#f5f7f8}
 .connect-section-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
-.connect-section-copy strong{font-size:15px;font-weight:700;line-height:1.4}
+.connect-section-copy strong{font-size:13px;font-weight:600;line-height:1.4}
 .connect-section-copy small{font-size:12px;color:#64748b;font-weight:400;line-height:1.4}
 .connect-section-chevron{display:block;flex:0 0 9px;width:9px;height:9px;border-right:2px solid #64748b;border-bottom:2px solid #64748b;transform:rotate(45deg);margin:0 3px 4px 2px;transition:transform .15s}
 details[open]>summary>.connect-section-chevron{transform:rotate(225deg);margin-bottom:0}
-.layout details.connect-section>.connect-section-body,.client-shell details.connect-section>.connect-section-body{box-sizing:border-box;min-width:0;padding:16px;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+.layout details.connect-section>.connect-section-body,.client-shell details.connect-section>.connect-section-body{box-sizing:border-box;min-width:0;padding:14px;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none}
 .connect-section-state{font-size:12px;font-weight:600;color:#64748b;max-width:44%;text-align:right;overflow-wrap:anywhere}
 .connect-section-state[data-state=success]{color:#187447}
 .connect-section-state[data-state=running],.connect-section-state[data-state=waiting]{color:#b00d43}
@@ -20,7 +20,7 @@ details[open]>summary>.connect-section-chevron{transform:rotate(225deg);margin-b
 .connect-section-state[data-state=success]::before{content:"✓";margin-right:5px}
 .layout .connect-section-service-heading{display:flex;align-items:center;flex:1;min-width:0;margin:0;gap:12px}
 .layout .connect-section-service-heading .connect-step-number{width:28px;height:28px;min-width:28px;font-size:13px;border-radius:50%}
-.layout .connect-section-service-heading h2{font-size:15px;margin:0 0 3px}
+.layout .connect-section-service-heading h2{font-size:13px;margin:0 0 3px}
 .layout .connect-section-service-heading p{font-size:12px;line-height:1.4;margin:0;color:#64748b;font-weight:400}
 .connect-section .connect-service-step-status{white-space:normal;text-align:right;max-width:30%;margin-left:auto;align-self:center}
 .layout .connect-section-sub>summary{min-height:42px;padding:9px 12px}
@@ -29,10 +29,6 @@ details[open]>summary>.connect-section-chevron{transform:rotate(225deg);margin-b
 .layout details.connect-advanced>summary:hover{color:#b00d43}
 #qb-app .qb-grid>article{padding:0;background:transparent;border:0;box-shadow:none;margin:0}
 #qb-app .qb-grid .connect-section{margin:0 0 12px}
-#qb-app .qb-workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:20px;align-items:start;margin-top:14px}
-#qb-app .qb-workspace-controls,#qb-app .qb-workspace-progress{min-width:0}
-#qb-app .qb-workspace .qb-live{margin:0;padding:16px}
-#qb-app .qb-workspace-controls>.qb-actions:first-child{margin-top:0}
 #qb-app .qb-grid .qb-help{font-size:13px;line-height:1.5;color:#526178;margin:0 0 12px}
 #qb-app .qb-grid .qb-help-details{padding:8px 12px;margin:8px 0 12px;font-size:12px}
 #qb-app .qb-grid .qb-help-details summary{font-size:12px}
@@ -48,6 +44,5 @@ details[open]>summary>.connect-section-chevron{transform:rotate(225deg);margin-b
 #qb-app #qb-history-section .connect-record-directory{margin-bottom:8px}
 #qb-app #qb-history-section #snapshot-results:empty + .qb-actions{display:none}
 @keyframes connect-section-spin{to{transform:rotate(360deg)}}
-@media(max-width:1050px){#qb-app .qb-workspace{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:650px){.layout details.connect-section>summary,.client-shell details.connect-section>summary{padding:10px 12px;gap:8px}.connect-section-copy small{font-size:11px}.connect-section-state{font-size:11px}.layout details.connect-section>.connect-section-body,.client-shell details.connect-section>.connect-section-body{padding:12px}.layout .connect-section-service-heading{flex-wrap:wrap}}
+@media(max-width:650px){.layout details.connect-section>summary,.client-shell details.connect-section>summary{padding:9px 12px;gap:8px}.connect-section-copy small{font-size:11px}.connect-section-state{font-size:11px}.layout details.connect-section>.connect-section-body,.client-shell details.connect-section>.connect-section-body{padding:12px}.layout .connect-section-service-heading{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.connect-section-chevron{transition:none}.connect-section-state[data-state=running]::before{animation:none}}
