@@ -43,9 +43,11 @@ def _normalize(value):
 @frappe.whitelist(methods=["GET"])
 def search(name, snapshot, kind, query):
     doc = drafts._doc(name)
-    if kind not in KINDS or not isinstance(query, str) or not 2 <= len(query.strip()) <= 140:
-        frappe.throw("Choose master type and enter 2–140 characters.", frappe.ValidationError)
+    if kind not in KINDS or not isinstance(query, str) or len(query.strip()) > 140 or len(query.strip()) == 1:
+        frappe.throw("Choose master type and enter 2–140 characters or leave search blank.", frappe.ValidationError)
     cfg=frappe.get_doc("Abenext Connect QB Configuration",doc.configuration)
+    if str(cfg.modified)!=doc.configuration_revision:
+        frappe.throw("Company configuration changed.", frappe.ValidationError)
     if cfg.provider=="Online":
         from abenext_connect.finance import online_snapshot_access
         snap,records=drafts._validate(online_snapshot_access.load,doc,snapshot)
