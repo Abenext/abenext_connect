@@ -37,11 +37,12 @@
       select.disabled=disabled||!el("master-snapshot").value||!picker.dataset.masterPicker;
     }
     el("review-refresh-masters").disabled=busy||!active;
+    for(const id of ["review-choose-sale","review-choose-bill"])el(id).disabled=busy||!!locked||!active;
     for(const node of el("review-new-party").querySelectorAll("input,select,button"))node.disabled=busy||!!locked||!active;
-    el("review-new-party-submit").disabled=busy||!!locked||!active||!el("master-snapshot").value;
+    el("review-new-party-submit").disabled=busy||!!locked||!active||!el("master-snapshot").value||el("review-new-party-status").dataset.success==="1";
     if(active){
       const hasSnapshot=!!el("master-snapshot").value;
-      el("review-master-status").textContent=hasSnapshot?"Saved master snapshot selected. Choose an Item, Account or Party.":"No master snapshot selected. Refresh masters or capture QuickBooks masters for this company.";
+      el("review-master-status").textContent=hasSnapshot?"Saved masters available":"No saved masters. Refresh or capture QuickBooks masters.";
       el("review-master-capture").hidden=hasSnapshot;
     }
     if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = true;
@@ -83,7 +84,7 @@
   function reset() {
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
-    el("review-new-party").hidden=true;
+    if(el("review-new-party").open)el("review-new-party").close();
     if(pageUrl) URL.revokeObjectURL(pageUrl);
     pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
@@ -127,8 +128,10 @@
     el("review-new-party-email").value="";
     el("review-new-party-phone").value="";
     el("review-new-party-status").textContent="";
-    el("review-new-party").hidden=false;
+    delete el("review-new-party-status").dataset.success;
+    el("review-new-party-title").textContent="New "+kind.toLowerCase();
     controls();
+    if(!el("review-new-party").open)el("review-new-party").showModal();
     el("review-new-party-name").focus();
   }
   async function suggestPartyOptions(){
@@ -177,7 +180,7 @@
     }
     const printed=kind?partySearchName(kind):printedParty();
     if(!printed)return;
-    picker.querySelector(".connect-review-picker-hint").textContent="Printed party: "+printed+(hints.length?" · "+hints.join(" · "):" · No unique exact match. Search or propose a new party.")+(!kind?" · Confirm document type before selecting.":"");
+    picker.querySelector(".connect-review-picker-hint").textContent=(hints.length?hints.join(" · "):"No unique exact match. Search or add a party.")+(!kind?" · Choose Sales Invoice or Vendor Bill above.":"");
     controls();
   }
   function masterPicker(kind, field, value="", id=""){
@@ -212,10 +215,17 @@
     select.addEventListener("change",()=>{dirty=true;controls();});
     box.append(query,load,select,hint);
     if(field==="Party"){
+      const evidence=document.createElement("div");evidence.className="review-party-evidence";
+      const title=document.createElement("span");title.textContent="Detected on document";
+      const name=document.createElement("strong");name.textContent=partySearchName(kind||"Customer")||printedParty()||"Not detected";
+      evidence.append(title,name);box.prepend(evidence);
+      if(!kind){query.hidden=true;load.hidden=true;select.hidden=true;}
+      const buttons=document.createElement("div");buttons.className="review-party-actions";
       for(const k of (kind?[kind]:["Customer","Vendor"])){
         const create=document.createElement("button");create.type="button";create.textContent="+ New "+k;create.className="connect-new-party-action";
-        create.addEventListener("click",()=>openPartyProposal(k));box.append(create);
+        create.addEventListener("click",()=>openPartyProposal(k));buttons.append(create);
       }
+      box.append(buttons);
     }
     return box;
   }
@@ -242,12 +252,14 @@
     const schema = active.catalog[kind];
     el("accounting-type").value = kind;
     el("accounting-type").dataset.current = kind;
+    el("review-direction-actions").hidden=kind!=="Invoice (direction unverified)";
     el("accounting-route").textContent = "QuickBooks review: " + schema.quickbooks_review;
     el("accounting-fields").replaceChildren(...schema.fields.map((field,i) => {
       const label = document.createElement("label");
       if(field==="Party"&&schema.columns.includes("QuickBooks Item/Account")){
-        label.textContent=field;label.htmlFor="accounting-field-"+i;
-        label.append(masterPicker(partyKind(kind),field,values[field]||"","accounting-field-"+i));return label;
+        const group=document.createElement("div");group.className="review-party-group";
+        label.textContent=partyKind(kind)||"Party";label.htmlFor="accounting-field-"+i;
+        group.append(label,masterPicker(partyKind(kind),field,values[field]||"","accounting-field-"+i));return group;
       }
       const input = document.createElement("input");
       input.id = "accounting-field-" + i; input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
@@ -367,6 +379,9 @@
     link.href=url; link.download=active.original_name; document.body.append(link); link.click(); link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
+  for(const [id,kind] of [["review-choose-sale","Sales Invoice"],["review-choose-bill","Vendor Bill"]])el(id).addEventListener("click",()=>{
+    const select=el("accounting-type");select.value=kind;select.dispatchEvent(new Event("change"));
+  });
   el("accounting-type").addEventListener("change", async () => {
     const next=el("accounting-type").value,previous=el("accounting-type").dataset.current;
     const oldSchema=active.catalog[previous],newSchema=active.catalog[next];
@@ -473,7 +488,7 @@
     if (!active) return;
     const rows=await rpc("list_available",{name:active.name},false,masterBase);
     const previous=el("master-snapshot").value;
-    el("master-snapshot").replaceChildren(new Option("Select snapshot",""),...rows.map(r=>new Option(r.captured_at+" · "+r.row_count+" masters",r.name)));
+    el("master-snapshot").replaceChildren(new Option("Select snapshot",""),...rows.map(r=>new Option(String(r.captured_at).slice(0,16)+" · "+r.row_count+" masters",r.name)));
     if(rows.some(r=>r.name===previous))el("master-snapshot").value=previous;
     else if(rows.length)el("master-snapshot").value=rows[0].name;
     controls();
@@ -503,9 +518,12 @@
     await suggestPartyOptions();
   }
   el("review-new-party-kind").addEventListener("change",()=>{
-    el("review-new-party-name").value=partySearchName(el("review-new-party-kind").value);
+    const kind=el("review-new-party-kind").value;
+    el("review-new-party-name").value=partySearchName(kind);
+    el("review-new-party-title").textContent="New "+kind.toLowerCase();
   });
-  el("review-new-party-close").addEventListener("click",()=>{el("review-new-party").hidden=true;});
+  for(const id of ["review-new-party-close","review-new-party-dismiss"])el(id).addEventListener("click",()=>el("review-new-party").close());
+  el("review-new-party").addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   el("review-new-party-submit").addEventListener("click",()=>perform(async()=>{
     if(!active||["Pending Approval","Approved for review"].includes(active.status))return;
     const kind=el("review-new-party-kind").value,name=el("review-new-party-name").value.trim();
@@ -513,7 +531,8 @@
     if(!el("master-snapshot").value)throw Error("Select a current master snapshot first.");
     if(!await window.ConnectUI.confirm("Submit new "+kind+" '"+name+"' for independent approval? No QuickBooks write."))return;
     const result=await rpc("submit",{configuration:active.configuration,snapshot:el("master-snapshot").value,kind,operation:"Add",name,email:el("review-new-party-email").value.trim(),phone:el("review-new-party-phone").value.trim()},true,"/api/method/abenext_connect.finance.master_request_api.");
-    el("review-new-party-status").textContent=result.status+" · "+name+" · Open Master Data to review the proposal. Refresh masters after the provider record exists.";
+    el("review-new-party-status").textContent=result.status+" · "+name+". Open Master Data to review the proposal. Refresh masters after creation in QuickBooks.";
+    el("review-new-party-status").dataset.success="1";
   }));
   el("review-refresh-masters").addEventListener("click",()=>perform(refreshMasters));
   el("master-snapshot").addEventListener("change",()=>{
