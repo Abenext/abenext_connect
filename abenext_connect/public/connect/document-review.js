@@ -17,6 +17,7 @@
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-download").disabled = busy || !active || !originalBlob;
+    el("doc-back").disabled=busy;
     el("doc-upload").disabled = busy || !el("doc-upload-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
@@ -91,6 +92,7 @@
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null; el("doc-preview").replaceChildren();
+    el("doc-library").hidden=false;el("doc-detail-bar").hidden=true;
     el("doc-workspace").hidden = true; el("review-text").value = "";el("review-use-type").checked=false;
     el("review-notice").textContent = ""; el("review-classification").textContent = "";
     el("doc-save-status").textContent = ""; el("approval-status").textContent = ""; el("statement-summary").textContent=""; el("statement-results").replaceChildren(); el("statement-register").value=""; el("statement-account").value=""; el("statement-history").replaceChildren(new Option("Select comparison",""));
@@ -99,12 +101,20 @@
     const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
     el("doc-company").replaceChildren(new Option("Select a saved configuration", ""),
       ...rows.map(row => new Option(row.business_name + " · " + row.company_hint, row.name)));
+    if(rows.length===1){el("doc-company").value=rows[0].name;await refresh();}
   }
   async function refresh(selected = "") {
     const cfg = el("doc-company").value;
     const rows = cfg ? await rpc("list_documents", {configuration:cfg}) : [];
     el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
-      ...rows.map(row => new Option(row.original_name + " · " + row.review_status, row.name)));
+      ...rows.map(row=>{
+        const option=new Option(row.original_name+" · "+row.review_status,row.name);
+        const bytes=Number(row.byte_count)||0;
+        const size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
+        option.dataset.byteCount=String(bytes);
+        option.dataset.listFields=JSON.stringify({original_name:row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
+        return option;
+      }));
     el("doc-saved").value = selected;
   }
   function partyKind(kind){
@@ -277,7 +287,10 @@
     el("review-state").textContent = doc.status;
     el("accounting-type").replaceChildren(...Object.keys(doc.catalog).map(kind => new Option(kind,kind)));
     render(doc.review.kind, doc.review.fields, doc.review.rows);
+    el("doc-library").hidden=true;el("doc-detail-bar").hidden=false;
+    el("doc-detail-name").textContent=doc.original_name;
     el("doc-workspace").hidden = false;
+    el("doc-detail-bar").scrollIntoView({block:"start",behavior:"auto"});
     // Status and field suggestions must remain available even if the original
     // download response or native browser viewer is unavailable.
     const holder=el("doc-preview");
@@ -358,6 +371,21 @@
       report("Test draft deleted.");
     } catch (error) { report(error.message); }
   });
+  el("doc-saved").connectDownload=(name,label)=>perform(async()=>{
+    // Read through the same private, integrity-checked original endpoint.
+    // Never navigate to a public file URL or render an untrusted download.
+    const doc=await rpc("open_document",{name});
+    if(doc.configuration!==el("doc-company").value)throw Error("Document company differs. Refresh files.");
+    const response=await window.ConnectUI.request(base+"original?"+new URLSearchParams({name}),{credentials:"same-origin",cache:"no-store"});
+    if(!response.ok)throw Error("Download unavailable.");
+    const blob=await response.blob();
+    if(blob.type.split(";")[0]!==doc.media_type||blob.size!==Number(doc.size))throw Error("Original download response could not be verified.");
+    downloadBlob(blob,doc.original_name||label);
+  });
+  el("doc-back").addEventListener("click",()=>perform(async()=>{
+    if(!await discard())return;
+    reset();el("doc-saved").value="";await refresh();el("doc-library").scrollIntoView({block:"start",behavior:"auto"});
+  }));
   el("doc-saved").connectBeforeChoose = discard;
   el("doc-saved").addEventListener("change", async () => {
     if (!el("doc-saved").connectSelectionApproved && !(await discard())) { el("doc-saved").value = active ? active.name : ""; return; }
@@ -381,6 +409,20 @@
     el("doc-file").value="";el("doc-consent").checked=false;el("doc-upload-status").textContent="";
     controls();
   });
+  const dropZone=el("doc-drop-zone");
+  for(const type of ["dragenter","dragover"])dropZone.addEventListener(type,event=>{
+    event.preventDefault();if(!busy){event.dataTransfer.dropEffect="copy";dropZone.classList.add("is-dragging");}
+  });
+  dropZone.addEventListener("dragleave",event=>{if(!dropZone.contains(event.relatedTarget))dropZone.classList.remove("is-dragging");});
+  dropZone.addEventListener("drop",event=>{
+    event.preventDefault();dropZone.classList.remove("is-dragging");
+    if(busy)return;
+    const files=event.dataTransfer.files;
+    if(files.length!==1){el("doc-upload-status").textContent="Choose one document at a time.";return;}
+    if(!/\.(pdf|png|jpe?g)$/i.test(files[0].name)||!files[0].size||files[0].size>5*1024*1024){el("doc-upload-status").textContent="Choose a PDF, PNG or JPEG up to 5 MiB.";return;}
+    try{el("doc-file").files=files;el("doc-upload-status").textContent="";controls();}
+    catch(error){el("doc-upload-status").textContent="Use Choose File in this browser.";}
+  });
   for (const id of ["doc-file","doc-consent","doc-upload-company"]) el(id).addEventListener("change", controls);
   el("doc-refresh").addEventListener("click", () => perform(() => refresh(active ? active.name : "")));
   el("doc-upload").addEventListener("click", () => perform(async () => {
@@ -397,13 +439,17 @@
     uploadDialog.close();
     reset();el("doc-company").value=configuration;
     el("doc-status").textContent="Document uploaded.";
-    await refresh(doc.name); await show(doc);
+    await refresh();el("doc-status").textContent="Document uploaded. Select the filename to open its review.";
+    window.ConnectUI.notify("Document uploaded.","success");
   }));
+  function downloadBlob(blob,filename){
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   el("doc-download").addEventListener("click", () => {
     if (!active || !originalBlob) return;
-    const url = URL.createObjectURL(originalBlob); const link = document.createElement("a");
-    link.href=url; link.download=active.original_name; document.body.append(link); link.click(); link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadBlob(originalBlob,active.original_name);
   });
   for(const [id,kind] of [["review-choose-sale","Sales Invoice"],["review-choose-bill","Vendor Bill"]])el(id).addEventListener("click",()=>{
     const select=el("accounting-type");select.value=kind;select.dispatchEvent(new Event("change"));
