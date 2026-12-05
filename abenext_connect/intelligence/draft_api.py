@@ -66,7 +66,7 @@ def list_documents(configuration, folder=None):
         require_folder(cfg.name, folder)
         filters["library_folder"] = folder if folder else ["is", "not set"]
     return frappe.get_all(DOCTYPE, filters=filters,
-                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status", "library_folder"],
+                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status", "library_folder", "owner"],
                           order_by="modified desc", limit_page_length=100)
 
 
