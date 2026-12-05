@@ -74,7 +74,27 @@
     const search=node("input");search.type="search";search.placeholder="Search records";search.maxLength=140;
     search.setAttribute("aria-label","Search "+spec.title.toLowerCase());
     const refresh=spec.refresh?button("Refresh",()=>byId(spec.refresh)?.click()):null;
-    filters.append(search);if(refresh)filters.append(refresh);
+    filters.classList.add("connect-desk-filters");
+    const fields=spec.columns.slice(1).map((col,index)=>{
+      const categorical=/^(provider|status|review status|type)$/i.test(col);
+      const input=node(categorical?"select":"input");
+      input.setAttribute("aria-label","Filter "+col);
+      if(categorical)input.append(new Option("All "+col.toLowerCase(),""));
+      else {input.type="search";input.maxLength=140;input.placeholder=col;}
+      filters.append(input);
+      return {input,col,index:index+1,categorical};
+    });
+    filters.prepend(search);
+    const clear=button("Clear",()=>{search.value="";fields.forEach(f=>f.input.value="");sort.value="default";page=0;render();},"connect-filter-clear");
+    clear.title="Clear all filters";
+    const sort=node("select");sort.setAttribute("aria-label","Sort records");
+    sort.append(new Option("Default order","default"));
+    spec.columns.forEach((col,i)=>{sort.append(new Option(col+" ↑",i+":asc"),new Option(col+" ↓",i+":desc"));});
+    filters.append(clear,sort);if(refresh)filters.append(refresh);
+    function partsFor(opt){
+      const parts=opt.textContent.split(spec.separator||" · ");
+      return parts.length===spec.columns.length?parts:[opt.textContent];
+    }
     const wrap=node("div",undefined,"accounting-table-wrap");
     const table=node("table",undefined,"accounting-table connect-record-table");
     const thead=node("thead"), header=node("tr");
@@ -98,10 +118,24 @@
     function render(){
       const all=Array.from(select.options).filter(o=>o.value!=="");
       const needle=search.value.trim().toLocaleLowerCase();
-      const matched=all.filter(o=>o.textContent.toLocaleLowerCase().includes(needle));
+      for(const field of fields){
+        if(!field.categorical)continue;
+        const values=[...new Set(all.map(o=>partsFor(o)[field.index]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+        const selected=field.input.value, signature=JSON.stringify(values);
+        if(field.signature!==signature){field.input.replaceChildren(new Option("All "+field.col.toLowerCase(),""),...values.map(v=>new Option(v,v)));field.input.value=values.includes(selected)?selected:"";field.signature=signature;}
+      }
+      const filtered=fields.some(f=>f.input.value);
+      const matched=all.filter(o=>{
+        const parts=partsFor(o);
+        return o.textContent.toLocaleLowerCase().includes(needle)&&fields.every(f=>!f.input.value||(f.categorical?parts[f.index]===f.input.value:String(parts[f.index]||"").toLocaleLowerCase().includes(f.input.value.trim().toLocaleLowerCase())));
+      });
+      if(sort.value!=="default"){
+        const [index,direction]=sort.value.split(":");
+        matched.sort((a,b)=>String(partsFor(a)[Number(index)]||"").localeCompare(String(partsFor(b)[Number(index)]||""),undefined,{numeric:true,sensitivity:"base"})*(direction==="desc"?-1:1));
+      }
       const pageSize=25;
       page=Math.min(page,Math.max(0,Math.ceil(matched.length/pageSize)-1));
-      count.textContent=all.length+" record"+(all.length===1?"":"s")+(needle?" · "+matched.length+" matching":"");
+      count.textContent=all.length+" record"+(all.length===1?"":"s")+(needle||filtered?" · "+matched.length+" matching":"");
       tbody.replaceChildren();
       for(const opt of matched.slice(page*pageSize,(page+1)*pageSize)){
         const row=node("tr");
@@ -123,7 +157,7 @@
         const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);row.append(action);tbody.append(row);
       }
       empty.hidden=matched.length>0;
-      emptyText.textContent=needle?"No matching records.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
+      emptyText.textContent=needle||filtered?"No matching records.":"No records available."+(spec.newRecord?" Use New "+spec.newRecord+" to add one.":spec.setupLink?" Create a configuration in QuickBooks Setup first.":"");
       info.textContent=matched.length?(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,matched.length)+" of "+matched.length:"0 records";
       prev.disabled=page===0;next.disabled=(page+1)*pageSize>=matched.length;
       if(openNew)openNew.disabled=select.disabled;
@@ -131,6 +165,8 @@
       if(refresh)refresh.disabled=select.disabled;
     }
     search.addEventListener("input",()=>{page=0;render();});
+    for(const f of fields)f.input.addEventListener(f.categorical?"change":"input",()=>{page=0;render();});
+    sort.addEventListener("change",()=>{page=0;render();});
     select.addEventListener("change",()=>render());
     new MutationObserver(()=>render()).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","label","selected"]});
     render();
