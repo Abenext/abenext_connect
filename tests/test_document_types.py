@@ -56,3 +56,28 @@ class DocumentTypesTests(unittest.TestCase):
         text = "Bill to: Example Co\nTotal  $1,200.00"
         self.assertEqual(review_fields(text, "Vendor Bill"), {"Total": "1200.00"})
         self.assertIn("Printed party (verify direction and master ID)", invoice_review_notes(text))
+
+    def test_blank_tax_does_not_borrow_next_total(self):
+        text = ("INVOICE\nDATE                      INVOICE NO\n"
+                "10/05/2026                0032154\n"
+                "Student:\nExample Restaurant\n"
+                "Payment terms: Due on Receipt\n"
+                "       Subtotal          $680\n"
+                "      Sales Tax\n"
+                "          Total          $680\n")
+        result = review_text(text)
+        self.assertEqual(result["field_candidates"], {
+            "Reference": "0032154", "Subtotal": "680.00", "Total": "680.00",
+        })
+        self.assertIn("Tax", result["field_review_notes"])
+        self.assertEqual(result["field_review_notes"]["Payment terms"], ["Due on Receipt"])
+        self.assertEqual(result["field_review_notes"]["Printed currency symbol (confirm currency)"], ["$"])
+
+    def test_label_followed_by_label_does_not_borrow_value(self):
+        text = "Sales Tax\nTotal: $680\nSubtotal: $680"
+        self.assertNotIn("Tax", review_fields(text, "Vendor Bill"))
+
+    def test_explicit_tax_remains_and_mismatch_is_flagged(self):
+        text = "Subtotal: 680\nTax: 680\nTotal: 680"
+        self.assertEqual(review_fields(text, "Vendor Bill")["Tax"], "680.00")
+        self.assertIn("Amount check", invoice_review_notes(text))
