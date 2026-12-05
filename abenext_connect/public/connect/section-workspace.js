@@ -36,20 +36,85 @@
       const cards=customers.querySelectorAll(":scope > article,:scope > details > article");
       for(const card of cards){const h=card.querySelector(":scope > h2");if(h)wrap(card,h.textContent.trim().replace(/^\d+\.\s*/,""),h.textContent.trim()==="Companies");}
     }
+    // Reuse the QuickBooks compact inline step pattern, keeping each
+    // provider's original card inside its own visibility/authorization group.
+    function numberedSteps(root,steps){
+      if(!root||!steps.length)return;
+      root.classList.add("connect-setup-workflow");
+      for(const step of steps){
+        step.classList.add("connect-setup-stage");
+        const top=step.querySelector(":scope > summary");
+        if(!top||top.querySelector(".connect-setup-marker"))continue;
+        const marker=make("span","connect-setup-marker");
+        marker.setAttribute("aria-hidden","true");top.prepend(marker);
+      }
+      function renumber(){
+        let number=0;
+        for(const step of steps){
+          const marker=step.querySelector(":scope > summary > .connect-setup-marker");
+          if(!marker)continue;
+          let hidden=false;
+          for(let n=step;n&&n!==root;n=n.parentElement){if(n.hidden){hidden=true;break;}}
+          if(!hidden){number++;const value=String(number);if(marker.textContent!==value)marker.textContent=value;}
+        }
+      }
+      renumber();
+      new MutationObserver(renumber).observe(root,{subtree:true,attributes:true,attributeFilter:["hidden"]});
+    }
     const comm=document.getElementById("communications-app");
     if(comm){
-      const cards=Array.from(comm.querySelectorAll(".connect-comm-panel article.doc-toolbar"));
-      for(const card of cards){
-        if(card.id||card.classList.contains("connect-channel-inventory")||card.closest(".connect-service-panel article"))continue;
-        const h=card.querySelector(":scope > h2");if(!h)continue;
-        const title=h.textContent.trim();
-        wrap(card,title,["WhatsApp inbox","Account connection","Provider connection","Bot settings"].includes(title));
+      for(const id of ["comm-channel-settings","comm-panel-bot","comm-panel-advanced"]){
+        const root=document.getElementById(id),steps=[];
+        if(!root)continue;
+        const cards=Array.from(root.querySelectorAll("article.doc-toolbar"));
+        for(const card of cards){
+          if(card.closest("article.doc-toolbar")!==card||card.parentElement.closest("article.doc-toolbar"))continue;
+          const existing=card.querySelector(":scope > details.connect-advanced");
+          const heading=card.querySelector(":scope > h2");
+          if(existing){
+            const top=existing.querySelector(":scope > summary");if(!top)continue;
+            const title=top.textContent.trim();
+            const replacement=summary(title);
+            top.replaceWith(replacement);
+            const body=make("div","connect-section-body");
+            const contents=Array.from(existing.childNodes).filter(n=>n!==replacement);
+            body.append(...contents);existing.append(body);
+            existing.classList.add("connect-section");
+            card.classList.add("connect-setup-stage-host");
+            steps.push(existing);
+          }else if(heading||card.dataset.setupTitle){
+            const title=card.dataset.setupTitle||heading.textContent.trim();
+            const step=wrap(card,title,["Account connection","Provider connection","Bot settings","Import received email"].includes(title));
+            if(step)steps.push(step);
+          }
+        }
+        numberedSteps(root,steps);
+      }
+      const creation=document.getElementById("comm-channel-create");
+      if(creation){
+        const provider=creation.querySelector("#comm-provider-cards");
+        if(provider){
+          const label=make("div","connect-setup-create-label","1. Choose provider");provider.before(label);
+          const fields=creation.querySelector(":scope > .accounting-fields");
+          if(fields)fields.before(make("div","connect-setup-create-label","2. Account details"));
+        }
       }
     }
+    numberedSteps(customers,customers?Array.from(customers.querySelectorAll("details.connect-section-card")):[]);
     const approvals=document.getElementById("approval-app");
     if(approvals){const assignment=document.getElementById("assign-company")?.closest("article");wrap(assignment,"Reviewer assignment",false);}
     const sync=document.getElementById("sync-app");
-    if(sync){const edit=document.getElementById("sync-name")?.closest("article");wrap(edit,"Compare & resolve linked master",true);}
+    if(sync){
+      const link=document.getElementById("sync-link-fields");
+      const steps=[];
+      if(link){
+        const step=make("details","connect-section"),body=make("div","connect-section-body");
+        link.before(step);step.append(summary("Link a QuickBooks master"),body);body.append(link);step.open=true;steps.push(step);
+      }
+      const edit=document.getElementById("sync-name")?.closest("article");
+      const compare=wrap(edit,"Compare & resolve linked master",true);if(compare)steps.push(compare);
+      numberedSteps(sync,steps);
+    }
     // Keep document and approval side-by-side viewers open. Subsections inside
     // each viewer are independently expandable and never discard entered values.
     function groupHeadings(article){
@@ -211,7 +276,12 @@
       }
       if(app.id==="communications-app"){
         const panel=app.querySelector(".connect-comm-panel:not([hidden])");
-        if(visible(panel))return {page:panel.getAttribute("aria-label")||"Messages",target:panel};
+        if(visible(panel)){
+          const page=panel.getAttribute("aria-label")||"Messages";
+          if(visible(by("comm-channel-settings")))return {page,name:by("comm-channel-title").textContent.trim(),target:by("comm-channel-settings"),back:by("comm-channel-back")};
+          if(visible(by("comm-channel-create")))return {page,name:"New channel",target:by("comm-channel-create"),back:by("comm-create-back")};
+          return {page,target:panel};
+        }
       }
       if(app.id==="client-app"&&visible(by("client-content")))return {name:selection("client-company"),target:by("client-content")};
       if(app.id==="sync-app"&&selection("sync-company"))return {name:selection("sync-company"),target:section};
