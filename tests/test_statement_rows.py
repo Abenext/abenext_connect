@@ -30,3 +30,14 @@ class StatementRows(unittest.TestCase):
         result = review_text("Bank Statement\nOpening Balance: 100.00\nClosing Balance: 80.00\nDate | Description | Withdrawal | Deposit\n2026-12-01 | Fee | 20.00 | ")
         self.assertEqual(len(result["row_candidates"]["rows"]), 1)
         self.assertFalse(result["posting_enabled"])
+
+    def test_invoice_variant_headers_and_partial_printed_rows(self):
+        text = "Product / Service  Units  Unit cost  Line amount\nTraining  2  95  190\nTotal  190"
+        result = suggest_rows(text, "Sales Invoice")
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(result["rows"][0]["Amount"], "190.00")
+        result = suggest_rows("Service  Total\nTraining  $190\nSubtotal  $190\nUnrelated  $20", "Vendor Bill")
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(result["rows"][0]["Quantity"], "")
+        self.assertEqual(result["rows"][0]["Rate"], "")
+        self.assertEqual(result["rows"][0]["Amount"], "190.00")
