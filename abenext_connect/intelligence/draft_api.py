@@ -60,7 +60,7 @@ def _validate(fn, *args):
 def list_documents(configuration):
     cfg = _config(configuration)
     return frappe.get_all(DOCTYPE, filters={"configuration": cfg.name},
-                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count"],
+                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status"],
                           order_by="modified desc", limit_page_length=100)
 
 
