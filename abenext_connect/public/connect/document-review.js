@@ -5,6 +5,7 @@
   const el = id => document.getElementById(id);
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
+  let ocrState = "", ocrTimer = null, previewTimer = null, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null;
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
@@ -15,10 +16,11 @@
     "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
+    el("doc-download").disabled = busy || !active || !originalBlob;
     el("doc-upload").disabled = busy || !el("doc-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
-    for (const id of ["doc-remove","doc-download","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
+    for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button")) input.disabled = busy;
-    el("ocr-run").disabled = busy || !active || !workerEnabled;
+    el("ocr-run").disabled = busy || !active || !workerEnabled || ["Queued","Processing"].includes(ocrState);
     el("ocr-check").disabled = busy || !active;
     el("ocr-apply").disabled = busy || !active || !ocrResult;
     el("mapping-suggest").disabled = busy || !active || dirty || !el("master-snapshot").value;
@@ -41,7 +43,15 @@
       options.body = JSON.stringify(data);
     } else url += "?" + new URLSearchParams(data);
     const response = await window.ConnectUI.request(url, options);
-    if (!response.ok) throw Error("Request failed. Check permissions, document limits and server logs.");
+    if (!response.ok) {
+      if(endpoint === ocrBase) {
+        const known = ["Confirm authorized local OCR test and supported language.","Invalid OCR mode.","Full-document scanner and worker are not verified.","Isolated OCR worker is not enabled by the server operator.","Draft changed. Reopen it before saving.","Submitted or approved review is locked.","Company configuration changed.","Another OCR test is active.","OCR queue unavailable.","Complete screened OCR before viewing PDF pages.","Document changed. Rerun screened OCR before preview.","PDF preview page is outside the screened range.","PDF preview queue unavailable.","Verified OCR worker is required for PDF preview."];
+        let messages=[];
+        try { const body=await response.json(); messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message); } catch (_) {}
+        throw Error(known.find(message=>messages.includes(message)) || "OCR request failed (HTTP "+response.status+"). Refresh OCR status before retrying.");
+      }
+      throw Error("Request failed. Check permissions, document limits and server logs.");
+    }
     const result = await response.json();
     if (!("message" in result)) throw Error("Unexpected server response.");
     return result.message;
@@ -55,6 +65,9 @@
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
+    clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewGeneration++;
+    if(pageUrl) URL.revokeObjectURL(pageUrl);
+    pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -113,23 +126,64 @@
     el("accounting-type").replaceChildren(...Object.keys(doc.catalog).map(kind => new Option(kind,kind)));
     render(doc.review.kind, doc.review.fields, doc.review.rows);
     el("doc-workspace").hidden = false;
-    const response = await window.ConnectUI.request(base+"original?"+new URLSearchParams({name:doc.name}), {credentials:"same-origin",cache:"no-store"});
-    if (!response.ok) throw Error("Original could not be opened.");
-    originalBlob = await response.blob();
-    previewUrl = URL.createObjectURL(originalBlob);
-    const holder = el("doc-preview");
-    if (doc.media_type === "application/pdf") {
-      const frame = document.createElement("iframe");
-      frame.title = "Original PDF (sandboxed viewer)";
-      frame.setAttribute("sandbox", "");
-      frame.referrerPolicy = "no-referrer";
-      frame.src = previewUrl; holder.append(frame);
-      const note = document.createElement("p"); note.textContent = "If your browser blocks the sandboxed PDF viewer, use Download original."; holder.append(note);
-    } else {
-      const img = document.createElement("img"); img.alt = "Original document"; img.src = previewUrl; holder.append(img);
+    // Status and field suggestions must remain available even if the original
+    // download response or native browser viewer is unavailable.
+    const holder=el("doc-preview");
+    holder.textContent=doc.media_type==="application/pdf"?"PDF preview is available after screened OCR.":"Loading original image…";
+    el("doc-status").textContent="Private document opened.";
+    try { await refreshOCR(); } catch(error) { el("ocr-status").textContent=error.message; }
+    try {
+      const response=await window.ConnectUI.request(base+"original?"+new URLSearchParams({name:doc.name}),{credentials:"same-origin",cache:"no-store"});
+      if(!response.ok)throw Error("Original download unavailable.");
+      const blob=await response.blob();
+      if(blob.type.split(";")[0]!==doc.media_type || blob.size!==Number(doc.size))throw Error("Original download response could not be verified.");
+      originalBlob=blob;
+      if(doc.media_type!=="application/pdf"){
+        previewUrl=URL.createObjectURL(blob);
+        const img=document.createElement("img");img.alt="Original document";img.src=previewUrl;holder.replaceChildren(img);
+      }
+    } catch(error) {
+      el("doc-status").textContent=error.message;
+      if(doc.media_type!=="application/pdf")holder.textContent=error.message;
     }
-    el("doc-status").textContent = "Private document opened.";
-    await refreshOCR(); await refreshMasters();
+    try { await refreshMasters(); } catch(error) { el("master-status").textContent=error.message; }
+  }
+  function requestPage(page=1) {
+    clearTimeout(previewTimer);
+    const generation=++previewGeneration, name=active?.name;
+    if(!name||active.media_type!=="application/pdf")return;
+    const holder=el("doc-preview");
+    if(pageUrl){URL.revokeObjectURL(pageUrl);pageUrl=null;}
+    pageNumber=page;holder.textContent="Preparing screened PDF page "+page+"…";
+    let attempts=0;
+    previewTimer=true;
+    const poll=async()=>{
+      if(generation!==previewGeneration||active?.name!==name)return;
+      try{
+        const result=await rpc("preview_page",{name,page},true,ocrBase);
+        if(generation!==previewGeneration||active?.name!==name)return;
+        if(result.status==="Queued"){
+          if(++attempts>=100)throw Error("PDF preview is still queued. Refresh OCR status to retry.");
+          previewTimer=setTimeout(poll,3000);return;
+        }
+        if(result.status!=="Ready"||typeof result.image!=="string")throw Error("PDF preview unavailable. Download the original or refresh OCR status.");
+        previewTimer=null;pageCount=result.pages;
+        const bytes=Uint8Array.from(atob(result.image),c=>c.charCodeAt(0));
+        pageUrl=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+        const img=document.createElement("img");img.alt="Original PDF page "+page;img.src=pageUrl;
+        const nav=document.createElement("div");nav.className="doc-actions";
+        const previous=document.createElement("button"),next=document.createElement("button"),label=document.createElement("span");
+        previous.type=next.type="button";previous.textContent="Previous";next.textContent="Next";
+        previous.disabled=page<=1;next.disabled=page>=pageCount;label.textContent="Page "+page+" of "+pageCount;
+        previous.addEventListener("click",()=>requestPage(page-1));next.addEventListener("click",()=>requestPage(page+1));
+        nav.append(previous,label,next);holder.replaceChildren(img,nav);
+      }catch(error){
+        if(generation!==previewGeneration||active?.name!==name)return;
+        previewTimer=null;holder.textContent=error.message;
+        const retry=document.createElement("button");retry.type="button";retry.textContent="Retry preview";retry.addEventListener("click",()=>requestPage(page));holder.append(retry);
+      }
+    };
+    void poll();
   }
   function encoded(file) {
     return new Promise((resolve,reject) => {
@@ -185,7 +239,12 @@
   });
   el("accounting-review").addEventListener("input", event => { if (event.target.closest("#accounting-fields, #accounting-rows, #accounting-type")) {dirty=true; controls();} });
   el("review-submit").addEventListener("click", () => perform(async () => {
-    if (!active || !el("review-text").value.trim()) throw Error("Paste readable extracted text first.");
+    if (!active) return;
+    if (!el("review-text").value.trim()) {
+      if(!ocrResult){await refreshOCR();}
+      if(ocrResult){if(await window.ConnectUI.confirm("Use available OCR suggestions? Current editable fields will be replaced."))applyOCR();return;}
+      throw Error("No OCR suggestions yet. Run OCR, or enter optional manual text.");
+    }
     if (!await window.ConnectUI.confirm("Replace current editable fields with OCR text suggestions?")) return;
     const result=await rpc("suggest",{name:active.name,text:el("review-text").value,selected_kind:el("review-use-type").checked?el("accounting-type").value:""},true);
     render(result.suggested_type,result.field_candidates,result.row_candidates?.rows || []);
@@ -214,27 +273,47 @@
     await rpc("remove_draft",{name:active.name,expected_revision:active.revision,confirmation:"DELETE_TEST_DRAFT"},true);
     reset(); await refresh(); el("doc-status").textContent="Test draft removed.";window.ConnectUI.notify("Private test draft removed.","success");
   }));
+  function applyOCR() {
+    if(!active||!ocrResult||["Pending Approval","Approved for review"].includes(active.status))return;
+    render(ocrResult.suggested_type,ocrResult.field_candidates,ocrResult.row_candidates?.rows || []);
+    el("review-classification").textContent=ocrResult.classification.category+" · "+ocrResult.classification.reason;
+    el("review-notice").textContent="OCR suggestions loaded into the review. Verify against the original and save manually.";
+    appliedResult=ocrResult;dirty=true;controls();
+  }
   async function refreshOCR() {
+    clearTimeout(ocrTimer);
     if (!active) return;
-    const data = await rpc("status",{name:active.name},false,ocrBase);
-    workerEnabled=Boolean(data.worker_enabled);
+    const name=active.name;
+    const data = await rpc("status",{name},false,ocrBase);
+    if(active?.name!==name)return;
+    workerEnabled=data.worker_enabled===true&&data.full_enabled===true;
+    ocrState=data.status;
     ocrResult=data.result?.review || null;
     const counts=ocrResult?.row_candidates;
-    el("ocr-status").textContent=data.status+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Isolated worker disabled");
+    el("ocr-status").textContent=data.status+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
+    // Auto-load only a new empty, editable draft, never overwrite saved or dirty data.
+    const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
+      &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;
+    if(ocrResult&&pristine)applyOCR();
+    if(data.result?.screening==="No threat reported by local scanner"&&active.media_type==="application/pdf"&&!pageUrl&&!previewTimer)requestPage(pageNumber);
+    if(["Queued","Processing"].includes(ocrState)){
+      ocrTimer=setTimeout(()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(()=>{if(active?.name===name)perform(refreshOCR);},1500);return;}perform(refreshOCR);},3000);
+    }
+    controls();
   }
   el("ocr-run").addEventListener("click",()=>perform(async()=>{
     if (!active || !workerEnabled) return;
-    if (!await window.ConnectUI.confirm("Run isolated OCR preview on this trusted test document?")) return;
-    await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,mode:el("ocr-mode").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
+    if (!await window.ConnectUI.confirm("Run screened OCR on this trusted test document?")) return;
+    try { await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,mode:el("ocr-mode").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase); }
+    catch(error) { await refreshOCR(); if(!["Queued","Processing","Suggestions ready"].includes(ocrState))throw error; return; }
     await refreshOCR();
   }));
   el("ocr-check").addEventListener("click",()=>perform(refreshOCR));
-  el("ocr-apply").addEventListener("click",async()=>{
-    if (!active || !ocrResult || !await window.ConnectUI.confirm("Replace current editable fields and rows with OCR suggestions? Review them before saving.")) return;
-    render(ocrResult.suggested_type,ocrResult.field_candidates,ocrResult.row_candidates?.rows || []);
-    el("review-classification").textContent=ocrResult.classification.category+" · "+ocrResult.classification.reason;
-    dirty=true;
-  });
+  el("ocr-apply").addEventListener("click",()=>perform(async()=>{
+    if(!active||!ocrResult)return;
+    if(!await window.ConnectUI.confirm("Replace current editable fields and rows with OCR suggestions? Review them before saving."))return;
+    applyOCR();
+  }));
   async function refreshMasters() {
     if (!active) return;
     const rows=await rpc("list_available",{name:active.name},false,masterBase);
