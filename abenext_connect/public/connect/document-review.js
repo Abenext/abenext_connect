@@ -908,7 +908,9 @@
     el("accounting-type").value=previous;
     if (!await window.ConnectUI.confirm(sameInvoice?"Change invoice direction? Keep extracted amounts and rows; reselect the party.":"Changing document type clears editable fields and rows. Continue?"))return;
     const old=payload();
+    const fromOCR=appliedSnapshot!==null&&JSON.stringify(old)===appliedSnapshot;
     if(sameInvoice){old.values.Party="";render(next,old.values,old.rows);}else render(next);
+    if(fromOCR&&sameInvoice)appliedSnapshot=JSON.stringify(payload());
     dirty=true;controls();
     if(el("master-snapshot").value)perform(populateMasterOptions);
   });
@@ -1037,6 +1039,26 @@
       }
     }
     await suggestPartyOptions();
+    await suggestExactItems();
+  }
+  async function suggestExactItems(){
+    if(!active||active.revision!==0||active.status!=="Draft"||!el("master-snapshot").value||!["Sales Invoice","Vendor Bill"].includes(el("accounting-type").value))return;
+    const snapshot=el("master-snapshot").value,name=active.name,kind=el("accounting-type").value;
+    const pending=Array.from(el("accounting-rows").rows).map(row=>({row,description:rowValue(row,"Description").trim(),select:row.querySelector('td[data-column="QuickBooks Item/Account"] select')})).filter(r=>r.description.length>0&&r.description.length<=140&&r.select&&!r.select.value&&!rowValue(r.row,"QuickBooks Account"));
+    if(!pending.length)return;
+    const before=JSON.stringify(payload()),automatic=appliedSnapshot!==null&&before===appliedSnapshot;
+    if(!automatic)return; // Never modify operator-edited or previously saved rows.
+    const result=await rpc("exact_items",{name,snapshot,descriptions:[...new Set(pending.map(r=>r.description))]},true,masterBase);
+    if(active?.name!==name||el("master-snapshot").value!==snapshot||el("accounting-type").value!==kind||JSON.stringify(payload())!==before)return;
+    const matches=new Map(result.matches.map(r=>[r.description,r]));
+    let count=0;
+    for(const p of pending){
+      const match=matches.get(p.description);
+      if(!match||!p.select.isConnected||p.select.value)continue;
+      if(!Array.from(p.select.options).some(o=>o.value===match.list_id))p.select.append(new Option(match.name,match.list_id));
+      p.select.value=match.list_id;count++;
+    }
+    if(count){dirty=true;appliedSnapshot=JSON.stringify(payload());el("review-notice").textContent+=" · "+count+" exact service-item matches from the saved company snapshot; confirm before saving.";updateLineView();controls();}
   }
   el("review-new-party-kind").addEventListener("change",()=>{
     const kind=el("review-new-party-kind").value;
