@@ -15,10 +15,13 @@
     return (await r.json()).message;
   }
   async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=true;try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("master-status").textContent=e.message;}finally{finish();busy=false;for(const b of app.querySelectorAll("button,input,select,textarea"))b.disabled=false;}}
+  const masterFields=["Master name","Provider","Type","Operation","Status","Configuration","Reviewer","Requested at","Decision note","Proposal ID"];
+  const masterListSettings=window.ConnectTableActions.listSettings("master-proposals",masterFields,[0,1,2,3,4],()=>el("master-queue").querySelector("table"));
+  el("master-sort").before(masterListSettings.button);
   async function queue(){
     const rows=await rpc("queue"),box=el("master-queue");box.replaceChildren();
     const table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
-    table.className="accounting-table connect-record-table";for(const label of ["Master name","Provider","Type","Operation","Status","Action"]){const th=document.createElement("th");th.textContent=label;header.append(th);}head.append(header);table.append(head,body);
+    table.className="accounting-table connect-record-table";for(const label of [...masterFields,"Actions"]){const th=document.createElement("th");th.textContent=label;header.append(th);}head.append(header);table.append(head,body);
     const wrap=document.createElement("div");wrap.className="accounting-table-wrap";wrap.append(table);box.append(wrap);
     const empty=document.createElement("p");empty.textContent="No matching master proposals.";empty.className="connect-record-empty";box.append(empty);
     for(const row of rows){
@@ -57,10 +60,10 @@
         for(const decision of ["Approved - blocked","Rejected"]){const b=document.createElement("button");b.textContent=decision;b.addEventListener("click",()=>perform(async()=>{if(!note.value.trim())throw Error("Enter decision note.");await rpc("decide",{name:row.name,decision,note:note.value},true);await queue();}));item.append(b);}
       }
       const line=document.createElement("tr"),detail=document.createElement("tr"),cell=document.createElement("td");
-      const values=[row.proposal.name,row.provider,row.proposal.kind,row.proposal.operation,row.status];line.dataset.search=values.join(" ").toLocaleLowerCase();
+      const values=[row.proposal.name,row.provider,row.proposal.kind,row.proposal.operation,row.status,row.configuration,row.reviewer,row.requested_at,row.decision_note,row.name];line.dataset.search=values.join(" ").toLocaleLowerCase();
       for(const value of values){const td=document.createElement("td");td.textContent=value;line.append(td);}
-      const action=document.createElement("td"),open=document.createElement("button");open.textContent="Open";open.addEventListener("click",()=>{detail.hidden=!detail.hidden;open.textContent=detail.hidden?"Open":"Close";});action.append(open);line.append(action);
-      detail.hidden=true;detail.dataset.detail="1";cell.colSpan=6;cell.append(item);detail.append(cell);body.append(line,detail);
+      const action=document.createElement("td"),open=document.createElement("button");open.type="button";open.textContent="Open";open.addEventListener("click",()=>{detail.hidden=!detail.hidden;});action.append(window.ConnectTableActions.create("Actions for "+row.proposal.name,[open]));line.append(action);
+      detail.hidden=true;detail.dataset.detail="1";cell.colSpan=masterFields.length+1;cell.append(item);detail.append(cell);body.append(line,detail);
     }
     const filters=[["master-provider-filter",1,"All providers"],["master-type-filter",2,"All types"],["master-status-filter",4,"All statuses"]];
     const lines=Array.from(body.querySelectorAll("tr[data-search]")).map(line=>[line,line.nextElementSibling]);
@@ -70,12 +73,12 @@
       const ordered=lines.slice();if(sort)ordered.sort((a,b)=>recordCells(a[0])[0].textContent.localeCompare(recordCells(b[0])[0].textContent,undefined,{numeric:true})*(sort==="desc"?-1:1));
       for(const [line,detail] of ordered){
         const show=line.dataset.search.includes(needle)&&filters.every(([id,col])=>!el(id).value||recordCells(line)[col].textContent===el(id).value);
-        line.hidden=!show;if(!show){detail.hidden=true;line.querySelector("button").textContent="Open";}if(show)matches++;body.append(line,detail);
+        line.hidden=!show;if(!show)detail.hidden=true;if(show)matches++;body.append(line,detail);
       }
       empty.hidden=matches>0;
     }
     el("master-search").oninput=filter;for(const [id] of filters)el(id).onchange=filter;el("master-sort").onchange=filter;
-    el("master-clear").onclick=()=>{el("master-search").value="";el("master-sort").value="";for(const [id] of filters)el(id).value="";filter();};filter();
+    el("master-clear").onclick=()=>{el("master-search").value="";el("master-sort").value="";for(const [id] of filters)el(id).value="";filter();};filter();masterListSettings.apply();
     el("master-status").textContent=rows.length+" proposals · No financial writes.";
   }
   el("master-refresh").addEventListener("click",()=>perform(queue));
