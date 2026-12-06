@@ -80,5 +80,5 @@
   }));
   el("desktop-hide").addEventListener("click",clear);
   window.addEventListener("pagehide",clear);
-  perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("desktop-company").replaceChildren(new Option("Select Desktop company",""),...rows.filter(r=>r.provider==="Desktop").map(r=>new Option(r.business_name+" · "+r.company_hint,r.name)));});
+  perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("desktop-company").replaceChildren(new Option("Select Desktop company",""),...rows.filter(r=>r.provider==="Desktop").map(r=>{const o=new Option(r.business_name+" · "+r.company_hint,r.name);o.dataset.listFields=JSON.stringify({...r,...Object.fromEntries(["sync_customers","sync_vendors","sync_accounts","sync_items"].map(k=>[k,r[k]?"Yes":"No"]))});return o;}));});
 })();
