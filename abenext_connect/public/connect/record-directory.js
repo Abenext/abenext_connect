@@ -83,7 +83,14 @@
         if(spec.files){
           const group=node("div",undefined,"connect-document-heading-actions");
           const createFolder=byId("doc-new-folder");if(createFolder)group.append(createFolder);
-          group.append(openNew);heading.append(group);
+          group.append(openNew);
+          for(const id of ["doc-share-folder","doc-recycle-bin","doc-recent","doc-search-all"]){const control=byId(id);if(control)group.append(control);}
+          for(const control of group.querySelectorAll("button")){
+            const type=window.ConnectTableActions?.kind(control.textContent);
+            if(type){control.dataset.toolbarAction=type;control.prepend(window.ConnectTableActions.icon(type));control.classList.add("connect-document-toolbar-button");}
+          }
+          const toolbar=byId("doc-folder-path")?.parentElement;
+          if(toolbar){toolbar.append(group);toolbar.querySelector(":scope > .doc-actions:empty")?.remove();heading.hidden=true;}else heading.append(group);
         }else heading.append(openNew);
       }
     }else if(spec.createPanel){
@@ -315,7 +322,7 @@
         if(isCopy(opt)&&typeof select.connectRemoveCopy==="function"){
           const remove=button("Remove linked copy",()=>select.connectRemoveCopy(opt.dataset.copyId,parts[0]||raw),"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);
         }
-        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);
+        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions,{forceMenu:!!spec.files}):open;more.disabled=open.disabled;action.append(more);
         row.append(action);tbody.append(row);
         if(spec.files&&viewMode==="grid"){
           const card=node("article",undefined,"connect-document-card");
