@@ -71,19 +71,20 @@ def suggested_type(classification):
 # Only exact, explicitly labelled values. Ambiguous or conflicting values
 # remain blank. No inferred currency, party direction or statement balances.
 ALIASES = {
-    "Reference": ("invoice number", "invoice no", "bill number", "bill no", "reference", "report reference", "receipt number"),
+    "Reference": ("invoice number", "invoice no", "bill number", "bill no", "reference", "report reference", "receipt number", "receipt no", "cheque no", "check no", "cheque number", "check number", "transaction id", "voucher no", "deposit reference"),
     "Institution": ("institution", "bank name", "card issuer", "financial institution"),
     "Account Last Four": ("account last four", "last four digits", "card last four"),
-    "Date": ("invoice date", "bill date", "date", "report date", "sales date"),
+    "Date": ("invoice date", "bill date", "date", "report date", "sales date", "receipt date", "payment date", "deposit date", "cheque date", "check date"),
     "Due Date": ("due date", "payment due date"),
     "Currency": ("currency",),
     "Subtotal": ("subtotal", "sub total"),
     "Tax": ("tax", "tax total", "total tax"),
-    "Total": ("grand total", "invoice total", "total amount", "total"),
+    "Total": ("grand total", "invoice total", "total amount", "total", "amount paid", "deposit total", "payment amount", "check amount", "cheque amount"),
     "Opening Balance": ("opening balance", "beginning balance", "previous balance", "balance brought forward"),
     "Closing Balance": ("closing balance", "ending balance", "new balance", "balance carried forward"),
     "Period Start": ("period start", "statement start"),
     "Period End": ("period end", "statement end"),
+    "Party": ("pay to the order of", "payee", "paid to", "received from", "payer"),
     "Payment Method": ("payment method", "paid by", "tender"),
     "Gross Sales": ("gross sales",), "Net Sales": ("net sales",),
     "Discounts": ("discounts",), "Refunds": ("refunds",),
@@ -336,6 +337,8 @@ def statement_date(value, period=None):
 def _general_candidate(field, value):
     if field in MONEY or field in ("Date", "Period Start", "Period End"):
         return _invoice_candidate(field, value)
+    if field == "Party":
+        return value if _party_value(value) else None
     if field == "Payment Method":
         return value if re.fullmatch(r"(?i)(?:cash|cheque|check|bank transfer|credit card|debit card|ach|wire|card|online transfer)", value) else None
     return _candidate(field, value)
@@ -371,6 +374,33 @@ def review_fields(text, kind):
         if len(distinct) == 1 and None not in distinct:
             values[field] = normalized[0]
     if kind in ("Bank Statement", "Credit Card Statement", "Loan Statement"):
+        # The opening/closing balance may be an explicit labelled row in a
+        # printed transaction table rather than a separate summary field.
+        # Accept a single monetary cell and no transaction amount.
+        summaries = {"Opening Balance": [], "Closing Balance": []}
+        in_table = False
+        for line in text.splitlines():
+            cells = [v.strip() for v in (line.split("|") if "|" in line else line.split("\t") if "\t" in line else [v for _,v in _layout_cells(line)]) if v.strip()]
+            if not cells:
+                continue
+            lowered = {v.casefold() for v in cells}
+            if "balance" in lowered and ("date" in lowered or "transaction date" in lowered):
+                in_table = True
+                continue
+            if not in_table or len(cells)!=3:
+                continue
+            name = cells[1].casefold()
+            field = next((key for key in summaries if name in ALIASES[key]),None)
+            if field and _invoice_candidate("Date", cells[0]):
+                summaries[field].append(_general_candidate(field,cells[2]))
+        for field, candidates in summaries.items():
+            distinct = set(candidates)
+            if len(distinct)==1 and None not in distinct:
+                value=distinct.pop()
+                if field in values and values[field]!=value:
+                    del values[field]
+                elif field not in values:
+                    values[field]=value
         period = statement_period(text)
         if period:
             for field, value in zip(("Period Start", "Period End"), period[1:]):
