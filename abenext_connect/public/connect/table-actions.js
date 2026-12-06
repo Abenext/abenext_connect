@@ -83,5 +83,44 @@
   document.addEventListener("focusin",event=>{if(active&&!active.menu.contains(event.target)&&!active.trigger.contains(event.target))close();});
   document.addEventListener("keydown",event=>{if(!active)return;if(event.key==="Escape"){event.preventDefault();close(true);return;}if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key)||!active.menu.contains(document.activeElement))return;const items=Array.from(active.menu.querySelectorAll("button:not(:disabled)"));if(!items.length)return;event.preventDefault();const index=items.indexOf(document.activeElement);items[event.key==="Home"?0:event.key==="End"?items.length-1:(index+(event.key==="ArrowDown"?1:items.length-1))%items.length].focus();});
   window.addEventListener("resize",()=>close());document.addEventListener("scroll",event=>{if(active&&!active.menu.contains(event.target))close();},true);
-  window.ConnectTableActions={create,icon,kind};
+  // Custom list tables keep cell positions stable for their existing filters.
+  // Settings select visible fields only; Actions and row-selection stay fixed.
+  function listSettings(key,fields,defaults,tableSource){
+    const storageKey="abenext-connect-custom-columns:"+location.pathname+":"+key;
+    const valid=value=>Array.isArray(value)?[...new Set(value.filter(i=>Number.isInteger(i)&&i>=0&&i<fields.length))]:[];
+    let selected=defaults.slice();
+    try{const saved=valid(JSON.parse(localStorage.getItem(storageKey)));if(saved.length)selected=saved;}catch(e){}
+    function apply(){
+      const table=tableSource();if(!table)return;
+      for(const row of table.rows){
+        const cells=Array.from(row.cells).filter(c=>!c.classList.contains("connect-select-cell"));
+        if(row.dataset.detail){if(cells[0])cells[0].colSpan=selected.length+1+(table.tHead?.querySelector(".connect-select-cell")?1:0);continue;}
+        for(let i=0;i<fields.length;i++)if(cells[i])cells[i].classList.toggle("connect-list-column-hidden",!selected.includes(i));
+      }
+    }
+    const button=document.createElement("button");button.type="button";button.className="connect-list-settings";button.textContent="List Settings";button.title="Choose visible form fields";button.setAttribute("aria-haspopup","dialog");
+    button.addEventListener("click",()=>{
+      if(document.querySelector(".connect-list-settings-dialog"))return;
+      const dialog=document.createElement("dialog");dialog.className="connect-confirm-dialog connect-list-settings-dialog";
+      const heading=document.createElement("h2");heading.className="connect-confirm-title";heading.textContent="List Settings";heading.id="connect-custom-settings-title";dialog.setAttribute("aria-labelledby",heading.id);
+      const description=document.createElement("p");description.className="connect-confirm-body";description.textContent="Choose fields to show in this list. Settings are saved in this browser.";
+      const list=document.createElement("div");list.className="connect-list-settings-fields";
+      const enabled=new Set(selected);
+      function paint(){list.replaceChildren();fields.forEach((field,index)=>{
+        const row=document.createElement("div"),label=document.createElement("label"),check=document.createElement("input"),span=document.createElement("span");
+        row.className="connect-list-settings-row";check.type="checkbox";check.checked=enabled.has(index);span.textContent=field;label.append(check,span);row.append(label);list.append(row);
+        check.addEventListener("change",()=>{if(check.checked)enabled.add(index);else enabled.delete(index);notice.textContent="";});
+      });}
+      const notice=document.createElement("p");notice.className="connect-list-feedback";notice.setAttribute("role","status");
+      const actions=document.createElement("div");actions.className="connect-confirm-actions";
+      const add=(label,fn,cls)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls;b.addEventListener("click",fn);actions.append(b);};
+      add("Reset to Default",()=>{enabled.clear();defaults.forEach(i=>enabled.add(i));paint();notice.textContent="";},"connect-ui-secondary");
+      add("Cancel",()=>dialog.close(),"connect-ui-secondary");
+      add("Save",()=>{if(!enabled.size){notice.textContent="Select at least one field.";return;}selected=[...enabled];try{localStorage.setItem(storageKey,JSON.stringify(selected));}catch(e){}apply();dialog.close();},"connect-ui-primary");
+      dialog.append(heading,description,list,notice,actions);document.body.append(dialog);paint();
+      dialog.addEventListener("close",()=>{dialog.remove();button.focus();},{once:true});try{dialog.showModal();}catch(e){dialog.remove();}
+    });
+    return {button,apply};
+  }
+  window.ConnectTableActions={create,icon,kind,listSettings};
 })();
