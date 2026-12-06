@@ -64,3 +64,23 @@ class StatementRows(unittest.TestCase):
         result = suggest_rows("Description  Amount\nConsulting  $48.50", "Payment Voucher")
         self.assertEqual(result["rows"][0]["Amount"], "48.50")
         self.assertEqual(result["rows"][0]["QuickBooks Account"], "")
+
+    def test_explicit_bank_rows_require_consistent_running_balance(self):
+        text = ("Bank Statement\nOpening Balance: 100.00\n"
+                "Date | Description | Withdrawal | Deposit | Balance\n"
+                "2026-12-01 | Rent | 20.00 | | 80.00\n"
+                "2026-12-02 | Receipt | | 10.00 | 90.00\n"
+                "2026-12-03 | Incorrect fee | 15.00 | | 80.00")
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual(len(result["rows"]), 2)
+        self.assertEqual(result["skipped"], 1)
+        self.assertEqual(result["rows"][-1]["Balance"], "90.00")
+
+    def test_explicit_bank_rows_without_balance_remain_reviewable(self):
+        text = ("Bank Statement\nOpening Balance: 100.00\n"
+                "Date | Description | Withdrawal | Deposit\n"
+                "2026-12-01 | Rent | 20.00 | ")
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(result["rows"][0]["Withdrawal"], "20.00")
+        self.assertEqual(result["skipped"], 0)

@@ -246,6 +246,13 @@ def suggest_rows(text, kind):
             continue
         try:
             row = _row(cells, header, kind, period)
+            # Explicit bank columns are evidence of direction, not proof of
+            # amount accuracy. Reject a conflicting running balance when a
+            # preceding balance is available; never silently correct it.
+            if bank and previous is not None and row["Balance"]:
+                expected = previous + Decimal(row["Deposit"] or "0") - Decimal(row["Withdrawal"] or "0")
+                if expected != Decimal(row["Balance"]):
+                    raise ValueError("Running balance mismatch")
         except (ValueError, ArithmeticError):
             description_start = None
             if bank: previous = None
