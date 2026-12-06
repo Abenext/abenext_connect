@@ -36,3 +36,18 @@ class ApprovalPolicyTests(unittest.TestCase):
         p=empty_review("Other Documents")
         p["fields"]["Description"]="Test"
         self.assertEqual(a.validate(p,"cfg","a"*64,"Administrator")["mode"],"Document review only")
+
+    def test_duplicate_candidate_scope_and_case(self):
+        fields = {"Party":"C123","Reference":" INV-1 "}
+        self.assertEqual(a.invoice_identity("Sales Invoice",fields),("Sales Invoice","C123","inv-1"))
+        self.assertNotEqual(a.invoice_identity("Sales Invoice",fields),a.invoice_identity("Vendor Bill",fields))
+        self.assertNotEqual(a.invoice_identity("Sales Invoice",fields),a.invoice_identity("Sales Invoice",{"Party":"C124","Reference":"INV-1"}))
+        self.assertIsNone(a.invoice_identity("Sales Invoice",{"Party":"","Reference":"INV-1"}))
+        self.assertIsNone(a.invoice_identity("Bank Statement",fields))
+
+    def test_approval_freeze_includes_validation_and_revision(self):
+        p = empty_review("Bank Statement")
+        original = a.freeze(p,"cfg",1,"a"*64,"snapshot",{"mode":"Balance validation"})
+        self.assertNotEqual(original,a.freeze(p,"cfg",2,"a"*64,"snapshot",{"mode":"Balance validation"}))
+        self.assertNotEqual(original,a.freeze(p,"cfg",1,"a"*64,"snapshot",{"mode":"Changed"}))
+        self.assertFalse(a.independent("requester","requester","reviewer"))
