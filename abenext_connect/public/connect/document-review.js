@@ -72,6 +72,11 @@
     } else url += "?" + new URLSearchParams(data);
     const response = await window.ConnectUI.request(url, options);
     if (!response.ok) {
+      if(endpoint===libraryBase||endpoint===base){
+        const known=["Only drafts without active OCR can be recycled.","Review history must be retained.","Document is in the recycle bin. Restore it first.","Document is not in the recycle bin.","Draft changed. Reopen it before saving.","Favorite limit reached.","Document belongs to another company.","Folder is outside the selected company."];
+        let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
+        throw Error(known.find(message=>messages.includes(message))||"Document request failed. Check permissions, document limits and server logs.");
+      }
       if(endpoint===folderBase){
         const known=["Enter a folder name.","Use a folder name of 1–80 characters without path separators or special characters.","Invalid folder.","Folder is outside the selected company.","Company configuration changed. Reload first.","Folder depth limit reached.","A folder with this name already exists here.","Company folder limit reached.","Document belongs to another company.","Document folder changed. Refresh files first.","Folder changed. Refresh files first.","Document changed. Refresh files first.","Keep the original file extension.","Filename must not exceed 140 characters.","Invalid filename","Unsafe filename","Reserved filename"];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
