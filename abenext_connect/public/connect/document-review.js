@@ -69,7 +69,7 @@
     const response = await window.ConnectUI.request(url, options);
     if (!response.ok) {
       if(endpoint===folderBase){
-        const known=["Enter a folder name.","Use a folder name of 1–80 characters without path separators or special characters.","Invalid folder.","Folder is outside the selected company.","Company configuration changed. Reload first.","Folder depth limit reached.","A folder with this name already exists here.","Company folder limit reached.","Document belongs to another company.","Document folder changed. Refresh files first."];
+        const known=["Enter a folder name.","Use a folder name of 1–80 characters without path separators or special characters.","Invalid folder.","Folder is outside the selected company.","Company configuration changed. Reload first.","Folder depth limit reached.","A folder with this name already exists here.","Company folder limit reached.","Document belongs to another company.","Document folder changed. Refresh files first.","Folder changed. Refresh files first.","Document changed. Refresh files first.","Keep the original file extension.","Filename must not exceed 140 characters.","Invalid filename","Unsafe filename","Reserved filename"];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
         throw Error(known.find(message=>messages.includes(message))||"Folder request failed. Refresh files and check server logs.");
       }
@@ -160,11 +160,11 @@
         return option;
       }),
       ...rows.map(row=>{
-        const option=new Option(row.original_name+" · "+row.review_status,row.name);
+        const option=new Option((row.library_name||row.original_name)+" · "+row.review_status,row.name);
         const bytes=Number(row.byte_count)||0;
         const size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
         option.dataset.byteCount=String(bytes);option.dataset.itemKind="file";
-        option.dataset.listFields=JSON.stringify({original_name:row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
+        option.dataset.listFields=JSON.stringify({original_name:row.library_name||row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
         return option;
       }));
     el("doc-saved").value = selected;
@@ -523,7 +523,17 @@
     if(!response.ok)throw Error("Download unavailable.");
     const blob=await response.blob();
     if(blob.type.split(";")[0]!==doc.media_type||blob.size!==Number(doc.size))throw Error("Original download response could not be verified.");
-    downloadBlob(blob,doc.original_name||label);
+    downloadBlob(blob,doc.library_name||doc.original_name||label);
+  });
+  el("doc-saved").connectBulkDownload=names=>perform(async()=>{
+    if(!Array.isArray(names)||names.length<1||names.length>10)throw Error("Select 1–10 files.");
+    const response=await window.ConnectUI.request(base+"download_archive",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Frappe-CSRF-Token":app.dataset.csrf},body:JSON.stringify({configuration:el("doc-company").value,folder:currentFolder,names})});
+    if(!response.ok)throw Error("ZIP download failed. Select up to 25 MiB of files from this folder and refresh if needed.");
+    const blob=await response.blob();
+    if(blob.type.split(";")[0]!=="application/zip"||blob.size>26*1024*1024||blob.size<22)throw Error("Unexpected ZIP response.");
+    const signature=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+    if(signature.join(",")!=="80,75,3,4")throw Error("Invalid ZIP response.");
+    downloadBlob(blob,"documents.zip");
   });
   el("doc-back").addEventListener("click",()=>perform(async()=>{
     if(!await discard())return;
@@ -532,18 +542,22 @@
   const folderDialog=el("doc-folder-dialog");
   function openFolderDialog(mode,name="",label=""){
     if(busy||!el("doc-company").value||folderDialog.open)return;
-    folderMode=mode;moveDocument=mode==="move"?{name,label,source:currentFolder}:null;
-    el("doc-folder-title").textContent=mode==="move"?"Move file":"New folder";
-    el("doc-folder-context").textContent=mode==="move"?label:"Create in "+folderLabel(currentFolder);
-    el("doc-folder-create-fields").hidden=mode!=="create";el("doc-folder-move-fields").hidden=mode!=="move";
-    el("doc-folder-name").value="";el("doc-folder-status").textContent="";
+    const rename=mode==="rename-file"||mode==="rename-folder";
+    folderMode=mode;moveDocument=mode==="create"?null:{name,label,source:currentFolder};
+    el("doc-folder-title").textContent=rename?(mode==="rename-file"?"Rename file":"Rename folder"):mode==="move"?"Move file":"New folder";
+    el("doc-folder-context").textContent=rename?"Change the library name only. Original evidence is retained.":mode==="move"?label:"Create in "+folderLabel(currentFolder);
+    el("doc-folder-create-fields").hidden=mode==="move";el("doc-folder-move-fields").hidden=mode!=="move";
+    el("doc-folder-name").labels[0].textContent=mode==="rename-file"?"File name":"Folder name";
+    el("doc-folder-name").maxLength=mode==="rename-file"?140:80;
+    el("doc-folder-name").value=rename?label:"";el("doc-folder-status").textContent="";
     el("doc-folder-target").replaceChildren(new Option("Files (root)",""),...folders.map(f=>new Option(folderLabel(f.name),f.name)));
     el("doc-folder-target").value=currentFolder;
-    el("doc-folder-submit").textContent=mode==="move"?"Move file":"Create folder";
+    el("doc-folder-submit").textContent=rename?"Rename":mode==="move"?"Move file":"Create folder";
     controls();folderDialog.showModal();(mode==="move"?el("doc-folder-target"):el("doc-folder-name")).focus();
   }
   el("doc-new-folder").addEventListener("click",()=>openFolderDialog("create"));
   el("doc-saved").connectMove=(name,label)=>openFolderDialog("move",name,label);
+  el("doc-saved").connectRename=(name,label,isFolder)=>openFolderDialog(isFolder?"rename-folder":"rename-file",name,label);
   for(const id of ["doc-folder-cancel","doc-folder-dismiss"])el(id).addEventListener("click",()=>{if(!busy)folderDialog.close();});
   folderDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   el("doc-folder-name").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();el("doc-folder-submit").click();}});
@@ -554,6 +568,12 @@
       const name=el("doc-folder-name").value.trim();
       if(!name)throw Error("Enter a folder name.");
       await rpc("create",{configuration,folder_name:name,parent:currentFolder},true,folderBase);
+    }else if(folderMode==="rename-file"||folderMode==="rename-folder"){
+      if(!moveDocument)return;
+      const new_name=el("doc-folder-name").value.trim();if(!new_name)throw Error("Enter a name.");
+      const args={configuration,name:moveDocument.name,new_name,expected_name:moveDocument.label};
+      if(folderMode==="rename-folder")await rpc("rename_folder",{...args,expected_parent:moveDocument.source},true,folderBase);
+      else await rpc("rename_file",{...args,expected_folder:moveDocument.source},true,folderBase);
     }else{
       if(!moveDocument)return;
       const target=el("doc-folder-target").value;
@@ -561,7 +581,7 @@
       await rpc("move",{configuration,name:moveDocument.name,target,expected_folder:moveDocument.source},true,folderBase);
     }
     folderDialog.close();await refresh();
-    window.ConnectUI.notify(folderMode==="create"?"Folder created.":"File moved.","success");
+    window.ConnectUI.notify(folderMode==="create"?"Folder created.":folderMode==="move"?"File moved.":"Name updated.","success");
   }));
   el("doc-saved").connectBeforeChoose = discard;
   el("doc-saved").addEventListener("change", async () => {
@@ -691,7 +711,7 @@
   }
   el("doc-download").addEventListener("click", () => {
     if (!active || !originalBlob) return;
-    downloadBlob(originalBlob,active.original_name);
+    downloadBlob(originalBlob,active.library_name||active.original_name);
   });
   for(const [id,kind] of [["review-choose-sale","Sales Invoice"],["review-choose-bill","Vendor Bill"]])el(id).addEventListener("click",()=>{
     const select=el("accounting-type");select.value=kind;select.dispatchEvent(new Event("change"));
