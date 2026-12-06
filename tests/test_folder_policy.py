@@ -1,6 +1,7 @@
 import unittest
+from types import SimpleNamespace
 
-from abenext_connect.intelligence.folder_policy import clean_name, folder_id, clean_file_name, archive_entry_name
+from abenext_connect.intelligence.folder_policy import clean_name, folder_id, clean_file_name, archive_entry_name, copy_tree
 
 
 class FolderPolicyTests(unittest.TestCase):
@@ -33,3 +34,22 @@ class FolderPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             archive_entry_name(1, "../invoice.pdf")
 
+    def test_copy_tree_rejects_self_descendant_cycles_and_excess(self):
+        root = SimpleNamespace(name="root", parent_folder="")
+        child = SimpleNamespace(name="child", parent_folder="root")
+        grandchild = SimpleNamespace(name="grandchild", parent_folder="child")
+        rows = [grandchild, root, child]
+        tree, seen, depths = copy_tree(root, rows, "other", 2)
+        self.assertEqual([r.name for r in tree], ["root", "child", "grandchild"])
+        self.assertEqual(seen, {"root", "child", "grandchild"})
+        self.assertEqual(depths["grandchild"], 4)
+        for target in ("root", "child", "grandchild"):
+            with self.assertRaisesRegex(ValueError, "descendants"):
+                copy_tree(root, rows, target, 1)
+        with self.assertRaisesRegex(ValueError, "depth"):
+            copy_tree(root, rows, "other", 7)
+        with self.assertRaisesRegex(ValueError, "30 folders"):
+            copy_tree(root, rows, "other", 1, max_folders=2)
+        cycle = SimpleNamespace(name="root", parent_folder="grandchild")
+        with self.assertRaisesRegex(ValueError, "invalid"):
+            copy_tree(root, [*rows, cycle], "other", 1)
