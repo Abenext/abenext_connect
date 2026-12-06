@@ -35,11 +35,14 @@ def _config(name):
     return doc
 
 
-def _doc(name):
+def _doc(name, include_recycled=False):
     _guard()
     if not isinstance(name, str) or not probe._valid(name, 64):
         frappe.throw("Invalid document reference.", frappe.ValidationError)
-    return frappe.get_doc(DOCTYPE, name)
+    doc = frappe.get_doc(DOCTYPE, name)
+    if doc.get("library_recycled_at") and not include_recycled:
+        frappe.throw("Document is in the recycle bin. Restore it first.", frappe.ValidationError)
+    return doc
 
 
 def _view(doc):
@@ -62,7 +65,7 @@ def _validate(fn, *args):
 @frappe.whitelist(methods=["GET"])
 def list_documents(configuration, folder=None):
     cfg = _config(configuration)
-    filters = {"configuration": cfg.name}
+    filters = {"configuration": cfg.name, "library_recycled_at": ["is", "not set"]}
     if folder is not None:
         from .folder_api import require_folder
         require_folder(cfg.name, folder)
@@ -96,6 +99,8 @@ def persist_original(cfg, name, mime, raw, digest, folder=""):
         frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
     if frappe.db.exists(DOCTYPE, key):
         existing=frappe.get_doc(DOCTYPE,key)
+        if existing.get("library_recycled_at"):
+            frappe.throw("Document is in the recycle bin. Restore it first.", frappe.ValidationError)
         if existing.configuration!=cfg.name or existing.configuration_revision!=revision:
             frappe.throw("Stored original scope differs.",frappe.PermissionError)
         _,stored_mime,stored_raw,stored_digest=_validate(storage.read_original,existing)
