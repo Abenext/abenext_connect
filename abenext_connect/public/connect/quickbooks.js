@@ -153,7 +153,7 @@
     const rows = await request("list_configurations");
     const select = el("saved");
     select.replaceChildren(new Option("New configuration", ""),
-      ...rows.map(row => new Option(row.business_name + " — " + row.provider + " — " + row.company_hint, row.name)));
+      ...rows.map(row => {const option=new Option(row.business_name + " — " + row.provider + " — " + row.company_hint, row.name);option.dataset.listFields=JSON.stringify({...row,...Object.fromEntries(["sync_customers","sync_vendors","sync_accounts","sync_items"].map(key=>[key,row[key]?"Yes":"No"]))});return option;}));
     if (selected && !rows.some(row => row.name === selected)) {
       select.add(new Option("Current configuration", selected));
     }
@@ -285,7 +285,7 @@
     if (!current || current.provider!=="Desktop") return;
     const rows = await request("list_snapshots", {name: current.name}, false, snapshotEndpoint);
     sectionStatus("qb-history-state",rows.length?"success":"idle",rows.length?rows.length+" saved":"No snapshots");
-    for (const row of rows) el("saved-snapshot").add(new Option(row.captured_at + " · " + row.total + " records · +" + row.changes.added + " / changed " + row.changes.changed, row.name));
+    for (const row of rows) {const option=new Option(row.captured_at + " · " + row.total + " records · +" + row.changes.added + " / changed " + row.changes.changed, row.name);option.dataset.listFields=JSON.stringify({...row,added:row.changes.added,changed:row.changes.changed,removed:row.changes.removed});el("saved-snapshot").add(option);}
     if (selected) { el("saved-snapshot").value = selected; await loadSnapshot(0); }
   }
   async function loadSnapshot(nextOffset) {
