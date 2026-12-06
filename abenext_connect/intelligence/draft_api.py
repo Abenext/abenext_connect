@@ -120,6 +120,8 @@ def persist_original(cfg, name, mime, raw, digest, folder=""):
           "document_type": policy.DEFAULT_KIND, "review_status": "Draft",
           "review_revision": 0, "review_payload": json.dumps(policy.empty_review())})
     doc.insert(ignore_permissions=True, set_name=key)
+    from .history_api import record
+    record(doc, "Uploaded", name)
     return doc
 
 
@@ -169,6 +171,9 @@ def save(name, expected_revision, kind, values, rows, ready=False):
             frappe.throw("Company configuration changed. Upload a new scoped draft.", frappe.ValidationError)
         if ready and not (any(payload["fields"].values()) or payload["rows"]):
             frappe.throw("Enter review data before marking ready.", frappe.ValidationError)
+        from .history_api import record
+        record(doc, "Review version", "Previous saved review (recorded at next save)", doc.review_payload)
+        record(doc, "Review version", "Marked ready for review" if ready else "Saved draft", json.dumps(payload, ensure_ascii=False), expected_revision+1)
         # Ready for review is not approval; no accounting side effect.
         frappe.db.set_value(DOCTYPE, doc.name, {
             "document_type": kind, "review_payload": json.dumps(payload, ensure_ascii=False),
