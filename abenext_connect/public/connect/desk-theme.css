@@ -481,3 +481,14 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 .connect-table-menu .connect-menu-icon-item[data-action=delete]{color:#b42318}
 .connect-table-menu .connect-menu-icon-item[data-action=view]{color:#2458b5}
 @media(max-width:650px){#review-app .review-folder-toolbar{padding:10px 12px}#review-app .review-folder-toolbar>.connect-document-heading-actions{justify-content:flex-start;width:100%;margin:0}}
+
+/* One Actions menu and one field chooser across record lists. */
+.connect-list-column-hidden{display:none!important}
+.connect-table-menu{max-height:calc(100vh - 16px);overflow:auto}
+.connect-table-menu .connect-menu-icon-item[data-action=generic] svg{color:#64748b}
+.connect-table-menu .connect-menu-icon-item[data-action=history] svg{color:#52657b}
+.connect-table-menu .connect-menu-icon-item[data-action=restore] svg{color:#18764e}
+:is(.layout,.client-shell) .connect-list-settings{white-space:nowrap}
+#approval-app #approval-refresh[hidden]{display:none!important}
+#approval-app .doc-toolbar:has(#approval-list)>.accounting-fields:has(>label[hidden]):not(:has(>.connect-record-directory)){display:none}
+.connect-list-settings-fields{max-height:min(52vh,440px);overflow:auto}
