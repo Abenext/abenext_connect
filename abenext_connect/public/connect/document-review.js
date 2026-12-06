@@ -188,7 +188,7 @@
       ...subfolders.map(row=>{
         const option=new Option(row.folder_name,"folder:"+row.name);
         option.dataset.itemKind="folder";option.dataset.folderId=row.name;
-        option.dataset.listFields=JSON.stringify({original_name:row.folder_name,size_label:"—",modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:"",review_status:""});
+        option.dataset.listFields=JSON.stringify({original_name:row.folder_name,document_type:"Folder",name:row.name,size_label:"—",modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:"",review_status:""});
         return option;
       }),
       ...rows.map(row=>{
@@ -196,13 +196,13 @@
         const bytes=Number(row.byte_count)||0;
         const size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
         option.dataset.byteCount=String(bytes);option.dataset.itemKind="file";
-        option.dataset.listFields=JSON.stringify({original_name:row.library_name||row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
+        option.dataset.listFields=JSON.stringify({original_name:row.library_name||row.original_name,source_name:row.original_name,document_type:row.document_type,creation:row.creation,review_revision:row.review_revision,media_type:row.media_type,name:row.name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
         return option;
       }),...copies.map(row=>{
         const option=new Option(row.display_name+" · Linked copy","copy:"+row.name);
         option.dataset.itemKind="copy";option.dataset.copyId=row.name;option.dataset.byteCount=String(row.byte_count||0);
         const bytes=Number(row.byte_count)||0,size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
-        option.dataset.listFields=JSON.stringify({original_name:row.display_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status+" · Linked copy"});
+        option.dataset.listFields=JSON.stringify({original_name:row.display_name,document_type:"Linked copy",name:row.source_draft,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status+" · Linked copy"});
         return option;
       }));
     el("doc-saved").value = selected;
