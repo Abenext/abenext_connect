@@ -124,10 +124,40 @@ def _validation(doc,snapshot):
                     "posting_enabled":False,"transaction_digest":candidate["transaction_digest"],
                     "duplicate_key":rules.fingerprint(doc.configuration,payload["kind"],candidate["party"],candidate["reference"].casefold()),
                     "warnings":["Online snapshot is not live verified. Tax, currency, account defaults and duplicate lookup remain."]}
-        if snapshot:
-            raise ValueError("For Online non-invoice documents, leave snapshot selection empty.")
+        # A selected snapshot is not used for review-only schemas. Do not
+        # reject a valid bank balance check merely because the UI selected one.
         return rules.validate(payload,doc.configuration,doc.content_digest,_user(),None)
     return rules.validate(payload,doc.configuration,doc.content_digest,_user(),_snapshot(doc,snapshot))
+
+
+def _draft_duplicates(doc, kind, fields):
+    identity = rules.invoice_identity(kind, fields)
+    if identity is None:
+        return {"matches": [], "checked": False, "more": False}
+    rows = frappe.get_all(drafts.DOCTYPE, filters={
+        "configuration": doc.configuration, "configuration_revision": doc.configuration_revision,
+        "document_type": kind, "name": ["!=", doc.name],
+        "library_recycled_at": ["is", "not set"]},
+        fields=["name","original_name","library_name","review_status","review_payload"],
+        order_by="modified desc, name asc",limit_page_length=201)
+    matches=[]
+    for row in rows[:200]:
+        try:
+            payload=json.loads(row.review_payload or "{}")
+            if rules.invoice_identity(payload.get("kind"), payload.get("fields") or {}) == identity:
+                matches.append({"name":row.name,"filename":row.library_name or row.original_name,"status":row.review_status})
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return {"matches":matches[:20],"count":len(matches),"checked":True,"more":len(rows)>200}
+
+
+@frappe.whitelist(methods=["POST"])
+def check_duplicates(name, kind, values):
+    doc=drafts._doc(name)
+    if not _current(doc.configuration,doc.configuration_revision):
+        frappe.throw("Company configuration changed.",frappe.ValidationError)
+    clean=drafts._validate(policy.normalize_review,kind,values,[])
+    return _draft_duplicates(doc,kind,clean["fields"])
 
 
 @frappe.whitelist(methods=["GET"])
@@ -139,6 +169,8 @@ def validate_saved(name, snapshot=""):
     duplicate = result["duplicate_key"]
     result["local_duplicate"] = bool(duplicate and frappe.db.exists(REVIEW,{
         "duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]],"draft":["!=",doc.name]}))
+    payload=json.loads(doc.review_payload)
+    result["draft_duplicates"]=_draft_duplicates(doc,payload["kind"],payload["fields"])
     return result
 
 
