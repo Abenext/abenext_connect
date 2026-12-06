@@ -69,10 +69,10 @@
   // Provider-dependent workflows use the same connected step markup and
   // styling as the fixed QuickBooks/ShareFile workflows. Existing controls
   // are moved, not cloned, preserving handlers and credential fields.
-  function createScoped(root,definitions){
+  function createScoped(root,definitions,options={}){
     const panel=make("div","connect-service-progress connect-inline-workflow connect-scoped-workflow");
     const head=make("div","connect-service-progress-heading"),counter=make("span",null,"");
-    head.append(make("strong",null,"Connection progress"),counter);
+    head.append(make("strong",null,options.title||"Connection progress"),counter);
     const list=make("ol","connect-process-steps");panel.append(head,list);
     const items=definitions.map(({key,group,title,description,card},index)=>{
       const li=make("li"),marker=make("span","connect-process-marker"),copy=make("div","connect-service-progress-copy");
@@ -94,9 +94,9 @@
     }
     function paint(){
       const pending=visible.find(i=>i.state!=="done");
-      counter.textContent=visible.filter(i=>i.state==="done").length+" of "+visible.length+" completed";
+      counter.textContent=options.sectionsOnly?visible.length+" sections":visible.filter(i=>i.state==="done").length+" of "+visible.length+" completed";
       for(const [index,i] of visible.entries()){
-        i.li.dataset.state=i.state==="pending"&&i===pending?"current":i.state;
+        i.li.dataset.state=options.sectionsOnly?"pending":i.state==="pending"&&i===pending?"current":i.state;
         i.marker.textContent=i.state==="done"?"✓":String(index+1);
         i.detail.textContent=i.message||i.description;
         i.li.classList.toggle("is-last-visible",index===visible.length-1);
