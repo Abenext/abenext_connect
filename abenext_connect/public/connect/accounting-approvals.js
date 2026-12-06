@@ -22,7 +22,7 @@
   async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("queue-status").textContent=e.message;}finally{finish();busy=false;controls();}}
   function reset(){current=null;blob=null;if(url)URL.revokeObjectURL(url);url=null;el("approval-preview").replaceChildren();el("approval-detail").hidden=true;}
   async function refresh(selected=""){
-    const rows=await rpc("queue");el("approval-list").replaceChildren(new Option("Select review",""),...rows.map(r=>new Option(r.submitted_at+" · "+r.status+" · "+r.configuration.slice(0,12),r.name)));
+    const rows=await rpc("queue");el("approval-list").replaceChildren(new Option("Select review",""),...rows.map(r=>{const o=new Option(r.submitted_at+" · "+r.status+" · "+r.configuration.slice(0,12),r.name);o.dataset.listFields=JSON.stringify(r);return o;}));
     el("approval-list").value=selected;el("queue-status").textContent=rows.length+" accessible reviews.";
     if(selected&&rows.some(r=>r.name===selected))await open(selected);else reset();
   }
