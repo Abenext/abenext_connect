@@ -199,6 +199,13 @@ def invoice_evidence(text):
                     if label_field != "Reference" or re.search(r"\d", value) or ":" in cell:
                         candidates[label_field].append(value)
                     break
+    # Some printed invoices label the number simply "INVOICE: 00012".
+    # Require an inline colon and a numeric component; a title is not an ID.
+    for line in lines:
+        for _, cell in _layout_cells(line):
+            match = re.fullmatch(r"(?i)(?:invoice|bill)\s*:\s*([A-Za-z0-9][A-Za-z0-9./_-]{0,59})", cell)
+            if match and re.search(r"\d", match.group(1)):
+                candidates["Reference"].append(match.group(1))
     return candidates
 
 
@@ -327,8 +334,8 @@ def statement_date(value, period=None):
     if period and re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", value):
         order, start, end = period
         normalized = numeric_date(value, order)
-        if not start <= normalized <= end:
-            raise ValueError("Date outside statement period")
+    if normalized and period and not period[1] <= normalized <= period[2]:
+        raise ValueError("Date outside statement period")
     if not normalized:
         raise ValueError("Ambiguous date")
     return normalized
