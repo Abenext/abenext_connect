@@ -455,3 +455,29 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .review-version-fields dt{background:#f1f5f9;font-weight:650}
 #review-app #doc-version-content .accounting-table-wrap{overflow:auto;max-height:380px}
 #review-app #doc-version-content table td,#review-app #doc-version-content table th{font-size:12px;overflow-wrap:anywhere}
+
+/* Compact document toolbar; all actions in one row, no duplicate root button. */
+#review-app .review-folder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 22px;margin:0;min-height:0;background:#f8f9fb;border:0}
+#review-app #doc-folder-path{position:static;width:auto;flex:1 1 180px;min-width:0;min-height:0;height:auto;padding:0;margin:0;border:0;background:none;box-shadow:none}
+#review-app #doc-folder-path[hidden],#review-app .connect-document-directory .connect-record-heading[hidden]{display:none!important}
+#review-app .review-folder-toolbar>.connect-document-heading-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+#review-app .connect-document-heading-actions button.connect-document-toolbar-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:7px 12px;white-space:nowrap;font-size:12px;line-height:18px}
+#review-app .connect-document-toolbar-button svg{width:16px;height:16px;flex:none;pointer-events:none}
+#review-app #doc-share-folder{background:#edf4ff;border-color:#cbdcf9;color:#2458b5}
+#review-app #doc-share-folder:hover:not(:disabled){background:#dbeafe;border-color:#93b5eb;color:#19458e}
+#review-app #doc-recycle-bin{background:#fff1f1;border-color:#f0c9c6;color:#b42318}
+#review-app #doc-recycle-bin:hover:not(:disabled){background:#ffe2e1;border-color:#e3a4a0;color:#941c14}
+#review-app #doc-new-folder{background:#fff7e6;border-color:#ead4a2;color:#87540e}
+#review-app #doc-new-folder:hover:not(:disabled){background:#ffefcc;border-color:#d7ba72}
+#review-app #doc-recent,#review-app #doc-search-all{background:#fff;border-color:#d7e0ec;color:#475569}
+#review-app .connect-document-heading-actions .cta{background:#c30b49;border-color:#c30b49;color:#fff}
+#review-app .connect-document-heading-actions .cta:hover:not(:disabled){background:#a80a3e;border-color:#a80a3e;color:#fff}
+.connect-table-menu .connect-menu-icon-item{gap:10px}
+.connect-table-menu .connect-menu-icon-item svg{width:17px;height:17px;flex:0 0 17px}
+.connect-table-menu .connect-menu-icon-item[data-action=edit] svg{color:#946000}
+.connect-table-menu .connect-menu-icon-item[data-action=copy] svg{color:#6d48b5}
+.connect-table-menu .connect-menu-icon-item[data-action=move] svg{color:#087c82}
+.connect-table-menu .connect-menu-icon-item[data-action=download] svg{color:#18764e}
+.connect-table-menu .connect-menu-icon-item[data-action=delete]{color:#b42318}
+.connect-table-menu .connect-menu-icon-item[data-action=view]{color:#2458b5}
+@media(max-width:650px){#review-app .review-folder-toolbar{padding:10px 12px}#review-app .review-folder-toolbar>.connect-document-heading-actions{justify-content:flex-start;width:100%;margin:0}}
