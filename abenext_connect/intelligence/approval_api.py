@@ -160,6 +160,33 @@ def check_duplicates(name, kind, values):
     return _draft_duplicates(doc,kind,clean["fields"])
 
 
+def _draft_duplicates(doc):
+    """Potential matches among current company saved invoices/bills, not provider records."""
+    identity = rules.invoice_identity(*_identity_parts(doc.review_payload))
+    if not identity:
+        return {"matches": [], "scan_limited": False}
+    candidates = frappe.get_all(drafts.DOCTYPE, filters={
+        "configuration": doc.configuration,
+        "document_type": identity[0], "name": ["!=", doc.name],
+        "library_recycled_at": ["is", "not set"]},
+        fields=["name","library_name","original_name","review_payload","review_status"],
+        order_by="modified desc",limit_page_length=101)
+    matches=[]
+    for row in candidates[:100]:
+        if rules.invoice_identity(*_identity_parts(row.review_payload)) == identity:
+            matches.append({"name":row.name,"filename":row.library_name or row.original_name,
+                            "status":row.review_status})
+    return {"matches":matches,"scan_limited":len(candidates)>100}
+
+
+def _identity_parts(raw):
+    try:
+        data=json.loads(raw or "{}")
+        return data.get("kind",""), data.get("fields",{})
+    except (ValueError, TypeError, AttributeError):
+        return "", {}
+
+
 @frappe.whitelist(methods=["GET"])
 def validate_saved(name, snapshot=""):
     doc = drafts._doc(name)
@@ -171,6 +198,7 @@ def validate_saved(name, snapshot=""):
         "duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]],"draft":["!=",doc.name]}))
     payload=json.loads(doc.review_payload)
     result["draft_duplicates"]=_draft_duplicates(doc,payload["kind"],payload["fields"])
+    result["draft_duplicates"] = _draft_duplicates(doc)
     return result
 
 
@@ -182,10 +210,19 @@ def submit(name, expected_revision, snapshot=""):
         drafts._validate(policy.require_revision,int(doc.review_revision or 0),expected_revision)
         if doc.review_status != "Ready for review" or not _current(doc.configuration,doc.configuration_revision):
             frappe.throw("Save and mark ready using the current configuration first.",frappe.ValidationError)
+        if doc.ocr_status in ("Queued","Processing"):
+            frappe.throw("Wait for active OCR to finish before submitting.",frappe.ValidationError)
         grant = _assignment(doc.configuration)
         if not grant or not _assigned(doc.configuration,doc.configuration_revision,grant.reviewer):
             frappe.throw("Assign an enabled independent reviewer first.",frappe.ValidationError)
+        if not rules.independent(grant.reviewer,_user(),grant.reviewer):
+            frappe.throw("Assign a reviewer other than the submitter.",frappe.ValidationError)
         validation = drafts._validate(_validation,doc,snapshot)
+        possible = _draft_duplicates(doc)
+        if possible["matches"]:
+            validation["warnings"].append("Other saved drafts share this party and invoice reference. Verify before approval.")
+        if possible["scan_limited"]:
+            validation["warnings"].append("Local draft duplicate scan limited to latest 100 matching-type documents.")
         duplicate = validation["duplicate_key"]
         if duplicate and frappe.db.exists(REVIEW,{"duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]]}):
             frappe.throw("A local review with this company, party and reference already exists.",frappe.ValidationError)
@@ -247,7 +284,8 @@ def decide(name, decision, note):
             frappe.throw("Independent assigned reviewer required.",frappe.PermissionError)
         doc = frappe.get_doc(drafts.DOCTYPE,row.draft)
         if (doc.review_status!="Pending Approval" or int(doc.review_revision)!=row.draft_revision
-                or doc.configuration != row.configuration or doc.content_digest != row.source_digest):
+                or doc.configuration != row.configuration or doc.configuration_revision != row.configuration_revision
+                or doc.content_digest != row.source_digest or doc.get("library_recycled_at")):
             frappe.throw("Draft changed after submission.",frappe.ValidationError)
         validation = json.loads(row.validation_payload)
         digest = rules.freeze(json.loads(doc.review_payload),row.configuration,row.draft_revision,row.source_digest,row.snapshot or "",validation)
