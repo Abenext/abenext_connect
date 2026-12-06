@@ -12,6 +12,7 @@
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const folderBase="/api/method/abenext_connect.intelligence.folder_api.";
   const libraryBase="/api/method/abenext_connect.intelligence.library_api.";
+  const copyBase="/api/method/abenext_connect.intelligence.copy_api.";
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   let batchFinished=false,stopBatchOCR=false;
@@ -76,6 +77,11 @@
         const known=["Only drafts without active OCR can be recycled.","Review history must be retained.","Document is in the recycle bin. Restore it first.","Document is not in the recycle bin.","Draft changed. Reopen it before saving.","Favorite limit reached.","Document belongs to another company.","Folder is outside the selected company."];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
         throw Error(known.find(message=>messages.includes(message))||"Document request failed. Check permissions, document limits and server logs.");
+      }
+      if(endpoint===copyBase){
+        const known=["Company configuration changed. Reload first.","Original is outside the current company configuration.","Invalid copy reference.","Copy is outside the selected folder.","Company copy limit reached.","Document folder changed. Refresh files first.","Choose a different folder without the original.","Folder changed. Refresh files first.","Folder tree is invalid.","Copy up to 30 folders at a time.","Cannot copy a folder into itself or its descendants.","Company folder limit reached.","Folder depth limit reached.","Copy up to 100 file references at a time.","A folder with this name already exists here.","Document is in the recycle bin. Restore it first."];
+        let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
+        throw Error(known.find(message=>messages.includes(message))||"Copy request failed. Check the selected folder and server logs.");
       }
       if(endpoint===folderBase){
         const known=["Enter a folder name.","Use a folder name of 1–80 characters without path separators or special characters.","Invalid folder.","Folder is outside the selected company.","Company configuration changed. Reload first.","Folder depth limit reached.","A folder with this name already exists here.","Company folder limit reached.","Document belongs to another company.","Document folder changed. Refresh files first.","Folder changed. Refresh files first.","Document changed. Refresh files first.","Keep the original file extension.","Filename must not exceed 140 characters.","Invalid filename","Unsafe filename","Reserved filename"];
@@ -161,6 +167,7 @@
     renderFolders();
     const rows = cfg ? await rpc("list_documents", {configuration:cfg,folder:currentFolder}) : [];
     const subfolders=folders.filter(row=>(row.parent_folder||"")===currentFolder);
+    const copies=cfg?await rpc("list_copies",{configuration:cfg,folder:currentFolder},false,copyBase):[];
     const favorites=cfg?await rpc("favorites",{configuration:cfg},false,libraryBase):[];
     el("doc-saved").dataset.favorites=JSON.stringify(favorites);
     el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
@@ -176,6 +183,12 @@
         const size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
         option.dataset.byteCount=String(bytes);option.dataset.itemKind="file";
         option.dataset.listFields=JSON.stringify({original_name:row.library_name||row.original_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status});
+        return option;
+      }),...copies.map(row=>{
+        const option=new Option(row.display_name+" · Linked copy","copy:"+row.name);
+        option.dataset.itemKind="copy";option.dataset.copyId=row.name;option.dataset.byteCount=String(row.byte_count||0);
+        const bytes=Number(row.byte_count)||0,size=bytes>=1048576?(bytes/1048576).toFixed(1)+" MB":bytes>=1024?Math.round(bytes/1024)+" KB":bytes+" B";
+        option.dataset.listFields=JSON.stringify({original_name:row.display_name,size_label:size,modified:String(row.modified||"").slice(0,16),owner:row.owner||"",ocr_status:row.ocr_status||"Not run",review_status:row.review_status+" · Linked copy"});
         return option;
       }));
     el("doc-saved").value = selected;
@@ -514,6 +527,18 @@
     if (!(await discard())) { el("doc-company").value = active ? active.configuration : ""; return; }
     perform(async () => { reset();currentFolder=""; await refresh(); });
   });
+  async function resolveCopy(name){return rpc("resolve",{configuration:el("doc-company").value,name,folder:currentFolder},false,copyBase);}
+  el("doc-saved").connectOpenCopy=name=>perform(async()=>{
+    if(!await discard())return;
+    const ref=await resolveCopy(name),doc=await rpc("open_document",{name:ref.name});
+    if(doc.configuration!==el("doc-company").value)throw Error("Document company differs.");
+    await show(doc);el("doc-status").textContent="Linked copy opened. Changes affect the same original accounting draft.";
+  });
+  el("doc-saved").connectRemoveCopy=(name,label)=>perform(async()=>{
+    if(!await window.ConnectUI.confirm("Remove linked copy "+label+"? The original is retained."))return;
+    await rpc("remove_copy",{configuration:el("doc-company").value,name,folder:currentFolder},true,copyBase);
+    await refresh();window.ConnectUI.notify("Linked copy removed.","success");
+  });
   el("doc-saved").connectFavorite=(reference,enabled)=>perform(async()=>{
     const values=await rpc("set_favorite",{configuration:el("doc-company").value,reference,enabled},true,libraryBase);
     el("doc-saved").dataset.favorites=JSON.stringify(values);
@@ -550,7 +575,8 @@
   }));
   el("doc-recycle-close").addEventListener("click",()=>{if(!busy)recycleDialog.close();});
   recycleDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
-  el("doc-saved").connectDownload=(name,label)=>perform(async()=>{
+  el("doc-saved").connectDownload=(name,label,shortcut=false)=>perform(async()=>{
+    if(shortcut){const ref=await resolveCopy(name);name=ref.name;label=ref.display_name;}
     // Read through the same private, integrity-checked original endpoint.
     // Never navigate to a public file URL or render an untrusted download.
     const doc=await rpc("open_document",{name});
@@ -559,7 +585,7 @@
     if(!response.ok)throw Error("Download unavailable.");
     const blob=await response.blob();
     if(blob.type.split(";")[0]!==doc.media_type||blob.size!==Number(doc.size))throw Error("Original download response could not be verified.");
-    downloadBlob(blob,doc.library_name||doc.original_name||label);
+    downloadBlob(blob,shortcut?label:doc.library_name||doc.original_name||label);
   });
   el("doc-saved").connectBulkDownload=names=>perform(async()=>{
     if(!Array.isArray(names)||names.length<1||names.length>10)throw Error("Select 1–10 files.");
@@ -576,23 +602,24 @@
     reset();el("doc-saved").value="";await refresh();el("doc-library").scrollIntoView({block:"start",behavior:"auto"});
   }));
   const folderDialog=el("doc-folder-dialog");
-  function openFolderDialog(mode,name="",label=""){
+  function openFolderDialog(mode,name="",label="",shortcut=false){
     if(busy||!el("doc-company").value||folderDialog.open)return;
-    const rename=mode==="rename-file"||mode==="rename-folder";
-    folderMode=mode;moveDocument=mode==="create"?null:{name,label,source:currentFolder};
-    el("doc-folder-title").textContent=rename?(mode==="rename-file"?"Rename file":"Rename folder"):mode==="move"?"Move file":"New folder";
-    el("doc-folder-context").textContent=rename?"Change the library name only. Original evidence is retained.":mode==="move"?label:"Create in "+folderLabel(currentFolder);
-    el("doc-folder-create-fields").hidden=mode==="move";el("doc-folder-move-fields").hidden=mode!=="move";
+    const rename=mode==="rename-file"||mode==="rename-folder",copy=mode==="copy-file"||mode==="copy-folder";
+    folderMode=mode;moveDocument=mode==="create"?null:{name,label,source:currentFolder,shortcut};
+    el("doc-folder-title").textContent=copy?(mode==="copy-folder"?"Copy folder":"Copy file"):rename?(mode==="rename-file"?"Rename file":"Rename folder"):mode==="move"?"Move file":"New folder";
+    el("doc-folder-context").textContent=copy?"Create linked copies of "+label+". No duplicate accounting drafts will be created.":rename?"Change the library name only. Original evidence is retained.":mode==="move"?label:"Create in "+folderLabel(currentFolder);
+    el("doc-folder-create-fields").hidden=mode==="move"||mode==="copy-file";el("doc-folder-move-fields").hidden=mode!=="move"&&!copy;
     el("doc-folder-name").labels[0].textContent=mode==="rename-file"?"File name":"Folder name";
     el("doc-folder-name").maxLength=mode==="rename-file"?140:80;
-    el("doc-folder-name").value=rename?label:"";el("doc-folder-status").textContent="";
+    el("doc-folder-name").value=rename?label:mode==="copy-folder"?label.slice(0,73)+" - Copy":"";el("doc-folder-status").textContent="";
     el("doc-folder-target").replaceChildren(new Option("Files (root)",""),...folders.map(f=>new Option(folderLabel(f.name),f.name)));
     el("doc-folder-target").value=currentFolder;
-    el("doc-folder-submit").textContent=rename?"Rename":mode==="move"?"Move file":"Create folder";
-    controls();folderDialog.showModal();(mode==="move"?el("doc-folder-target"):el("doc-folder-name")).focus();
+    el("doc-folder-submit").textContent=copy?"Copy":rename?"Rename":mode==="move"?"Move file":"Create folder";
+    controls();folderDialog.showModal();(mode==="move"||mode==="copy-file"?el("doc-folder-target"):el("doc-folder-name")).focus();
   }
   el("doc-new-folder").addEventListener("click",()=>openFolderDialog("create"));
   el("doc-saved").connectMove=(name,label)=>openFolderDialog("move",name,label);
+  el("doc-saved").connectCopy=(name,label,isFolder,shortcut)=>openFolderDialog(isFolder?"copy-folder":"copy-file",name,label,shortcut);
   el("doc-saved").connectRename=(name,label,isFolder)=>openFolderDialog(isFolder?"rename-folder":"rename-file",name,label);
   for(const id of ["doc-folder-cancel","doc-folder-dismiss"])el(id).addEventListener("click",()=>{if(!busy)folderDialog.close();});
   folderDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
@@ -604,6 +631,11 @@
       const name=el("doc-folder-name").value.trim();
       if(!name)throw Error("Enter a folder name.");
       await rpc("create",{configuration,folder_name:name,parent:currentFolder},true,folderBase);
+    }else if(folderMode==="copy-file"||folderMode==="copy-folder"){
+      if(!moveDocument)return;
+      const target=el("doc-folder-target").value;
+      if(folderMode==="copy-folder")await rpc("copy_folder",{configuration,name:moveDocument.name,target,expected_parent:moveDocument.source,new_name:el("doc-folder-name").value.trim()},true,copyBase);
+      else{const result=await rpc("copy_file",{configuration,name:moveDocument.name,target,expected_folder:moveDocument.source,shortcut:moveDocument.shortcut},true,copyBase);if(!result.created)throw Error("A linked copy already exists in the destination.");}
     }else if(folderMode==="rename-file"||folderMode==="rename-folder"){
       if(!moveDocument)return;
       const new_name=el("doc-folder-name").value.trim();if(!new_name)throw Error("Enter a name.");
@@ -617,7 +649,7 @@
       await rpc("move",{configuration,name:moveDocument.name,target,expected_folder:moveDocument.source},true,folderBase);
     }
     folderDialog.close();await refresh();
-    window.ConnectUI.notify(folderMode==="create"?"Folder created.":folderMode==="move"?"File moved.":"Name updated.","success");
+    window.ConnectUI.notify(folderMode.startsWith("copy-")?"Linked copy created.":folderMode==="create"?"Folder created.":folderMode==="move"?"File moved.":"Name updated.","success");
   }));
   el("doc-saved").connectBeforeChoose = discard;
   el("doc-saved").addEventListener("change", async () => {
