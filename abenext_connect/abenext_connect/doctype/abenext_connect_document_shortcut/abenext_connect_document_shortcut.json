@@ -1,0 +1,49 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Document Shortcut",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "library_folder",
+    "source_draft",
+    "display_name"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "library_folder",
+      "label": "Folder",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Document Folder",
+      "read_only": 1
+    },
+    {
+      "fieldname": "source_draft",
+      "label": "Original draft",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Document Draft",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "display_name",
+      "label": "Display name",
+      "fieldtype": "Data",
+      "length": 140,
+      "reqd": 1,
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
