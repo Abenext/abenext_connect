@@ -79,3 +79,38 @@ def empty_review(kind=DEFAULT_KIND):
 def require_revision(actual, expected):
     if type(expected) is not int or expected < 0 or actual != expected:
         raise ValueError("Draft changed. Reopen it before saving.")
+
+
+def carry_ocr_evidence(state, encoded, source_digest, current_revision, next_revision):
+    """Carry completed extraction only for the same immutable original.
+
+    The review revision is a worker fence, not a new version of the file.
+    Retain the original extraction revision for provenance. Never promote
+    incomplete, stale or unscreened results to a saved review.
+    """
+    cleared = {"ocr_status": "Not run", "ocr_token": "", "ocr_started": "", "ocr_result": ""}
+    if state == "Screening rejected":
+        return {**cleared, "ocr_status": state}
+    if state not in ("Suggestions ready", "No readable text") or not isinstance(encoded, str) or len(encoded.encode()) > MAX_PAYLOAD:
+        return cleared
+    if type(current_revision) is not int or type(next_revision) is not int or next_revision not in (current_revision, current_revision + 1):
+        return cleared
+    try:
+        data = json.loads(encoded)
+        if (not isinstance(data, dict) or type(data.get("revision")) is not int
+                or data["revision"] != current_revision or data.get("source_digest") != source_digest
+                or data.get("screening") != "No threat reported by local scanner"
+                or (state == "Suggestions ready" and not isinstance(data.get("review"), dict))
+                or (state == "No readable text" and data.get("review") is not None)):
+            return cleared
+        extraction_revision = data.get("extraction_revision", current_revision)
+        if type(extraction_revision) is not int or not 0 <= extraction_revision <= current_revision:
+            return cleared
+        data["extraction_revision"] = extraction_revision
+        data["revision"] = next_revision
+        retained = json.dumps(data, ensure_ascii=False)
+        if len(retained.encode()) > MAX_PAYLOAD:
+            return cleared
+    except (TypeError, ValueError, UnicodeError):
+        return cleared
+    return {**cleared, "ocr_status": state, "ocr_result": retained}

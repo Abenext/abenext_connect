@@ -1,7 +1,8 @@
 import base64
+import json
 import unittest
 from abenext_connect.intelligence.draft_policy import (
-    validate_original, empty_review, normalize_review, draft_key, require_revision,
+    validate_original, empty_review, normalize_review, draft_key, require_revision, carry_ocr_evidence,
 )
 from abenext_connect.intelligence.document_types import CATALOG
 
@@ -53,3 +54,27 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(normalize_review(kind, fields, [new])["rows"], [new])
         with self.assertRaises(ValueError):
             normalize_review(kind, fields, [dict(new, Unknown="bad")])
+
+    def test_completed_ocr_survives_save_and_approval(self):
+        raw = json.dumps({"revision": 0, "source_digest": "a"*64, "screening": "No threat reported by local scanner", "review": {"suggested_type": "Sales Invoice"}, "page_count": 2})
+        saved = carry_ocr_evidence("Suggestions ready", raw, "a"*64, 0, 1)
+        self.assertEqual(saved["ocr_status"], "Suggestions ready")
+        self.assertEqual(saved["ocr_token"], "")
+        result = json.loads(saved["ocr_result"])
+        self.assertEqual(result["revision"], 1)
+        self.assertEqual(result["extraction_revision"], 0)
+        self.assertEqual(result["page_count"], 2)
+        approved = carry_ocr_evidence(saved["ocr_status"], saved["ocr_result"], "a"*64, 1, 1)
+        self.assertEqual(json.loads(approved["ocr_result"]), result)
+
+    def test_stale_or_unverified_ocr_is_not_carried(self):
+        evidence = {"revision": 2, "source_digest": "a"*64, "screening": "No threat reported by local scanner", "review": {}}
+        for state, raw, digest, revision in (
+                ("Processing", json.dumps(evidence), "a"*64, 2),
+                ("Suggestions ready", json.dumps(evidence), "b"*64, 2),
+                ("Suggestions ready", json.dumps(evidence), "a"*64, 1),
+                ("Suggestions ready", json.dumps(dict(evidence, screening="Unknown")), "a"*64, 2),
+                ("Suggestions ready", "invalid", "a"*64, 2)):
+            with self.subTest(state=state, raw=raw, digest=digest, revision=revision):
+                self.assertEqual(carry_ocr_evidence(state, raw, digest, revision, revision+1)["ocr_result"], "")
+        self.assertEqual(carry_ocr_evidence("Screening rejected", "", "a"*64, 2, 3)["ocr_status"], "Screening rejected")

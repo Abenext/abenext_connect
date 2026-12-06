@@ -954,7 +954,7 @@
       if(result.count&&!await window.ConnectUI.confirm(duplicateMessage(result)+" Continue marking ready?"))return;
     }
     const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...draft,ready},true);
-    active=doc; dirty=false; ocrResult=null; el("review-state").textContent=doc.status;
+    active=doc; dirty=false; ocrResult=null; appliedSnapshot=null; appliedResult=null; el("review-state").textContent=doc.status;
     await refreshOCR();
     el("doc-save-status").textContent="Saved revision "+doc.revision+". No transaction posted.";
     await refresh(doc.name);
@@ -1170,7 +1170,7 @@
     if (!active || dirty || !await window.ConnectUI.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;
     const result=await rpc("submit",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value},true,approvalBase);
     active.status=result.status; el("review-state").textContent=result.status; el("approval-status").textContent="Submitted to "+result.reviewer+". No QuickBooks posting.";
-    await refresh(active.name);
+    await refreshOCR();await refresh(active.name);
   }));
   function showBalance(result) {
     el("statement-summary").textContent=result.currency+" · Opening "+result.opening+" · Increases "+result.increases+" · Decreases "+result.decreases+" · Calculated closing "+result.calculated_closing+" · Statement closing "+result.closing+" · Difference "+result.difference+(result.running_balance_issues.length?" · Running balance mismatch at rows "+result.running_balance_issues.join(", "):"")+(result.balanced?" · Arithmetic balanced":" · Review required");

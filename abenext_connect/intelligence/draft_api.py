@@ -174,11 +174,15 @@ def save(name, expected_revision, kind, values, rows, ready=False):
         from .history_api import record
         record(doc, "Review version", "Previous saved review (recorded at next save)", doc.review_payload)
         record(doc, "Review version", "Marked ready for review" if ready else "Saved draft", json.dumps(payload, ensure_ascii=False), expected_revision+1)
+        # Preserve completed screened OCR of the same original across review saves.
+        # Any queued worker is invalidated by the new revision and cleared token.
+        ocr_evidence = policy.carry_ocr_evidence(doc.ocr_status, doc.ocr_result, doc.content_digest,
+                                                 expected_revision, expected_revision + 1)
         # Ready for review is not approval; no accounting side effect.
         frappe.db.set_value(DOCTYPE, doc.name, {
             "document_type": kind, "review_payload": json.dumps(payload, ensure_ascii=False),
             "review_revision": expected_revision + 1,
-            "ocr_status": "Not run", "ocr_token": "", "ocr_result": "", "ocr_started": "",
+            **ocr_evidence,
             "review_status": "Ready for review" if ready else "Draft"})
         frappe.db.commit()
         return _view(_doc(name))

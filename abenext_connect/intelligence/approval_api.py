@@ -212,7 +212,9 @@ def submit(name, expected_revision, snapshot=""):
               "duplicate_key":duplicate,"submitted_by":_user(),"submitted_at":now_datetime(),
               "reviewer":grant.reviewer,"status":"Pending Approval"})
         row.insert(ignore_permissions=True,set_name=key)
-        frappe.db.set_value(drafts.DOCTYPE,doc.name,{"review_status":"Pending Approval","ocr_token":"","ocr_result":"","ocr_status":"Not run"})
+        ocr_evidence = policy.carry_ocr_evidence(doc.ocr_status, doc.ocr_result, doc.content_digest,
+                                                 expected_revision, expected_revision)
+        frappe.db.set_value(drafts.DOCTYPE,doc.name,{"review_status":"Pending Approval", **ocr_evidence})
         frappe.db.commit()
     return _metadata(row)
 
