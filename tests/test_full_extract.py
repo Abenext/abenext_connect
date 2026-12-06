@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 from abenext_connect.intelligence.full_extract import extract_full,pages_from_info
+from abenext_connect.intelligence.classifier import MAX_TEXT_CHARS, MAX_FULL_TEXT_CHARS
+from abenext_connect.intelligence.review import review_text
 from abenext_connect.intelligence.ocr_sandbox import ScreeningRejected
 
 
@@ -34,7 +36,30 @@ class FullOCRTests(unittest.TestCase):
     def test_no_silent_truncation(self):
         def runner(program,args,directory):
             if program=="pdfinfo":
-                (Path(directory)/"pdfinfo.txt").write_text("Pages: 2\nEncrypted: no\n")
-            if program=="pdftotext":Path(args[-1]).write_text("x"*15000)
+                (Path(directory)/"pdfinfo.txt").write_text("Pages: 12\nEncrypted: no\n")
+            if program=="pdftotext":Path(args[-1]).write_text("x"*(MAX_FULL_TEXT_CHARS//12+1))
         with self.assertRaises(ValueError):
             extract_full(b"%PDF-1.7",language="eng",runner=runner)
+
+    def test_long_statement_preserves_late_transaction_rows(self):
+        # Replicate a long layout-preserving statement without private data.
+        def runner(program,args,directory):
+            if program == "pdfinfo":
+                (Path(directory)/"pdfinfo.txt").write_text("Pages: 12\nEncrypted: no\n")
+            if program == "pdftotext":
+                page = int(args[args.index("-f")+1])
+                content = ("Bank account statement\n" if page == 1 else "") + ("Information line " + " "*240 + "\n")*12
+                if page == 12:
+                    content += "\nDate | Description | Withdrawal | Deposit | Balance\n2026-03-31 | Final transfer | 25.00 | | 75.00\n"
+                Path(args[-1]).write_text(content)
+        result = extract_full(b"%PDF-1.7", language="eng", runner=runner)
+        self.assertEqual(result["processed_pages"], 12)
+        self.assertGreater(sum(p["characters"] for p in result["pages"]), MAX_TEXT_CHARS)
+        self.assertEqual(result["review"]["suggested_type"], "Bank Statement")
+        self.assertTrue(any(row["Description"] == "Final transfer" for row in result["review"]["row_candidates"]["rows"]))
+
+    def test_manual_review_keeps_original_limit(self):
+        with self.assertRaises(ValueError):
+            review_text("x"*(MAX_TEXT_CHARS+1))
+        with self.assertRaises(ValueError):
+            review_text("x"*(MAX_FULL_TEXT_CHARS+1), full_document=True)

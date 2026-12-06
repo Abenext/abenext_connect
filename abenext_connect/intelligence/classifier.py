@@ -9,6 +9,9 @@ import re
 from dataclasses import dataclass
 
 MAX_TEXT_CHARS = 28_000
+# Full-document extraction has its own aggregate ceiling; preview/manual
+# review retains the smaller limit and per-page extraction remains bounded.
+MAX_FULL_TEXT_CHARS = 120_000
 
 
 @dataclass(frozen=True)
@@ -27,10 +30,13 @@ def _review(reason: str) -> Classification:
     return Classification("Other", None, "Needs Review", reason)
 
 
-def classify_text(text: str) -> Classification:
+def classify_text(text: str, *, full_document: bool = False) -> Classification:
     if not isinstance(text, str):
         raise TypeError("Document text must be a string")
-    t = re.sub(r"\s+", " ", text[:MAX_TEXT_CHARS]).strip()
+    limit = MAX_FULL_TEXT_CHARS if full_document else MAX_TEXT_CHARS
+    if full_document and len(text) > limit:
+        raise ValueError("Full text exceeds review limit; split document")
+    t = re.sub(r"\s+", " ", text[:limit]).strip()
     if len(t) < 50:
         return _review("Not enough readable content")
     matches: list[Classification] = []

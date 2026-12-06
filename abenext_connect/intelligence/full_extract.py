@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
-from .classifier import MAX_TEXT_CHARS
+from .classifier import MAX_TEXT_CHARS, MAX_FULL_TEXT_CHARS
 from .review import review_text
 
 MAX_PAGES=12
@@ -89,13 +89,13 @@ def extract_full(data,*,language,runner):
                 run("tesseract",[str(image),str(prefix),"-l",language],directory)
                 text=_read(prefix.with_suffix(".txt"));method="OCR"
             total+=len(text)+(3 if texts else 0)
-            if total>MAX_TEXT_CHARS:
+            if total>MAX_FULL_TEXT_CHARS:
                 raise ValueError("Full text exceeds review limit; split document")
             texts.append(text)
             report.append({"page":index,"method":method,"readable":len("".join(text.split()))>=30,
                 "characters":len(text)})
         text="\n\f\n".join(texts)
-        review=review_text(text) if text.strip() else None
+        review=review_text(text, full_document=True) if text.strip() else None
         return {"mode":"Screened full-document OCR","preview_only":False,"pdf_page_limit":MAX_PAGES if ext==".pdf" else None,
             "page_count":count,"processed_pages":len(report),"pages":report,
             "screening":"No threat reported by local scanner","all_pages_readable":all(r["readable"] for r in report),
