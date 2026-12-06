@@ -93,3 +93,49 @@ def duplicate_result(response,candidate):
 def check_duplicate(environment,realm,bearer,candidate):
     response=q._json("GET",q.base(environment,realm)+"/query?"+urlencode({"query":duplicate_query(candidate)}),bearer=bearer)
     return duplicate_result(response,candidate)
+
+def transaction_evidence(response, candidate):
+    """Identify existing documents and linked payment IDs, not new postings."""
+    check = duplicate_result(response, candidate)
+    rows = response["QueryResponse"].get(candidate["entity"], [])
+    if len(rows) >= 100:
+        raise ValueError("Online result limit reached; duplicate lookup incomplete")
+    party_key = "CustomerRef" if candidate["entity"] == "Invoice" else "VendorRef"
+    payment_types = ("Payment",) if candidate["entity"] == "Invoice" else ("BillPaymentCheck", "BillPaymentCreditCard", "BillPayment")
+    details = []
+    for row in rows:
+        party = row.get(party_key) or {}
+        if not isinstance(party, dict):
+            raise ValueError("Invalid party reference")
+        same_party = identity(party.get("value")) == candidate["party"]
+        linked = row.get("LinkedTxn", [])
+        if not isinstance(linked, list) or len(linked) > 200:
+            raise ValueError("Invalid linked transaction evidence")
+        payments = []
+        for link in linked:
+            if not isinstance(link, dict):
+                raise ValueError("Invalid linked transaction")
+            if link.get("TxnType") in payment_types:
+                payment = {"type": link["TxnType"], "id": identity(link.get("TxnId"))}
+                if payment not in payments:
+                    payments.append(payment)
+        when = row.get("TxnDate", "")
+        if when and (not isinstance(when, str) or date.fromisoformat(when).isoformat() != when):
+            raise ValueError("Invalid transaction date")
+        currency_ref = row.get("CurrencyRef") or {}
+        if not isinstance(currency_ref, dict):
+            raise ValueError("Invalid currency reference")
+        currency = currency_ref.get("value", "")
+        total = ""
+        if "TotalAmt" in row:
+            total = str(tx._money(str(row["TotalAmt"])))
+        details.append({"id": row["Id"], "same_party": same_party, "date": when, "total": total,
+                        "currency": currency, "linked_payments": payments,
+                        "exact_candidate": bool(same_party and when == candidate["body"]["TxnDate"]
+                            and total == candidate["total"] and currency == candidate["currency"])})
+    return {**check, "details": details}
+
+
+def check_transaction(environment, realm, bearer, candidate):
+    response = q._json("GET", q.base(environment, realm) + "/query?" + urlencode({"query": duplicate_query(candidate)}), bearer=bearer)
+    return transaction_evidence(response, candidate)

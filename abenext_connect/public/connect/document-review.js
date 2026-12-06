@@ -1174,8 +1174,10 @@
     }
   }));
   el("approval-validate").addEventListener("click",()=>perform(async()=>{
-    const result=await rpc("validate_saved",{name:active.name,snapshot:el("master-snapshot").value},false,approvalBase);
+    const result=await rpc("validate_online",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value},true,approvalBase);
     el("approval-status").textContent=result.mode+(result.local_duplicate?" · Duplicate local review found (submission blocked)":"")+". "+result.warnings.join(" ")+(result.draft_duplicates?.checked?" "+duplicateMessage(result.draft_duplicates):"");
+    const live=result.online_transaction_check;
+    if(live)el("approval-status").textContent+=" · Online: "+live.outcome+(live.details.length?" · "+live.details.map(r=>"ID "+r.id+(r.same_party?" (same party)":" (different party)")+" · "+(r.exact_candidate?"exact candidate":"review differences")+" · linked payments: "+r.linked_payments.map(p=>p.type+" "+p.id).join(", ")).join("; "):"")+" · Read-only; no posting.";
   }));
   el("approval-submit").addEventListener("click",()=>perform(async()=>{
     if (!active || dirty || !await window.ConnectUI.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;

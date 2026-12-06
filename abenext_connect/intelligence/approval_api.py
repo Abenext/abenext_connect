@@ -174,6 +174,36 @@ def validate_saved(name, snapshot=""):
     return result
 
 
+def _online_transaction_evidence(doc, snapshot, validation):
+    from abenext_connect.finance import online_api, online_snapshot_access, online_review, online_protocol
+    cfg, company, owner = online_api._context(doc.configuration)
+    connection = online_api._doc(cfg, company, owner)
+    snap, records = online_snapshot_access.load(doc, snapshot)
+    if snap.content_digest != validation["snapshot_digest"]:
+        raise ValueError("Online snapshot changed")
+    candidate = online_review.prepare(json.loads(doc.review_payload), doc.configuration, doc.content_digest, _user(), records)
+    bearer = online_api._access(connection)
+    online_protocol.company_info(connection.environment, connection.realm_id, bearer, cfg.company_hint)
+    evidence = online_review.check_transaction(connection.environment, connection.realm_id, bearer, candidate)
+    if not _current(doc.configuration, doc.configuration_revision):
+        raise ValueError("Company configuration changed")
+    return {**evidence, "checked_at": str(now_datetime()), "environment": connection.environment,
+            "realm_id": connection.realm_id, "draft_revision": int(doc.review_revision or 0),
+            "source_digest": doc.content_digest}
+
+
+@frappe.whitelist(methods=["POST"])
+def validate_online(name, expected_revision, snapshot=""):
+    drafts._guard()
+    with probe._lock():
+        doc = drafts._doc(name)
+        drafts._validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
+        result = validate_saved(name, snapshot)
+        if result.get("provider") == "Online":
+            result["online_transaction_check"] = drafts._validate(_online_transaction_evidence, doc, snapshot, result)
+        return result
+
+
 @frappe.whitelist(methods=["POST"])
 def submit(name, expected_revision, snapshot=""):
     drafts._guard()
@@ -199,6 +229,13 @@ def submit(name, expected_revision, snapshot=""):
         duplicate = validation["duplicate_key"]
         if duplicate and frappe.db.exists(REVIEW,{"duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]]}):
             frappe.throw("A local review with this company, party and reference already exists.",frappe.ValidationError)
+        if validation.get("provider") == "Online":
+            evidence = drafts._validate(_online_transaction_evidence, doc, snapshot, validation)
+            validation["online_transaction_check"] = evidence
+            if evidence["matches"]:
+                validation["warnings"].append("Existing Online document number found. Review only; duplicate posting is blocked by export preflight.")
+            else:
+                validation["warnings"].append("No Online document number match reported at submission; not a uniqueness guarantee.")
         key = rules.fingerprint(doc.name,expected_revision)
         if frappe.db.exists(REVIEW,key):
             frappe.throw("This revision already has a review.",frappe.ValidationError)
