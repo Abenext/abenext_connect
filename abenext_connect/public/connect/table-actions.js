@@ -12,15 +12,40 @@
     view:"M2.1 12.4a1 1 0 0 1 0-.8 11 11 0 0 1 19.8 0 1 1 0 0 1 0 .8 11 11 0 0 1-19.8 0Z",
     edit:"M4 20l4-1 12-12-4-4L4 15z M14 5l4 4",
     download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
+    copy:"M8 8h12v13H8z M16 8V3H3v13h5",
+    move:"M3 7V5h7l2 2h9v13H3z M7 13h10 M14 10l3 3-3 3",
+    folder:"M3 7V5h7l2 2h9v13H3z M12 10v7 M8.5 13.5h7",
+    upload:"M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5",
+    share:"M12 16V3 M8 7l4-4 4 4 M5 10H3v11h18V10h-2",
+    history:"M3 11a9 9 0 1 1 2 7 M3 4v7h7 M12 7v5l3 2",
+    search:"M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    restore:"M3 11a9 9 0 1 1 2 7 M3 4v7h7",
+    link:"M10 13l4-4 M8 15l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 9l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
+    generic:"M5 5h14v14H5z M8 9h8 M8 13h8 M8 16h5",
     delete:"M3 6h18 M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2 M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13 M10 10v7 M14 10v7"
   };
-  function kind(text){return /^(open|view|preview)$/i.test(text)?"view":/^(edit)$/i.test(text)?"edit":/^(download)$/i.test(text)?"download":/^(delete|remove)$/i.test(text)?"delete":null;}
+  function kind(text){
+    const name=text.trim().replace(/^\+\s*/,"");
+    if(/^(open|view|preview)$/i.test(name))return "view";
+    if(/^(edit|rename)$/i.test(name))return "edit";
+    if(/^download(?:\s|$)/i.test(name))return "download";
+    if(/^(delete|remove)(?:\s|$)/i.test(name)||/recycle bin/i.test(name))return "delete";
+    if(/^copy(?:\s|$)/i.test(name))return "copy";
+    if(/^move(?:\s|$)/i.test(name))return "move";
+    if(/^new folder$/i.test(name))return "folder";
+    if(/^upload(?:\s|$)/i.test(name))return "upload";
+    if(/^share(?:\s|$)/i.test(name))return "share";
+    if(/^(recent|history)(?:\s|$)/i.test(name))return "history";
+    if(/^search(?:\s|$)/i.test(name))return "search";
+    if(/^restore(?:\s|$)/i.test(name))return "restore";
+    return null;
+  }
   function icon(type){
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),p=document.createElementNS(svg.namespaceURI,"path");
     svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");p.setAttribute("d",paths[type]);svg.append(p);if(type==="view"){const pupil=document.createElementNS(svg.namespaceURI,"circle");pupil.setAttribute("cx","12");pupil.setAttribute("cy","12");pupil.setAttribute("r","3");pupil.setAttribute("fill","none");pupil.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.9");svg.append(pupil);}return svg;
   }
-  function create(label,actions){
-    if(actions.length<=3&&actions.length&&actions.every(a=>kind(a.textContent.trim()))){
+  function create(label,actions,options={}){
+    if(!options.forceMenu&&actions.length<=3&&actions.length&&actions.every(a=>/^(open|view|preview|edit|download|delete|remove)$/i.test(a.textContent.trim()))){
       const group=document.createElement("div");group.className="connect-table-icon-group";group.setAttribute("role","group");group.setAttribute("aria-label",label);
       const initial=actions.map(a=>a.disabled);
       actions.forEach((a,i)=>{
@@ -42,7 +67,7 @@
       const menu=document.createElement("div");menu.className="connect-table-menu";menu.setAttribute("role","group");menu.setAttribute("aria-label",label);
       for(const action of actions){
         // The original button owns the existing event handler and permission checks.
-        const item=document.createElement("button");item.type="button";item.textContent=action.textContent;item.className=action.className;const type=kind(action.textContent.trim());if(type){item.prepend(icon(type));item.classList.add("connect-menu-icon-item");}item.disabled=action.disabled||trigger.disabled;
+        const item=document.createElement("button");item.type="button";item.textContent=action.textContent;item.className=action.className;const type=kind(action.textContent.trim())||"generic";item.dataset.action=type;item.prepend(icon(type));item.classList.add("connect-menu-icon-item");item.disabled=action.disabled||trigger.disabled;
         item.addEventListener("click",()=>{if(trigger.disabled||action.disabled){close();return;}close(true);action.click();});menu.append(item);
       }
       document.body.append(menu);active={trigger,menu};trigger.setAttribute("aria-expanded","true");
@@ -57,5 +82,5 @@
   document.addEventListener("focusin",event=>{if(active&&!active.menu.contains(event.target)&&!active.trigger.contains(event.target))close();});
   document.addEventListener("keydown",event=>{if(!active)return;if(event.key==="Escape"){event.preventDefault();close(true);return;}if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key)||!active.menu.contains(document.activeElement))return;const items=Array.from(active.menu.querySelectorAll("button:not(:disabled)"));if(!items.length)return;event.preventDefault();const index=items.indexOf(document.activeElement);items[event.key==="Home"?0:event.key==="End"?items.length-1:(index+(event.key==="ArrowDown"?1:items.length-1))%items.length].focus();});
   window.addEventListener("resize",()=>close());document.addEventListener("scroll",event=>{if(active&&!active.menu.contains(event.target))close();},true);
-  window.ConnectTableActions={create};
+  window.ConnectTableActions={create,icon,kind};
 })();
