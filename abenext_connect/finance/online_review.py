@@ -76,8 +76,10 @@ def duplicate_result(response,candidate):
     if not isinstance(data,dict):
         raise ValueError("Missing query response")
     rows=data.get(candidate["entity"],[])
-    if not isinstance(rows,list) or len(rows)>100:
-        raise ValueError("Unexpected duplicate response")
+    if (not isinstance(rows,list) or len(rows)>100 or set(data)-{candidate["entity"],"startPosition","maxResults","totalCount"}
+            or type(data.get("totalCount",len(rows))) is not int or data.get("totalCount",len(rows))>len(rows)
+            or (rows and data.get("startPosition",1)!=1)):
+        raise ValueError("Unexpected or incomplete duplicate response")
     seen=set();matches=[]
     for row in rows:
         if not isinstance(row,dict) or not isinstance(row.get("DocNumber"),str) or row["DocNumber"].casefold()!=candidate["reference"].casefold():

@@ -113,3 +113,10 @@ def invoice_identity(kind, fields):
     if not party or not reference:
         return None
     return kind, party, reference
+
+def verify_frozen_decision(current, submitted, configuration, revision, source_digest, snapshot, validation, expected_digest):
+    """Both the original submitted payload and the current draft must match."""
+    if (freeze(current, configuration, revision, source_digest, snapshot, validation) != expected_digest
+            or freeze(submitted, configuration, revision, source_digest, snapshot, validation) != expected_digest):
+        raise ValueError("Frozen review evidence changed.")
+    return True

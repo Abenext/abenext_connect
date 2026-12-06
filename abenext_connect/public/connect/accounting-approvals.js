@@ -31,6 +31,8 @@
     el("decision-status").textContent=data.status;el("decision-context").textContent=data.review.kind+" · revision "+data.revision+" · Submitted by "+data.submitted_by+" · Reviewer "+data.reviewer;
     el("decision-note").value=data.decision_note||"";el("decision-message").textContent=data.decided_by?"Decision by "+data.decided_by+" · "+data.decided_at:"";
     el("approval-validation").textContent=data.validation.mode+". "+data.validation.warnings.join(" ");
+    const live=data.validation.online_transaction_check;
+    if(live)el("approval-validation").textContent+=" · Online evidence ("+live.checked_at+"): "+live.outcome+(live.details.length?" · "+live.details.map(r=>"Transaction "+r.id+" · "+(r.same_party?"same party":"different party")+" · "+(r.exact_candidate?"exact candidate":"review differences")+" · linked payment IDs: "+r.linked_payments.map(p=>p.type+" "+p.id).join(", ")).join("; "):"")+" · Review only; no posting.";
     el("frozen-fields").replaceChildren(...Object.entries(data.review.fields).map(([key,value])=>{const box=document.createElement("div"),title=document.createElement("strong"),p=document.createElement("p");title.textContent=key;p.textContent=value||"—";box.append(title,p);return box;}));
     const columns=Object.keys(data.review.rows[0]||{}),head=document.createElement("tr");
     for(const c of columns){const th=document.createElement("th");th.textContent=c;head.append(th);}

@@ -239,7 +239,7 @@ def submit(name, expected_revision, snapshot=""):
         key = rules.fingerprint(doc.name,expected_revision)
         if frappe.db.exists(REVIEW,key):
             frappe.throw("This revision already has a review.",frappe.ValidationError)
-        desktop_snapshot = "" if validation.get("provider")=="Online" else snapshot
+        desktop_snapshot = "" if frappe.get_doc(probe.DOCTYPE,doc.configuration).provider=="Online" else snapshot
         digest = rules.freeze(payload,doc.configuration,expected_revision,doc.content_digest,desktop_snapshot,validation)
         row = frappe.get_doc({"doctype":REVIEW,"name":key,"draft":doc.name,
               "configuration":doc.configuration,"configuration_revision":doc.configuration_revision,
@@ -299,9 +299,8 @@ def decide(name, decision, note):
                 or doc.content_digest != row.source_digest or doc.get("library_recycled_at")):
             frappe.throw("Draft changed after submission.",frappe.ValidationError)
         validation = json.loads(row.validation_payload)
-        digest = rules.freeze(json.loads(doc.review_payload),row.configuration,row.draft_revision,row.source_digest,row.snapshot or "",validation)
-        if digest != row.review_digest:
-            frappe.throw("Frozen review evidence changed.",frappe.ValidationError)
+        drafts._validate(rules.verify_frozen_decision, json.loads(doc.review_payload), json.loads(row.review_payload),
+                         row.configuration, row.draft_revision, row.source_digest, row.snapshot or "", validation, row.review_digest)
         frappe.db.set_value(REVIEW,row.name,{"status":decision,"decided_by":_user(),"decided_at":now_datetime(),"decision_note":note})
         frappe.db.set_value(drafts.DOCTYPE,doc.name,"review_status",decision)
         frappe.db.commit()
