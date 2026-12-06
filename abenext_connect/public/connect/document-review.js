@@ -616,7 +616,17 @@
       const version=await rpc("version",{configuration,name,reference:row.name},false,historyBase);
       const holder=el("doc-version-content");holder.replaceChildren();
       const heading=document.createElement("h3");heading.textContent="Review revision "+version.revision;holder.append(heading);
-      const pre=document.createElement("pre");pre.textContent=JSON.stringify(version.review,null,2);holder.append(pre);
+      const caption=document.createElement("p");caption.textContent=version.review.kind+" · "+version.creation+" · Recorded by "+version.actor;holder.append(caption);
+      const fields=document.createElement("dl");fields.className="review-version-fields";
+      for(const [key,value] of Object.entries(version.review.fields||{})){const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=key;dd.textContent=value||"—";fields.append(dt,dd);}holder.append(fields);
+      const rows=version.review.rows||[];
+      if(rows.length){
+        const wrap=document.createElement("div"),table=document.createElement("table"),head=table.createTHead().insertRow(),body=table.createTBody(),keys=[...new Set(rows.flatMap(row=>Object.keys(row)))];
+        wrap.className="accounting-table-wrap";table.className="accounting-table";
+        for(const key of keys){const th=document.createElement("th");th.textContent=key;head.append(th);}
+        for(const row of rows){const tr=body.insertRow();for(const key of keys)tr.insertCell().textContent=row[key]||"—";}
+        wrap.append(table);holder.append(wrap);
+      }
       el("doc-history-results").hidden=true;el("doc-version-detail").hidden=false;
     }:null);
     for(const row of data.approvals)historyRow("Approval · "+row.status,"Revision "+row.draft_revision+" · Submitted "+row.submitted_at+" by "+row.submitted_by+(row.decided_at?" · Decided "+row.decided_at+" by "+row.decided_by:""));
