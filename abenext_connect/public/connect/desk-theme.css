@@ -492,3 +492,12 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #approval-app #approval-refresh[hidden]{display:none!important}
 #approval-app .doc-toolbar:has(#approval-list)>.accounting-fields:has(>label[hidden]):not(:has(>.connect-record-directory)){display:none}
 .connect-list-settings-fields{max-height:min(52vh,440px);overflow:auto}
+
+/* Keep technical OCR and mapping settings out of the everyday review flow. */
+#review-app .review-ocr-options,#review-app .review-extra-tools{border:1px solid #dce4ee;border-radius:6px;padding:9px 12px;margin:10px 0;background:#f8fafc}
+#review-app .review-ocr-options>summary,#review-app .review-extra-tools>summary{cursor:pointer;font-size:13px;font-weight:650;color:#475569}
+#review-app .review-tool-group{padding:10px 0}
+#review-app .review-tool-group+.review-tool-group{border-top:1px solid #dce4ee}
+#review-app .review-ocr-help{font-size:12px;color:#667085;line-height:1.5}
+#review-app #ai-readiness[hidden]{display:none!important}
+#review-app .qb-review-mode{font-size:12px}
