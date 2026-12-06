@@ -158,10 +158,10 @@
   }
   function renderFolders(){
     const path=el("doc-folder-path");
-    path.replaceChildren();
+    path.replaceChildren();path.hidden=!currentFolder;
     const company=el("doc-company").selectedOptions[0]?.textContent||"";
     const chain=[{name:"",folder_name:"Documents"},...folderChain(currentFolder)];
-    for(const [index,row] of chain.entries()){
+    for(const [index,row] of (currentFolder?chain:[]).entries()){
       if(index){const sep=document.createElement("span");sep.textContent="›";sep.setAttribute("aria-hidden","true");path.append(sep);}
       const button=document.createElement("button");button.type="button";button.textContent=row.folder_name;
       if(row.name===currentFolder)button.setAttribute("aria-current","location");
