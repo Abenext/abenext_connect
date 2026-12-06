@@ -128,3 +128,10 @@ def expired_ocr_state(state, attempts, revision, review_status, recycled, same_c
             and revision == 0 and review_status == "Draft" and not recycled):
         return "Waiting for OCR"
     return "Expired; retry"
+
+def require_ocr_review_state(state, ready=False):
+    """Do not invalidate an active OCR job by changing the review revision."""
+    if state in ("Waiting for OCR", "Queued", "Processing"):
+        raise ValueError("Wait for automatic OCR to finish before saving or submitting.")
+    if ready and state == "Screening rejected":
+        raise ValueError("Screening rejected this original. It cannot be submitted for approval.")

@@ -58,3 +58,11 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('policy.expired_ocr_state(', worker)
         self.assertIn('"ocr_auto_attempts": previous_attempts + 1 if automatic else 0', worker)
         self.assertIn('"ocr_status":"Processing", "ocr_started": str(time.time())', worker)
+
+    def test_review_guard_is_shared_by_save_and_approval(self):
+        upload = (ROOT / "intelligence/draft_api.py").read_text()
+        approvals = (ROOT / "intelligence/approval_api.py").read_text()
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        self.assertIn("policy.require_ocr_review_state, doc.ocr_status, ready", upload)
+        self.assertIn("policy.require_ocr_review_state, doc.ocr_status, True", approvals)
+        self.assertIn("ocrPending || screeningRejected", script)

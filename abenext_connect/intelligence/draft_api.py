@@ -182,13 +182,14 @@ def save(name, expected_revision, kind, values, rows, ready=False):
             frappe.throw("Submitted or approved review is locked.", frappe.ValidationError)
         if str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision:
             frappe.throw("Company configuration changed. Upload a new scoped draft.", frappe.ValidationError)
+        _validate(policy.require_ocr_review_state, doc.ocr_status, ready)
         if ready and not (any(payload["fields"].values()) or payload["rows"]):
             frappe.throw("Enter review data before marking ready.", frappe.ValidationError)
         from .history_api import record
         record(doc, "Review version", "Previous saved review (recorded at next save)", doc.review_payload)
         record(doc, "Review version", "Marked ready for review" if ready else "Saved draft", json.dumps(payload, ensure_ascii=False), expected_revision+1)
         # Preserve completed screened OCR of the same original across review saves.
-        # Any queued worker is invalidated by the new revision and cleared token.
+        # Active OCR is blocked above; completed evidence is carried forward.
         ocr_evidence = policy.carry_ocr_evidence(doc.ocr_status, doc.ocr_result, doc.content_digest,
                                                  expected_revision, expected_revision + 1)
         # Ready for review is not approval; no accounting side effect.

@@ -212,8 +212,7 @@ def submit(name, expected_revision, snapshot=""):
         drafts._validate(policy.require_revision,int(doc.review_revision or 0),expected_revision)
         if doc.review_status != "Ready for review" or not _current(doc.configuration,doc.configuration_revision):
             frappe.throw("Save and mark ready using the current configuration first.",frappe.ValidationError)
-        if doc.ocr_status in ("Queued","Processing"):
-            frappe.throw("Wait for active OCR to finish before submitting.",frappe.ValidationError)
+        drafts._validate(policy.require_ocr_review_state, doc.ocr_status, True)
         grant = _assignment(doc.configuration)
         if not grant or not _assigned(doc.configuration,doc.configuration_revision,grant.reviewer):
             frappe.throw("Assign an enabled independent reviewer first.",frappe.ValidationError)

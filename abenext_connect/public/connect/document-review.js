@@ -69,7 +69,11 @@
     }
     if (locked) for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = true;
     el("approval-validate").disabled = busy || !active || dirty || locked;
-    el("approval-submit").disabled = busy || !active || dirty || active.status !== "Ready for review";
+    const ocrPending=["Waiting","Waiting for OCR","Queued","Processing"].includes(ocrState);
+    const screeningRejected=ocrState==="Screening rejected";
+    el("approval-submit").disabled = busy || !active || dirty || ocrPending || screeningRejected || active.status !== "Ready for review";
+    if(ocrPending){for(const id of ["doc-save","doc-ready"])el(id).disabled=true;}
+    if(screeningRejected)el("doc-ready").disabled=true;
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
     el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
     el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
@@ -88,7 +92,7 @@
     const response = await window.ConnectUI.request(url, options);
     if (!response.ok) {
       if(endpoint===libraryBase||endpoint===base){
-        const known=["Only drafts without active OCR can be recycled.","Review history must be retained.","Document is in the recycle bin. Restore it first.","Document is not in the recycle bin.","Draft changed. Reopen it before saving.","Favorite limit reached.","Document belongs to another company.","Folder is outside the selected company."];
+        const known=["Wait for automatic OCR to finish before saving or submitting.","Screening rejected this original. It cannot be submitted for approval.","Only drafts without active OCR can be recycled.","Review history must be retained.","Document is in the recycle bin. Restore it first.","Document is not in the recycle bin.","Draft changed. Reopen it before saving.","Favorite limit reached.","Document belongs to another company.","Folder is outside the selected company."];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
         throw Error(known.find(message=>messages.includes(message))||"Document request failed. Check permissions, document limits and server logs.");
       }
@@ -106,6 +110,11 @@
         const known=["Enter a folder name.","Use a folder name of 1–80 characters without path separators or special characters.","Invalid folder.","Folder is outside the selected company.","Company configuration changed. Reload first.","Folder depth limit reached.","A folder with this name already exists here.","Company folder limit reached.","Document belongs to another company.","Document folder changed. Refresh files first.","Folder changed. Refresh files first.","Document changed. Refresh files first.","Keep the original file extension.","Filename must not exceed 140 characters.","Invalid filename","Unsafe filename","Reserved filename"];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
         throw Error(known.find(message=>messages.includes(message))||"Folder request failed. Refresh files and check server logs.");
+      }
+      if(endpoint===approvalBase){
+        const known=["Wait for automatic OCR to finish before saving or submitting.","Screening rejected this original. It cannot be submitted for approval.","Save and mark ready using the current configuration first."];
+        let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
+        throw Error(known.find(message=>messages.includes(message))||"Approval request failed. Check the review and server logs.");
       }
       if(endpoint === ocrBase) {
         const known = ["Confirm authorized local OCR test and supported language.","Invalid OCR mode.","Full-document scanner and worker are not verified.","Isolated OCR worker is not enabled by the server operator.","Draft changed. Reopen it before saving.","Submitted or approved review is locked.","Company configuration changed.","Another OCR test is active.","OCR queue unavailable.","Complete screened OCR before viewing PDF pages.","Document changed. Rerun screened OCR before preview.","PDF preview page is outside the screened range.","PDF preview queue unavailable.","Verified OCR worker is required for PDF preview."];
@@ -927,6 +936,8 @@
   }
   async function save(ready) {
     if (!active) return;
+    if(["Waiting","Waiting for OCR","Queued","Processing"].includes(ocrState))throw Error("Wait for automatic OCR to finish before saving or submitting.");
+    if(ready&&ocrState==="Screening rejected")throw Error("Screening rejected this original. It cannot be submitted for approval.");
     const draft=payload();
     if(ready&&["Sales Invoice","Vendor Bill"].includes(draft.kind)){
       const result=await rpc("check_duplicates",{name:active.name,kind:draft.kind,values:draft.values},true,approvalBase);
