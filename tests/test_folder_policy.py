@@ -1,6 +1,6 @@
 import unittest
 
-from abenext_connect.intelligence.folder_policy import clean_name, folder_id
+from abenext_connect.intelligence.folder_policy import clean_name, folder_id, clean_file_name, archive_entry_name
 
 
 class FolderPolicyTests(unittest.TestCase):
@@ -18,3 +18,18 @@ class FolderPolicyTests(unittest.TestCase):
         self.assertEqual(base, folder_id("company-a", "", "INVOICES"))
         self.assertNotEqual(base, folder_id("company-b", "", "Invoices"))
         self.assertNotEqual(base, folder_id("company-a", "parent", "Invoices"))
+
+    def test_display_filename_keeps_original_extension(self):
+        self.assertEqual(clean_file_name("  December Invoice.PDF  ", "source.pdf"),
+                         "December Invoice.PDF")
+        for value in ("../source.pdf", "source.exe", "CON.pdf", "x"*141+".pdf"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                clean_file_name(value, "source.pdf")
+
+    def test_archive_entries_are_flat_and_unique(self):
+        self.assertEqual(archive_entry_name(1, "Invoice.pdf"), "01 - Invoice.pdf")
+        self.assertNotEqual(archive_entry_name(1, "Invoice.pdf").casefold(),
+                            archive_entry_name(2, "invoice.pdf").casefold())
+        with self.assertRaises(ValueError):
+            archive_entry_name(1, "../invoice.pdf")
+
