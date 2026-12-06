@@ -99,3 +99,17 @@ def validate(payload, configuration, source_digest, requester, snapshot_records=
     return {"mode":"Simple service-item arithmetic and snapshot identity", "posting_enabled":False,
             "duplicate_key":duplicate, "transaction_digest":prepared.digest,
             "warnings":["Snapshot identities are not live verified. Existing QuickBooks transactions, tax, currency and posting permissions are not checked."]}
+
+
+def invoice_identity(kind, fields):
+    """A potential duplicate requires direction, exact master ID and reference."""
+    import unicodedata
+    if kind not in ("Sales Invoice", "Vendor Bill"):
+        return None
+    party, reference = fields.get("Party", ""), fields.get("Reference", "")
+    if not isinstance(party, str) or not isinstance(reference, str):
+        return None
+    party, reference = party.strip(), unicodedata.normalize("NFC", reference).strip().casefold()
+    if not party or not reference:
+        return None
+    return kind, party, reference
