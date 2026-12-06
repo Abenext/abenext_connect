@@ -36,3 +36,27 @@ def archive_entry_name(index, filename):
     from abenext_connect.files.integrity import safe_name
     # Flat, unique and extraction-safe, even when names differ only in case.
     return f"{index:02d} - {safe_name(filename)}"
+
+
+def copy_tree(root, rows, target, root_depth, max_folders=30, max_depth=8):
+    """Plan a bounded subtree in parent-before-child order; no database access."""
+    children = {}
+    for row in rows:
+        children.setdefault(row.parent_folder or "", []).append(row)
+    tree = [root]
+    seen = {root.name}
+    depths = {root.name: root_depth}
+    for row in tree:
+        for child in children.get(row.name, []):
+            if child.name in seen:
+                raise ValueError("Folder tree is invalid.")
+            seen.add(child.name)
+            tree.append(child)
+            depths[child.name] = depths[row.name] + 1
+        if len(tree) > max_folders:
+            raise ValueError("Copy up to 30 folders at a time.")
+    if target in seen:
+        raise ValueError("Cannot copy a folder into itself or its descendants.")
+    if max(depths.values()) > max_depth:
+        raise ValueError("Folder depth limit reached.")
+    return tree, seen, depths
