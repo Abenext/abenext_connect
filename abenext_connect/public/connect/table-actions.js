@@ -45,7 +45,7 @@
     svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");p.setAttribute("d",paths[type]);svg.append(p);if(type==="view"){const pupil=document.createElementNS(svg.namespaceURI,"circle");pupil.setAttribute("cx","12");pupil.setAttribute("cy","12");pupil.setAttribute("r","3");pupil.setAttribute("fill","none");pupil.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.9");svg.append(pupil);}return svg;
   }
   function create(label,actions,options={}){
-    if(!options.forceMenu&&actions.length<=3&&actions.length&&actions.every(a=>/^(open|view|preview|edit|download|delete|remove)$/i.test(a.textContent.trim()))){
+    if(options.inline===true&&actions.length<=3&&actions.length&&actions.every(a=>/^(open|view|preview|edit|download|delete|remove)$/i.test(a.textContent.trim()))){
       const group=document.createElement("div");group.className="connect-table-icon-group";group.setAttribute("role","group");group.setAttribute("aria-label",label);
       const initial=actions.map(a=>a.disabled);
       actions.forEach((a,i)=>{
@@ -66,6 +66,7 @@
       close();if(trigger.disabled)return;
       const menu=document.createElement("div");menu.className="connect-table-menu";menu.setAttribute("role","group");menu.setAttribute("aria-label",label);
       for(const action of actions){
+        if(action.hidden)continue;
         // The original button owns the existing event handler and permission checks.
         const item=document.createElement("button");item.type="button";item.textContent=action.textContent;item.className=action.className;const type=kind(action.textContent.trim())||"generic";item.dataset.action=type;item.prepend(icon(type));item.classList.add("connect-menu-icon-item");item.disabled=action.disabled||trigger.disabled;
         item.addEventListener("click",()=>{if(trigger.disabled||action.disabled){close();return;}close(true);action.click();});menu.append(item);
