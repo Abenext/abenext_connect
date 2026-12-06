@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const recordCells=row=>Array.from(row.cells).filter(cell=>!cell.classList.contains("connect-select-cell"));
+  const recordCells=row=>window.ConnectTableActions.recordCells(row);
   const app=document.getElementById("client-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.portal_api.";
   let busy=false,folder=null,companyNext=null,docNext=null,submissionNext=null;
