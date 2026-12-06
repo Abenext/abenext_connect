@@ -7,6 +7,8 @@ Use only authorized trusted test documents. All mutating calls are POST.
 """
 import base64
 import json
+from io import BytesIO
+from zipfile import ZipFile, ZIP_STORED
 
 import frappe
 from werkzeug.wrappers import Response
@@ -43,7 +45,7 @@ def _doc(name):
 def _view(doc):
     return {"name": doc.name, "configuration": doc.configuration,
             "configuration_revision": doc.configuration_revision,
-            "original_name": doc.original_name, "media_type": doc.media_type,
+            "original_name": doc.original_name, "library_name": doc.get("library_name") or doc.original_name, "media_type": doc.media_type,
             "size": doc.byte_count, "digest": doc.content_digest,
             "revision": int(doc.review_revision or 0), "status": doc.review_status,
             "library_folder": doc.get("library_folder") or "",
@@ -66,7 +68,7 @@ def list_documents(configuration, folder=None):
         require_folder(cfg.name, folder)
         filters["library_folder"] = folder if folder else ["is", "not set"]
     return frappe.get_all(DOCTYPE, filters=filters,
-                          fields=["name", "original_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status", "library_folder", "owner"],
+                          fields=["name", "original_name", "library_name", "document_type", "review_status", "modified", "byte_count", "media_type", "ocr_status", "library_folder", "owner"],
                           order_by="modified desc", limit_page_length=100)
 
 
@@ -187,3 +189,33 @@ def remove_draft(name, expected_revision, confirmation):
         frappe.delete_doc(DOCTYPE, doc.name, ignore_permissions=True)
         frappe.db.commit()
     return {"removed": True}
+
+@frappe.whitelist(methods=["POST"])
+def download_archive(configuration, names, folder=""):
+    """Bounded private ZIP of selected originals; no folder recursion or writes."""
+    from .folder_api import require_folder
+    from .folder_policy import archive_entry_name
+
+    cfg = _config(configuration)
+    if not isinstance(names, list) or not 1 <= len(names) <= 10 or any(
+        not isinstance(name, str) or not probe._valid(name, 64) for name in names
+    ) or len(set(names)) != len(names):
+        frappe.throw("Select 1–10 different files.", frappe.ValidationError)
+    require_folder(cfg.name, folder)
+    output = BytesIO()
+    total = 0
+    with ZipFile(output, "w", compression=ZIP_STORED) as archive:
+        for index, name in enumerate(names, 1):
+            doc = _doc(name)
+            if doc.configuration != cfg.name or (doc.library_folder or "") != folder:
+                frappe.throw("Document is outside the selected folder.", frappe.PermissionError)
+            filename, _, raw, _ = _validate(storage.read_original, doc)
+            total += len(raw)
+            if total > 25 * 1024 * 1024:
+                frappe.throw("Selected files exceed 25 MiB.", frappe.ValidationError)
+            archive.writestr(_validate(archive_entry_name, index, doc.get("library_name") or filename), raw)
+    return Response(output.getvalue(), content_type="application/zip", headers={
+        "Content-Disposition": 'attachment; filename="documents.zip"',
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+    })
