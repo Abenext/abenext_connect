@@ -37,6 +37,10 @@ SUPPORTED = {
     "Invoice (direction unverified)": ("Description", "Quantity", "Rate", "Amount"),
     "Sales Receipt": ("Description", "Quantity", "Rate", "Amount"),
     "Utility Bill": ("Description", "Quantity", "Rate", "Amount"),
+    "Expense Receipt": ("Description", "Amount"),
+    "Payment Voucher": ("Description", "Amount"),
+    "Cheque": ("Description", "Amount"),
+    "Deposit Slip": ("Description", "Amount"),
     "Daily Sales Report": ("Date", "Payment Method", "Gross Amount", "Tax", "Refund", "Net Amount"),
     "POS Sales Summary": ("Date", "Payment Method", "Gross Amount", "Tax", "Refund", "Net Amount"),
     "Merchant Settlement Report": ("Date", "Payment Method", "Gross Amount", "Tax", "Refund", "Net Amount"),
@@ -111,6 +115,9 @@ def _row(cells, header, kind, period=None):
         a,b = row["Withdrawal"],row["Deposit"]
         if bool(a and Decimal(a)) == bool(b and Decimal(b)):
             raise ValueError("Unclear bank direction")
+    elif kind in ("Expense Receipt", "Payment Voucher", "Cheque", "Deposit Slip"):
+        if not row["Amount"] or Decimal(row["Amount"]) <= 0:
+            raise ValueError("Missing payment amount")
     elif kind == "Credit Card Statement":
         a,b = row["Charge"],row["Credit/Payment"]
         if bool(a and Decimal(a)) == bool(b and Decimal(b)):
