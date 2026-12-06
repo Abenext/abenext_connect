@@ -72,7 +72,7 @@ def suggested_type(classification):
 # remain blank. No inferred currency, party direction or statement balances.
 ALIASES = {
     "Reference": ("invoice number", "invoice no", "bill number", "bill no", "reference", "report reference", "receipt number"),
-    "Institution": ("institution", "bank name", "card issuer"),
+    "Institution": ("institution", "bank name", "card issuer", "financial institution"),
     "Account Last Four": ("account last four", "last four digits", "card last four"),
     "Date": ("invoice date", "bill date", "date", "report date", "sales date"),
     "Due Date": ("due date", "payment due date"),
@@ -81,7 +81,7 @@ ALIASES = {
     "Tax": ("tax", "tax total", "total tax"),
     "Total": ("grand total", "invoice total", "total amount", "total"),
     "Opening Balance": ("opening balance", "beginning balance", "previous balance", "balance brought forward"),
-    "Closing Balance": ("closing balance", "ending balance"),
+    "Closing Balance": ("closing balance", "ending balance", "new balance", "balance carried forward"),
     "Period Start": ("period start", "statement start"),
     "Period End": ("period end", "statement end"),
     "Payment Method": ("payment method", "paid by", "tender"),
@@ -125,7 +125,7 @@ INVOICE_ALIASES = {
     "Due Date": (*ALIASES["Due Date"], "invoice due date", "date due", "bill due", "due on"),
     "Subtotal": (*ALIASES["Subtotal"], "sub-total"),
     "Tax": (*ALIASES["Tax"], "sales tax", "vat", "gst"),
-    "Total": (*ALIASES["Total"], "amount due", "balance due", "total due"),
+    "Total": (*ALIASES["Total"], "invoice amount", "total including tax", "total incl. tax"),
     "Party": ("bill to", "billed to", "billing to", "customer", "customer name", "vendor", "vendor name", "supplier", "supplier name", "student", "sold to", "issued to"),
 }
 _INVOICE_LABELS = sorted(
@@ -254,6 +254,9 @@ def invoice_review_notes(text):
                     for m in re.finditer(r"US\$|CA\$|C\$|A\$|\$|£|€", value)})
     if marks and not evidence["Currency"]:
         notes["Printed currency symbol (confirm currency)"] = marks[:5]
+    balances = re.findall(r"(?im)^[ \t]*(?:amount due|balance due|total due)[ \t]*[: ]+[ \t]*([^\r\n]{1,60})$", text)
+    if balances:
+        notes["Printed outstanding amount (not invoice total)"] = sorted(set(v.strip() for v in balances))[:5]
     amounts = review_fields(text, "Invoice (direction unverified)")
     if not evidence["Tax"] and amounts.get("Subtotal") == amounts.get("Total") and amounts.get("Total"):
         notes["Tax"] = ["Not printed; confirm whether zero applies"]
@@ -358,6 +361,11 @@ def review_fields(text, kind):
             candidates.extend(re.findall(
                 r"(?im)^[ \t]*" + re.escape(alias) + r"[ \t]*:[ \t]*([^\r\n]{1,100})$", text
             ))
+        if kind in ("Bank Statement", "Credit Card Statement", "Loan Statement"):
+            for alias in ALIASES.get(field, ()):
+                candidates.extend(re.findall(r"(?im)^[ \t]*"+re.escape(alias)+r"[ \t]{2,}([^\r\n]{1,100})$", text))
+            if field == "Account Last Four":
+                candidates.extend(re.findall(r"(?im)^[ \t]*(?:account|card)(?:[ \t]+(?:number|no\.?|#))?[ \t]*[:#]?[ \t]*(?:[xX*•-][ \t]*){2,}(\d{4})[ \t]*$", text))
         normalized = [_general_candidate(field, v.strip()) for v in candidates]
         distinct = set(normalized)
         if len(distinct) == 1 and None not in distinct:
