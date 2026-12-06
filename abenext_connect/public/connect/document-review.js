@@ -18,7 +18,7 @@
   let shareDocuments=[],shareDone=false;
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
-  let batchFinished=false,stopBatchOCR=false,autoOCRRetries=0;
+  let batchFinished=false,autoOCRRetries=0;
   const companyNames=new Map(),companyProviders=new Map();
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
@@ -42,7 +42,7 @@
     el("doc-upload").disabled = busy || batchFinished || !el("doc-upload-company").value || !el("doc-file").files.length || el("doc-file").files.length>10 || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
-    el("ocr-run").disabled = busy || !active || !workerEnabled || ["Queued","Processing"].includes(ocrState);
+    el("ocr-run").disabled = busy || !active || !workerEnabled || ["Waiting for OCR","Queued","Processing"].includes(ocrState);
     el("ocr-check").disabled = busy || !active;
     el("ocr-apply").disabled = busy || !active || !ocrResult;
     el("mapping-suggest").disabled = busy || !active || dirty || !el("master-snapshot").value;
@@ -788,7 +788,7 @@
     choice.replaceChildren(...Array.from(company.options,o=>new Option(o.textContent,o.value)));
     choice.value=company.value;
     if(!choice.value&&choice.options.length===2)choice.selectedIndex=1;
-    batchFinished=false;stopBatchOCR=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;
+    batchFinished=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;
     el("doc-upload-cancel").textContent="Cancel";el("doc-upload-stop").hidden=true;
     el("doc-upload-status").textContent="";
     uploadDestination();controls();
@@ -828,7 +828,6 @@
     controls();
   }
   el("doc-file").addEventListener("change",prepareUploadQueue);
-  el("doc-upload-stop").addEventListener("click",()=>{stopBatchOCR=true;el("doc-upload-stop").disabled=true;el("doc-upload-status").textContent="Stopping after the current OCR job. Uploaded files remain saved.";});
   for (const id of ["doc-consent","doc-upload-company"]) el(id).addEventListener("change", controls);
   el("doc-refresh").addEventListener("click", () => perform(() => refresh(active ? active.name : "")));
   el("doc-upload").addEventListener("click", () => perform(async () => {
@@ -840,8 +839,8 @@
     const folder=configuration===el("doc-company").value?currentFolder:"";
     const progress=el("doc-upload-progress"),states=Array.from(el("doc-upload-queue").children);
     const mark=(index,message,state)=>{const node=states[index]?.lastElementChild;if(node){node.textContent=message;node.dataset.state=state;}};
-    const fresh=[];let uploaded=0,existing=0,failed=0,ocrReady=0,ocrOther=0;
-    progress.max=files.length;progress.value=0;progress.hidden=false;stopBatchOCR=false;
+    const fresh=[];let uploaded=0,existing=0,failed=0,ocrReady=0,ocrPending=0,ocrOther=0;
+    progress.max=files.length;progress.value=0;progress.hidden=false;
     for(const [index,file] of files.entries()){
       el("doc-upload-status").textContent="Uploading "+(index+1)+" of "+files.length+"…";
       if(!validUploadFile(file)){failed++;mark(index,"Invalid type or size","error");progress.value=index+1;continue;}
@@ -858,39 +857,16 @@
     // Refresh once after all uploads, even when one fails.
     try{await refresh();}catch(error){el("doc-status").textContent="Files may be saved; refresh the list to confirm.";}
     if(fresh.length){
-      progress.max=fresh.length;progress.value=0;
-      el("doc-upload-stop").hidden=false;el("doc-upload-stop").disabled=false;
-      let unavailable=false;
-      for(const [position,{index,doc}] of fresh.entries()){
-        if(stopBatchOCR||unavailable){ocrOther++;mark(index,"Uploaded · OCR not started","waiting");progress.value=position+1;continue;}
-        el("doc-upload-status").textContent="Screened OCR "+(position+1)+" of "+fresh.length+"…";
-        try{
-          const before=await rpc("status",{name:doc.name},false,ocrBase);
-          if(!before.worker_enabled||!before.full_enabled){unavailable=true;throw Error("Verified OCR worker disabled");}
-          if(before.status!=="Not run"){ocrOther++;mark(index,"Uploaded · "+before.status,"waiting");progress.value=position+1;continue;}
-          await rpc("start",{name:doc.name,expected_revision:doc.revision,language:"eng",mode:"full",confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
-          mark(index,"OCR queued…","running");
-          const deadline=Date.now()+15*60*1000;
-          let status="Queued";
-          while(["Queued","Processing"].includes(status)&&Date.now()<deadline){
-            await new Promise(resolve=>setTimeout(resolve,5000));
-            status=(await rpc("status",{name:doc.name},false,ocrBase)).status;
-            mark(index,"OCR: "+status,"running");
-            if(stopBatchOCR&&["Queued","Processing"].includes(status)){unavailable=true;break;}
-          }
-          if(status==="Suggestions ready"){ocrReady++;mark(index,"OCR suggestions ready","success");}
-          else{ocrOther++;mark(index,"Uploaded · OCR: "+status,"waiting");if(["Queued","Processing"].includes(status))unavailable=true;}
-        }catch(error){
-          ocrOther++;mark(index,"Uploaded · OCR not completed: "+error.message,"error");
-          // The site admits one OCR job at a time; never compete or bypass it.
-          unavailable=true;
-        }
-        progress.value=position+1;
+      for(const {index,doc} of fresh){
+        let status=doc.ocr_status||"Not run";
+        try{status=(await rpc("status",{name:doc.name},false,ocrBase)).status;}catch(error){}
+        if(status==="Suggestions ready"){ocrReady++;mark(index,"OCR suggestions ready","success");}
+        else if(["Waiting for OCR","Queued","Processing"].includes(status)){ocrPending++;mark(index,"Saved · OCR "+status,"waiting");}
+        else{ocrOther++;mark(index,"Saved · OCR "+status,"waiting");}
       }
-      el("doc-upload-stop").hidden=true;
       try{await refresh();}catch(error){el("doc-status").textContent="Refresh files to see current OCR status.";}
     }
-    const message=uploaded+" uploaded · "+existing+" already existed · "+failed+" failed"+" · "+ocrReady+" OCR ready · "+ocrOther+" OCR not completed";
+    const message=uploaded+" uploaded · "+existing+" already existed · "+failed+" failed · "+ocrReady+" OCR ready · "+ocrPending+" queued for automatic OCR · "+ocrOther+" need attention";
     el("doc-upload-status").textContent=message;el("doc-status").textContent=message;
     controls();
   }));
@@ -1016,7 +992,7 @@
       if(el("master-snapshot").value)await populateMasterOptions();
     }
     if(data.result?.screening==="No threat reported by local scanner"&&active.media_type==="application/pdf"&&!pageUrl&&!previewPending)requestPage(pageNumber);
-    if(["Queued","Processing"].includes(ocrState)){
+    if(["Waiting for OCR","Queued","Processing"].includes(ocrState)){
       const poll=()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(poll,1500);return;}perform(refreshOCR);};
       ocrTimer=setTimeout(poll,3000);
     }

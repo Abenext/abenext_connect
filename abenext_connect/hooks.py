@@ -16,4 +16,4 @@ has_permission = {
 }
 
 # Default-disabled; central contract must allow recurring reads.
-scheduler_events = {"cron": {"*/5 * * * *": ["abenext_connect.sync.scheduler.tick", "abenext_connect.communications.email_schedule.tick", "abenext_connect.files.scheduled_export.tick"]}}
+scheduler_events = {"cron": {"* * * * *": ["abenext_connect.intelligence.ocr_jobs.tick"], "*/5 * * * *": ["abenext_connect.sync.scheduler.tick", "abenext_connect.communications.email_schedule.tick", "abenext_connect.files.scheduled_export.tick"]}}

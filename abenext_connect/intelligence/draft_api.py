@@ -87,8 +87,21 @@ def upload(configuration, filename, content_base64, confirmation, folder=""):
         key = policy.draft_key(cfg.name, str(cfg.modified), digest)
         created = not frappe.db.exists(DOCTYPE, key)
         doc = persist_original(cfg, name, mime, raw, digest, folder=folder)
+        if created and frappe.conf.get("abenext_connect_ocr_worker_enabled") is True and frappe.conf.get("abenext_connect_full_ocr_verified") is True:
+            # The upload confirmation explicitly authorizes screened local extraction.
+            frappe.db.set_value(DOCTYPE, doc.name, "ocr_status", "Waiting for OCR", update_modified=False)
+            doc.ocr_status = "Waiting for OCR"
         frappe.db.commit()
-        return {**_view(doc), "created": created}
+        result = {**_view(doc), "created": created, "ocr_status": doc.ocr_status or "Not run"}
+    if result["ocr_status"] == "Waiting for OCR":
+        # A durable waiting state survives browser closure and queue outages.
+        # The scheduler retries admission; no original bytes enter job arguments.
+        try:
+            from .ocr_jobs import tick
+            tick()
+        except Exception:
+            pass
+    return result
 
 
 def persist_original(cfg, name, mime, raw, digest, folder=""):

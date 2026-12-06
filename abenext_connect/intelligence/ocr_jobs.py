@@ -1,4 +1,4 @@
-"""Explicit Administrator-triggered background OCR for trusted test originals.
+"""Screened background OCR for authorized originals and explicit retries.
 
 No untrusted public uploads, no external AI, no auto-approval. A job token
 and draft revision fence stale workers. Queue one current job per site.
@@ -29,7 +29,8 @@ def _set(name, values):
 
 
 def _fresh(doc, token, revision):
-    return (doc.ocr_token == token and int(doc.review_revision or 0) == revision
+    return (not doc.get("library_recycled_at") and doc.review_status not in ("Pending Approval", "Approved for review")
+            and doc.ocr_token == token and int(doc.review_revision or 0) == revision
             and str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) == doc.configuration_revision)
 
 
@@ -53,16 +54,33 @@ def start(name, expected_revision, language="eng", confirmation=None, mode="prev
     # Operator must first smoke-test the sandbox on the actual worker.
     if frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True:
         frappe.throw("Isolated OCR worker is not enabled by the server operator.", frappe.ValidationError)
+    return _start(name, expected_revision, language, mode)
+
+
+def _start(name, expected_revision, language, mode, automatic=False):
+    """Internal queue entry; automatic callers may process only authorized waiting drafts."""
     with probe._lock():
-        doc = drafts._doc(name)
+        doc = frappe.get_doc(drafts.DOCTYPE, name) if automatic else drafts._doc(name)
+        if automatic and (doc.ocr_status != "Waiting for OCR" or doc.review_status != "Draft"
+                          or doc.get("library_recycled_at") or int(doc.review_revision or 0) != 0):
+            return {"status": "Skipped"}
+        if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
+                or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
+            return {"status": "Worker disabled"} if automatic else frappe.throw("Verified OCR worker disabled.", frappe.ValidationError)
         drafts._validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
         if doc.review_status in ("Pending Approval", "Approved for review"):
             frappe.throw("Submitted or approved review is locked.", frappe.ValidationError)
         if str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision:
+            if automatic:
+                _set(name, {"ocr_status": "Draft changed; rerun OCR", "ocr_token": "", "ocr_started": ""})
+                frappe.db.commit()
+                return {"status": "Skipped"}
             frappe.throw("Company configuration changed.", frappe.ValidationError)
         pending = frappe.get_all(drafts.DOCTYPE, filters={"ocr_status": ["in", ["Queued","Processing"]]},
                                  fields=["ocr_started"], limit_page_length=20)
         if any(_recent(row) for row in pending):
+            if automatic:
+                return {"status": "Busy"}
             frappe.throw("Another OCR test is active.", frappe.ValidationError)
         token = secrets.token_hex(32)
         _set(name, {"ocr_token": token, "ocr_started": str(time.time()),
@@ -80,6 +98,19 @@ def start(name, expected_revision, language="eng", confirmation=None, mode="prev
                 frappe.db.commit()
         frappe.throw("OCR queue unavailable.", frappe.ValidationError)
     return {"status": "Queued"}
+
+
+def tick():
+    """Scheduler-only: resume explicitly authorized uploads, at most one job per tick."""
+    if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
+            or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
+        return
+    waiting = frappe.get_all(drafts.DOCTYPE, filters={"ocr_status": "Waiting for OCR",
+        "review_status": "Draft", "review_revision": 0, "library_recycled_at": ["is", "not set"]},
+        fields=["name"], order_by="creation asc, name asc", limit_page_length=20)
+    for row in waiting:
+        if _start(row.name, 0, "eng", "full", automatic=True)["status"] in ("Queued", "Busy", "Worker disabled"):
+            return
 
 
 def run_job(draft_name, token, revision, language, mode="preview"):

@@ -37,3 +37,14 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('<select id="statement-account">', html)
         self.assertIn('rpc("accounts",{name,snapshot,kind}', script)
         self.assertIn("account.name,account.id", script)
+
+    def test_upload_queues_durable_server_ocr(self):
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        upload = (ROOT / "intelligence/draft_api.py").read_text()
+        worker = (ROOT / "intelligence/ocr_jobs.py").read_text()
+        hooks = (ROOT / "hooks.py").read_text()
+        self.assertIn('"ocr_status", "Waiting for OCR"', upload)
+        self.assertIn('"abenext_connect.intelligence.ocr_jobs.tick"', hooks)
+        self.assertIn('automatic=True', worker)
+        self.assertIn('["Waiting for OCR","Queued","Processing"].includes(ocrState)', script)
+        self.assertNotIn("stopBatchOCR", script)
