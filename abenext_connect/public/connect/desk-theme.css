@@ -435,3 +435,23 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app #doc-share-files .review-upload-queue-row{display:block;overflow-wrap:anywhere}
 #review-app #doc-share-status{font-size:13px;overflow-wrap:anywhere;color:#475569}
 #review-app #doc-share-dialog .review-upload-buttons{align-items:center}
+
+/* Recent files, cross-folder search and saved accounting version history. */
+#review-app #doc-history-dialog{width:min(850px,calc(100vw - 32px))}
+#review-app #doc-history-close{width:34px;height:34px;padding:0;font-size:22px}
+#review-app #doc-global-search[hidden],#review-app #doc-history-results[hidden],#review-app #doc-version-detail[hidden]{display:none!important}
+#review-app #doc-global-search{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
+#review-app #doc-global-search label[for=doc-global-query]{grid-column:1/-1}
+#review-app #doc-global-query{grid-column:1/-1;width:100%}
+#review-app #doc-global-search button{grid-column:1/-1;justify-self:end}
+#review-app #doc-history-note{font-size:13px;color:#475569;line-height:1.5}
+#review-app .review-history-results{display:grid;gap:8px}
+#review-app .review-history-row{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #dce4ee;background:#f8fafc;padding:12px;border-radius:6px}
+#review-app .review-history-row>div{min-width:0;overflow-wrap:anywhere}
+#review-app .review-history-row p{font-size:12px;color:#667085;margin:4px 0 0;line-height:1.5}
+#review-app .review-history-row button{flex:none}
+#review-app .review-version-fields{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);margin:14px 0;border:1px solid #dce4ee}
+#review-app .review-version-fields dt,#review-app .review-version-fields dd{margin:0;padding:8px 10px;border-bottom:1px solid #dce4ee;overflow-wrap:anywhere;font-size:13px}
+#review-app .review-version-fields dt{background:#f1f5f9;font-weight:650}
+#review-app #doc-version-content .accounting-table-wrap{overflow:auto;max-height:380px}
+#review-app #doc-version-content table td,#review-app #doc-version-content table th{font-size:12px;overflow-wrap:anywhere}
