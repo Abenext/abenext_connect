@@ -273,7 +273,7 @@
       if(app.id==="master-app"&&visible(by("master-create-panel")))return {name:"New master proposal",target:by("master-create-panel"),back:by("master-new")};
       if(app.id==="master-app"){
         const detail=app.querySelector("tr[data-detail]:not([hidden])");
-        if(visible(detail)&&detail.previousElementSibling)return {name:Array.from(detail.previousElementSibling.cells).find(cell=>!cell.classList.contains("connect-select-cell"))?.textContent.trim(),target:detail,back:detail.previousElementSibling.querySelector("button")};
+        if(visible(detail)&&detail.previousElementSibling)return {name:(window.ConnectTableActions?.recordCells(detail.previousElementSibling)||Array.from(detail.previousElementSibling.cells).filter(cell=>!cell.classList.contains("connect-select-cell")))[0]?.textContent.trim(),target:detail,back:detail.querySelector(".connect-master-detail-back")||detail.previousElementSibling.querySelector("button")};
       }
       if(app.id==="communications-app"){
         const panel=app.querySelector(".connect-comm-panel:not([hidden])");
@@ -341,6 +341,11 @@
     const selectable=[];
     for(const body of table.tBodies)for(const row of body.rows){
       const cells=dataCells(row);
+      if(row.dataset.detail&&table.dataset.customListSettings==="1"&&cells.length===1){
+        const span=dataCells(header).filter(cell=>!cell.classList.contains("connect-list-column-hidden")).length+1;
+        if(cells[0].colSpan!==span)cells[0].colSpan=span;
+        continue;
+      }
       if(cells.length===1&&cells[0].colSpan>=columns){
         if(cells[0].colSpan!==columns+1)cells[0].colSpan=columns+1;
         continue;
