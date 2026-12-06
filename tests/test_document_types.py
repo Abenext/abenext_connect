@@ -98,3 +98,23 @@ class DocumentTypesTests(unittest.TestCase):
         self.assertEqual(invoice_review_notes(text)["Printed customer"], ["Example LLC"])
         self.assertNotIn("Printed party (verify direction and master ID)",
                          invoice_review_notes("Customer:\nINVOICE\nTotal: 190"))
+
+    def test_statement_period_and_printed_balance_rows(self):
+        text = ("Bank Statement\nStatement Period: 05/31/2026 to 6/30/2026\n"
+                "Date | Description | Withdraws | Deposits | Balance\n"
+                "5/31/2026 | Previous Balance | | | $100.00\n"
+                "6/30/2026 | Ending Balance | | | $80.00")
+        result = review_fields(text, "Bank Statement")
+        self.assertEqual(result["Period Start"], "2026-05-31")
+        self.assertEqual(result["Period End"], "2026-06-30")
+        self.assertEqual(result["Opening Balance"], "100.00")
+        self.assertEqual(result["Closing Balance"], "80.00")
+
+    def test_simple_invoice_label_and_payment_metadata(self):
+        result = review_fields("INVOICE\nInvoice: 00042\nInvoice date: 14.07.2026\nTotal: $48.50", "Sales Invoice")
+        self.assertEqual(result["Reference"], "00042")
+        self.assertEqual(result["Date"], "2026-07-14")
+        result = review_fields("Payment Voucher\nVoucher no: PV-10\nPaid to: Sample Vendor\nAmount paid: $48.50\nPayment method: Bank transfer", "Payment Voucher")
+        self.assertEqual(result["Reference"], "PV-10")
+        self.assertEqual(result["Party"], "Sample Vendor")
+        self.assertEqual(result["Total"], "48.50")
