@@ -56,3 +56,17 @@ def suggest_accounts(payload, approved, records, provider):
             continue
         result.append({"row": i, "list_id": account, "name": ids[account][0]["name"], "approved_examples": len(sources)})
     return result
+
+def restore_row_positions(matches, original, normalized_rows):
+    """Translate compacted review indexes to original UI row indexes safely."""
+    positions = [i for i, row in enumerate(original)
+                 if any(value.strip() for value in row.values())]
+    if len(positions) != len(normalized_rows):
+        raise ValueError("Statement row positions changed; refresh suggestions")
+    result = []
+    for match in matches:
+        index = match["row"]
+        if type(index) is not int or not 0 <= index < len(positions):
+            raise ValueError("Invalid statement suggestion row")
+        result.append({**match, "row": positions[index]})
+    return result

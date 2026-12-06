@@ -122,7 +122,7 @@ def exact_items(name, snapshot, descriptions):
 def statement_accounts(name, snapshot, kind, values, rows):
     """Read-only suggestions; require two distinct independently approved drafts."""
     from . import approval_api as approvals, approval_policy as rules, draft_policy as policy
-    from .statement_mapping import suggest_accounts
+    from .statement_mapping import suggest_accounts, restore_row_positions
     doc = drafts._doc(name)
     if int(doc.review_revision or 0) != 0 or doc.review_status != "Draft":
         return {"matches": [], "posting_enabled": False}
@@ -157,5 +157,6 @@ def statement_accounts(name, snapshot, kind, values, rows):
                 approved.append((entry.draft, prior))
         except (ValueError, TypeError, KeyError, AttributeError):
             continue
-    return {"matches": suggest_accounts(clean, approved, records, cfg.provider), "posting_enabled": False,
+    matches = suggest_accounts(clean, approved, records, cfg.provider)
+    return {"matches": restore_row_positions(matches, rows, clean["rows"]), "posting_enabled": False,
             "history_limit": 50}
