@@ -19,10 +19,10 @@
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   let batchFinished=false,stopBatchOCR=false,autoOCRRetries=0;
-  const companyNames=new Map();
+  const companyNames=new Map(),companyProviders=new Map();
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
-    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
+    "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-online", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-download").disabled = busy || !active || !originalBlob;
@@ -71,6 +71,8 @@
     el("approval-validate").disabled = busy || !active || dirty || locked;
     el("approval-submit").disabled = busy || !active || dirty || active.status !== "Ready for review";
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
+    el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
+    el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value;
     for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
   }
   async function rpc(method, data = {}, post = false, endpoint = base) {
@@ -140,7 +142,7 @@
   }
   async function companies() {
     const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
-    companyNames.clear();for(const row of rows)companyNames.set(row.name,[row.business_name,row.company_hint]);
+    companyNames.clear();companyProviders.clear();for(const row of rows){companyNames.set(row.name,[row.business_name,row.company_hint]);companyProviders.set(row.name,row.provider);}
     el("doc-company").replaceChildren(new Option("Select a saved configuration", ""),
       ...rows.map(row => new Option(row.business_name + " · " + row.company_hint, row.name)));
     if(rows.length===1){el("doc-company").value=rows[0].name;await refresh();}
@@ -1226,6 +1228,12 @@
     if(!active||dirty||!el("master-snapshot").value)throw Error("Save statement and select an account snapshot first.");
     if(!await window.ConnectUI.confirm("Confirm CSV belongs to this company, account and currency. Compare only; no posting."))return;
     const row=await rpc("check",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value.trim(),register_csv:el("statement-register").value,confirmation:"AUTHORIZED_REGISTER_COMPARISON"},true,statementBase);
+    renderComparison(row.result);await refreshStatementHistory(row.name);
+  }));
+  el("statement-online").addEventListener("click",()=>perform(async()=>{
+    if(!active||dirty||!el("master-snapshot").value)throw Error("Save statement and select a snapshot first.");
+    if(!await window.ConnectUI.confirm("Compare this saved statement with the selected Online bank account? Purchase and Deposit candidates only; no posting."))return;
+    const row=await rpc("check_online",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value.trim(),confirmation:"AUTHORIZED_ONLINE_BANK_COMPARISON"},true,statementBase);
     renderComparison(row.result);await refreshStatementHistory(row.name);
   }));
   el("statement-refresh").addEventListener("click",()=>perform(()=>refreshStatementHistory()));

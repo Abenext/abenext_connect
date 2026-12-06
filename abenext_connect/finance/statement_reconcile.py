@@ -120,6 +120,7 @@ def compare(summary, register):
     the same register transaction. A missing reference needs human review.
     """
     result=[]
+    all_candidates=[]
     for row in summary["movements"]:
         matches=[r for r in register if r["date"]==row["date"] and r["amount"]==row["amount"]]
         ref=row["reference"].casefold()
@@ -127,11 +128,12 @@ def compare(summary, register):
         candidates=exact if exact else matches
         status=("Unique reference candidate" if len(exact)==1 else "Ambiguous" if len(candidates)>1
                 else "Date/amount candidate" if candidates else "No candidate")
+        all_candidates.append([r["txn_id"] for r in candidates])
         result.append({**row,"status":status,"candidate_ids":[r["txn_id"] for r in candidates[:25]],
                        "candidate_count":len(candidates)})
-    usage=Counter(txn for row in result for txn in row["candidate_ids"])
-    for row in result:
-        if any(usage[txn]>1 for txn in row["candidate_ids"]):
+    usage=Counter(txn for ids in all_candidates for txn in ids)
+    for row, ids in zip(result, all_candidates):
+        if any(usage[txn]>1 for txn in ids):
             row["status"]="Competing candidate"
     represented={txn for row in result for txn in row["candidate_ids"]}
     # If candidate list was truncated, unrepresented is only a lower-confidence
