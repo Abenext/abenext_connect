@@ -175,14 +175,29 @@
     if(folders.some(f=>f.name===id&&(f.parent_folder||"")===currentFolder))browseFolder(id);
   };
   async function refresh(selected = "") {
-    const cfg = el("doc-company").value;
-    folders=cfg?await rpc("list_folders",{configuration:cfg},false,folderBase):[];
+    const cfg=el("doc-company").value,select=el("doc-saved");
+    // Clear stale data before navigating to another scope. If any read fails,
+    // the previous company's rows must not remain actionable in the new folder.
+    if(select.dataset.folderContext!==cfg+":"+currentFolder){
+      select.replaceChildren(new Option("Select a saved document",""));
+      select.dataset.favorites="[]";
+    }
+    const [nextFolders,favorites]=cfg?await Promise.all([
+      rpc("list_folders",{configuration:cfg},false,folderBase),
+      rpc("favorites",{configuration:cfg},false,libraryBase)
+    ]):[[],[]];
+    if(el("doc-company").value!==cfg)return;
+    folders=nextFolders;
     if(currentFolder&&!folders.some(f=>f.name===currentFolder))currentFolder="";
+    const folder=currentFolder;
+    if(select.dataset.folderContext!==cfg+":"+folder)select.replaceChildren(new Option("Select a saved document",""));
     renderFolders();
-    const rows = cfg ? await rpc("list_documents", {configuration:cfg,folder:currentFolder}) : [];
-    const subfolders=folders.filter(row=>(row.parent_folder||"")===currentFolder);
-    const copies=cfg?await rpc("list_copies",{configuration:cfg,folder:currentFolder},false,copyBase):[];
-    const favorites=cfg?await rpc("favorites",{configuration:cfg},false,libraryBase):[];
+    const [rows,copies]=cfg?await Promise.all([
+      rpc("list_documents",{configuration:cfg,folder}),
+      rpc("list_copies",{configuration:cfg,folder},false,copyBase)
+    ]):[[],[]];
+    if(el("doc-company").value!==cfg||currentFolder!==folder)return;
+    const subfolders=folders.filter(row=>(row.parent_folder||"")===folder);
     el("doc-saved").dataset.favorites=JSON.stringify(favorites);
     el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
       ...subfolders.map(row=>{
