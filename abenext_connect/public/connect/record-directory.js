@@ -171,8 +171,9 @@
     sort.append(new Option("Default order","default"));
     spec.columns.forEach((col,i)=>{sort.append(new Option(col+" ↑",i+":asc"),new Option(col+" ↓",i+":desc"));});
     let itemType=null,viewMode="list",favoriteOnly=false;
-    const favorites=new Set();
+    let favorites=new Set();
     const favoriteKey=opt=>opt.value;
+    function toggleFavorite(opt){if(!select.disabled&&typeof select.connectFavorite==="function")select.connectFavorite(opt.value,!favorites.has(opt.value));}
     if(spec.files){
       itemType=node("select");itemType.setAttribute("aria-label","Item type");
       itemType.append(new Option("All items",""),new Option("Folders","folder"),new Option("Files","file"));
@@ -183,7 +184,7 @@
       function setView(mode){viewMode=mode;list.setAttribute("aria-pressed",String(mode==="list"));grid.setAttribute("aria-pressed",String(mode==="grid"));render();}
       list.setAttribute("aria-pressed","true");grid.setAttribute("aria-pressed","false");toggle.append(list,grid);
       const star=button("☆ Favorites",()=>{favoriteOnly=!favoriteOnly;star.setAttribute("aria-pressed",String(favoriteOnly));page=0;render();},"connect-document-favorites");
-      star.setAttribute("aria-pressed","false");star.title="Favorites for this browser tab";
+      star.setAttribute("aria-pressed","false");star.title="Saved favorites in this folder";
       filters.append(toggle,star);
     }
     filters.append(clear,settings,sort);if(refresh)filters.append(refresh);
@@ -236,6 +237,7 @@
     let explorerContext="";
     function render(){
       if(spec.files&&explorerContext!==select.dataset.folderContext){explorerContext=select.dataset.folderContext;selectedFiles.clear();page=0;search.value="";fields.forEach(f=>f.input.value="");if(itemType)itemType.value="";favoriteOnly=false;panel.querySelector(".connect-document-favorites")?.setAttribute("aria-pressed","false");}
+      if(spec.files){try{favorites=new Set(JSON.parse(select.dataset.favorites||"[]"));}catch(e){favorites=new Set();}}
       const all=Array.from(select.options).filter(o=>o.value!=="");
       if(spec.files){title.textContent=select.dataset.folderTitle||"Files";title.classList.add("connect-document-folder-title");}
       for(const field of fields){field.input.hidden=!visible.includes(field.index);if(field.input.hidden)field.input.value="";}
@@ -286,8 +288,8 @@
               const ext=String(parts[0]||"").split(".").pop().toLowerCase();
               const glyph=node("span",isFolder(opt)?"":ext==="pdf"?"PDF":(["png","jpg","jpeg"].includes(ext)?"IMG":"FILE"),isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
               glyph.dataset.type=ext==="pdf"?"pdf":"image";glyph.setAttribute("aria-hidden","true");
-              const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>{const key=favoriteKey(opt);if(favorites.has(key))favorites.delete(key);else favorites.add(key);render();},"connect-document-star");
-              star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));
+              const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>toggleFavorite(opt),"connect-document-star");
+              star.disabled=select.disabled||opt.disabled;star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));
               link.title=parts[0]||raw;file.append(star,glyph,link);cell.append(file);
             }else cell.append(link);
           }else if(spec.files&&/status/i.test(spec.columns[i])){
@@ -300,7 +302,7 @@
         const action=node("td"), open=button("Open",()=>openItem(opt));
         open.disabled=select.disabled||opt.disabled;action.className="connect-table-action-cell";const actions=[open];
         if(spec.files&&!isFolder(opt)&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(opt.value,parts[0]||raw));download.disabled=open.disabled;actions.push(download);}
-        if(!isFolder(opt)&&typeof select.connectDelete==="function"){const remove=button("Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
+        if(!isFolder(opt)&&typeof select.connectDelete==="function"){const remove=button(spec.files?"Move to Recycle Bin":"Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
         if(spec.files&&!isFolder(opt)&&typeof select.connectMove==="function"){
           const move=button("Move",()=>select.connectMove(opt.value,parts[0]||raw));move.disabled=open.disabled;actions.splice(actions.length-1,0,move);
         }
@@ -313,7 +315,7 @@
           const icon=node("span",isFolder(opt)?"":String(parts[0]).toLowerCase().endsWith(".pdf")?"PDF":"IMG",isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
           if(!isFolder(opt))icon.dataset.type=String(parts[0]).toLowerCase().endsWith(".pdf")?"pdf":"image";
           const link=button(parts[0]||raw,()=>openItem(opt),"connect-record-name");link.disabled=open.disabled;title.append(icon,link);
-          const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>{const key=favoriteKey(opt);if(favorites.has(key))favorites.delete(key);else favorites.add(key);render();},"connect-document-star");star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));title.append(star);
+          const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>toggleFavorite(opt),"connect-document-star");star.disabled=select.disabled||opt.disabled;star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));title.append(star);
           const meta=node("p",isFolder(opt)?"Folder":[parts[1],parts[2]].filter(Boolean).join(" · "));
           if(!isFolder(opt))title.prepend(selectionBox(opt));
           card.append(title,meta,action.firstChild);cards.append(card);
@@ -331,7 +333,7 @@
     for(const f of fields)f.input.addEventListener(f.categorical?"change":"input",()=>{page=0;render();});
     sort.addEventListener("change",()=>{page=0;render();});
     select.addEventListener("change",()=>render());
-    new MutationObserver(()=>render()).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","label","selected","data-list-fields"]});
+    new MutationObserver(()=>render()).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","label","selected","data-list-fields","data-favorites"]});
     render();
   }
   const articles=id=>()=>Array.from(byId(id).querySelector(":scope > section").children).filter(n=>n.matches("article,.qb-grid"));
