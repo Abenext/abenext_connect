@@ -26,7 +26,8 @@
     const panel=node(spec.full?"article":"div",undefined,"connect-record-directory"+(spec.full?" doc-toolbar":""));
     if(spec.files)panel.classList.add("connect-document-directory");
     const isFolder=opt=>!!spec.files&&opt.dataset.itemKind==="folder";
-    const openItem=opt=>isFolder(opt)?select.connectBrowseFolder?.(opt.dataset.folderId):choose(opt.value,opt.textContent);
+    const isCopy=opt=>!!spec.files&&opt.dataset.itemKind==="copy";
+    const openItem=opt=>isFolder(opt)?select.connectBrowseFolder?.(opt.dataset.folderId):isCopy(opt)?select.connectOpenCopy?.(opt.dataset.copyId):choose(opt.value,opt.textContent);
     const heading=node("div",undefined,"connect-record-heading");
     const headingText=node("div");
     const title=node("h2",spec.title), count=node("p","Loading records…");
@@ -202,7 +203,7 @@
     const bulk=node("div",undefined,"connect-document-bulk");bulk.hidden=true;
     const bulkCount=node("span");const downloadSelected=button("Download ZIP",()=>select.connectBulkDownload?.([...selectedFiles]));
     const clearSelected=button("Clear selection",()=>{selectedFiles.clear();render();});bulk.append(bulkCount,downloadSelected,clearSelected);
-    function selectionBox(opt){const box=node("input");box.type="checkbox";box.className="connect-row-check";box.checked=selectedFiles.has(opt.value);box.disabled=select.disabled||opt.disabled||isFolder(opt);box.setAttribute("aria-label","Select "+partsFor(opt)[0]);box.addEventListener("change",()=>{if(box.checked)selectedFiles.add(opt.value);else selectedFiles.delete(opt.value);render();});return box;}
+    function selectionBox(opt){const box=node("input");box.type="checkbox";box.className="connect-row-check";box.checked=selectedFiles.has(opt.value);box.disabled=select.disabled||opt.disabled||isFolder(opt)||isCopy(opt);box.setAttribute("aria-label","Select "+partsFor(opt)[0]);box.addEventListener("change",()=>{if(box.checked)selectedFiles.add(opt.value);else selectedFiles.delete(opt.value);render();});return box;}
     const thead=node("thead"), header=node("tr");
     function renderHeader(){
       header.replaceChildren(...visible.map(i=>{
@@ -266,7 +267,7 @@
       }
       const pageSize=25;
       page=Math.min(page,Math.max(0,Math.ceil(matched.length/pageSize)-1));
-      pageFiles=spec.files?matched.slice(page*pageSize,(page+1)*pageSize).filter(o=>!isFolder(o)&&!o.disabled):[];
+      pageFiles=spec.files?matched.slice(page*pageSize,(page+1)*pageSize).filter(o=>!isFolder(o)&&!isCopy(o)&&!o.disabled):[];
       if(spec.files){const available=new Set(pageFiles.map(o=>o.value));for(const id of selectedFiles)if(!available.has(id))selectedFiles.delete(id);bulk.hidden=!selectedFiles.size;bulkCount.textContent=selectedFiles.size+" selected";downloadSelected.disabled=select.disabled||selectedFiles.size>10||typeof select.connectBulkDownload!=="function";downloadSelected.title=selectedFiles.size>10?"Select up to 10 files":"Download up to 25 MiB as ZIP";clearSelected.disabled=select.disabled;}
       renderHeader();
       count.textContent=all.length+(spec.files?" item":" record")+(all.length===1?"":"s")+(needle||filtered?" · "+matched.length+" matching":"");
@@ -277,7 +278,7 @@
         if(opt.value===select.value)row.className="is-selected";
         const raw=opt.textContent;
         const parts=partsFor(opt);
-        if(spec.files){const td=node("td",undefined,"connect-select-cell");if(!isFolder(opt))td.append(selectionBox(opt));row.append(td);row.classList.toggle("connect-row-checked",selectedFiles.has(opt.value));}
+        if(spec.files){const td=node("td",undefined,"connect-select-cell");if(!isFolder(opt)&&!isCopy(opt))td.append(selectionBox(opt));row.append(td);row.classList.toggle("connect-row-checked",selectedFiles.has(opt.value));}
         for(const i of visible){
           const cell=node("td");
           if(i===0){
@@ -289,8 +290,8 @@
               const glyph=node("span",isFolder(opt)?"":ext==="pdf"?"PDF":(["png","jpg","jpeg"].includes(ext)?"IMG":"FILE"),isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
               glyph.dataset.type=ext==="pdf"?"pdf":"image";glyph.setAttribute("aria-hidden","true");
               const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>toggleFavorite(opt),"connect-document-star");
-              star.disabled=select.disabled||opt.disabled;star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));
-              link.title=parts[0]||raw;file.append(star,glyph,link);cell.append(file);
+              star.disabled=select.disabled||opt.disabled||isCopy(opt);star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));
+              link.title=parts[0]||raw;file.append(star,glyph,link);if(isCopy(opt)){const badge=node("small","Linked copy","connect-copy-label");file.append(badge);}cell.append(file);
             }else cell.append(link);
           }else if(spec.files&&/status/i.test(spec.columns[i])){
             const state=node("span",isFolder(opt)?"—":parts[i]||"Not run","connect-document-state");
@@ -301,12 +302,19 @@
         }
         const action=node("td"), open=button("Open",()=>openItem(opt));
         open.disabled=select.disabled||opt.disabled;action.className="connect-table-action-cell";const actions=[open];
-        if(spec.files&&!isFolder(opt)&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(opt.value,parts[0]||raw));download.disabled=open.disabled;actions.push(download);}
-        if(!isFolder(opt)&&typeof select.connectDelete==="function"){const remove=button(spec.files?"Move to Recycle Bin":"Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
-        if(spec.files&&!isFolder(opt)&&typeof select.connectMove==="function"){
+        if(spec.files&&!isFolder(opt)&&typeof select.connectDownload==="function"){const download=button("Download",()=>select.connectDownload(isCopy(opt)?opt.dataset.copyId:opt.value,parts[0]||raw,isCopy(opt)));download.disabled=open.disabled;actions.push(download);}
+        if(!isFolder(opt)&&!isCopy(opt)&&typeof select.connectDelete==="function"){const remove=button(spec.files?"Move to Recycle Bin":"Delete",()=>{report("");select.connectDelete(opt.value,raw,report);},"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);}
+        if(spec.files&&!isFolder(opt)&&!isCopy(opt)&&typeof select.connectMove==="function"){
           const move=button("Move",()=>select.connectMove(opt.value,parts[0]||raw));move.disabled=open.disabled;actions.splice(actions.length-1,0,move);
         }
-        if(spec.files&&typeof select.connectRename==="function"){const rename=button("Rename",()=>select.connectRename(isFolder(opt)?opt.dataset.folderId:opt.value,parts[0]||raw,isFolder(opt)));rename.disabled=open.disabled;actions.splice(1,0,rename);}
+        if(spec.files&&!isCopy(opt)&&typeof select.connectRename==="function"){const rename=button("Rename",()=>select.connectRename(isFolder(opt)?opt.dataset.folderId:opt.value,parts[0]||raw,isFolder(opt)));rename.disabled=open.disabled;actions.splice(1,0,rename);}
+        if(spec.files&&typeof select.connectCopy==="function"){
+          const copy=button("Copy to…",()=>select.connectCopy(isFolder(opt)?opt.dataset.folderId:isCopy(opt)?opt.dataset.copyId:opt.value,parts[0]||raw,isFolder(opt),isCopy(opt)));
+          copy.disabled=open.disabled;actions.splice(1,0,copy);
+        }
+        if(isCopy(opt)&&typeof select.connectRemoveCopy==="function"){
+          const remove=button("Remove linked copy",()=>select.connectRemoveCopy(opt.dataset.copyId,parts[0]||raw),"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);
+        }
         const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions):open;more.disabled=open.disabled;action.append(more);
         row.append(action);tbody.append(row);
         if(spec.files&&viewMode==="grid"){
@@ -315,9 +323,9 @@
           const icon=node("span",isFolder(opt)?"":String(parts[0]).toLowerCase().endsWith(".pdf")?"PDF":"IMG",isFolder(opt)?"review-folder-glyph":"connect-document-glyph");
           if(!isFolder(opt))icon.dataset.type=String(parts[0]).toLowerCase().endsWith(".pdf")?"pdf":"image";
           const link=button(parts[0]||raw,()=>openItem(opt),"connect-record-name");link.disabled=open.disabled;title.append(icon,link);
-          const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>toggleFavorite(opt),"connect-document-star");star.disabled=select.disabled||opt.disabled;star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));title.append(star);
-          const meta=node("p",isFolder(opt)?"Folder":[parts[1],parts[2]].filter(Boolean).join(" · "));
-          if(!isFolder(opt))title.prepend(selectionBox(opt));
+          const star=button(favorites.has(favoriteKey(opt))?"★":"☆",()=>toggleFavorite(opt),"connect-document-star");star.disabled=select.disabled||opt.disabled||isCopy(opt);star.setAttribute("aria-label","Favorite "+parts[0]);star.setAttribute("aria-pressed",String(favorites.has(favoriteKey(opt))));title.append(star);
+          const meta=node("p",isFolder(opt)?"Folder":[isCopy(opt)?"Linked copy":"",parts[1],parts[2]].filter(Boolean).join(" · "));
+          if(!isFolder(opt)&&!isCopy(opt))title.prepend(selectionBox(opt));
           card.append(title,meta,action.firstChild);cards.append(card);
         }
       }
