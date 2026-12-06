@@ -16,7 +16,7 @@
   async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();for(const node of app.querySelectorAll("input,select,button"))node.disabled=true;try{await fn();el("sync-status").textContent="Completed locally. No provider writes.";}catch(e){window.ConnectUI.notify(e.message);el("sync-status").textContent=e.message;}finally{finish();busy=false;for(const node of app.querySelectorAll("input,select,button"))node.disabled=false;}}
   async function refresh(keep=""){
     rows=v("sync-company")?await rpc("records",{configuration:v("sync-company")}):[];
-    el("sync-mapping").replaceChildren(new Option("Select linked master",""),...rows.map(r=>new Option(r.kind+" · "+r.local_name+" · "+r.remote_id,r.name)));
+    el("sync-mapping").replaceChildren(new Option("Select linked master",""),...rows.map(r=>{const o=new Option(r.kind+" · "+r.local_name+" · "+r.remote_id,r.name);o.dataset.listFields=JSON.stringify(r);return o;}));
     el("sync-mapping").value=keep;el("sync-name").value=selected()?.local_name||"";show(selected()||{});
   }
   function args(){const row=selected();if(!row||!v("sync-snapshot"))throw Error("Select mapping and latest capture.");return {mapping:row.name,expected_revision:row.revision,snapshot:v("sync-snapshot")};}
