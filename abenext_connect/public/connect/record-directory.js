@@ -31,6 +31,8 @@
     const heading=node("div",undefined,"connect-record-heading");
     const headingText=node("div");
     const title=node("h2",spec.title), count=node("p","Loading records…");
+    const existing=caption.closest("article")?.querySelector(":scope > h2");
+    if(!spec.full&&existing&&!existing.id&&existing.textContent.trim().toLowerCase()===spec.title.toLowerCase())existing.hidden=true;
     count.setAttribute("aria-live","polite");headingText.append(title,count);heading.append(headingText);
     if(spec.files){
       const context=byId("doc-library")?.querySelector(".review-library-context");
@@ -322,7 +324,7 @@
         if(isCopy(opt)&&typeof select.connectRemoveCopy==="function"){
           const remove=button("Remove linked copy",()=>select.connectRemoveCopy(opt.dataset.copyId,parts[0]||raw),"connect-menu-danger");remove.disabled=open.disabled;actions.push(remove);
         }
-        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions,{forceMenu:!!spec.files}):open;more.disabled=open.disabled;action.append(more);
+        const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+raw,actions,{forceMenu:true}):open;more.disabled=open.disabled;action.append(more);
         row.append(action);tbody.append(row);
         if(spec.files&&viewMode==="grid"){
           const card=node("article",undefined,"connect-document-card");
@@ -353,18 +355,20 @@
   }
   const articles=id=>()=>Array.from(byId(id).querySelector(":scope > section").children).filter(n=>n.matches("article,.qb-grid"));
   // Setup and connector pages open the selected company in a separate detail view.
-  directory("saved",{title:"QuickBooks configurations",columns:["Business","Provider","Company reference"],separator:" — ",newRecord:"Configuration",full:()=>[byId("qb-app").querySelector(".qb-grid")]});
-  directory("desktop-company",{title:"Desktop companies",columns:["Business","Company reference"],setupLink:true,full:articles("desktop-app")});
-  directory("online-company",{title:"Online companies",columns:["Business","Company reference"],setupLink:true,full:articles("online-app")});
-  directory("sf-company",{title:"ShareFile businesses",columns:["Business","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
-  // These are context filters, not records. The actual multi-record queues
-  // use table views; the original dependent fields and handlers remain intact.
-  directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","Creator","OCR status","Review status"],metadata:["original_name","size_label","modified","owner","ocr_status","review_status"],defaults:[0,1,2,3],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
-  directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference"],refresh:"approval-refresh"});
-  directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID"],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
-  directory("comm-channel",{title:"Registered channels",columns:["Provider","Identity","Status"],anchor:"comm-channel-create",createPanel:"comm-channel-create",createLabel:"Channel"});
-  directory("company-select",{title:"Customer companies",columns:["Company"]});
-  directory("member-select",{title:"Portal memberships",columns:["Member"]});
-  directory("grant-select",{title:"Document access grants",columns:["Grant","Status"]});
-  directory("saved-snapshot",{title:"Saved snapshots",columns:["Snapshot"]});
+  const qbFields=["business_name","provider","company_hint","frequency","sync_customers","sync_vendors","sync_accounts","sync_items","owner","creation","modified","name"];
+  const qbLabels=["Business name","Provider","Company reference","Sync frequency","Sync customers","Sync vendors","Sync accounts","Sync items","Creator","Created on","Last modified","Configuration ID"];
+  const connectorFields=[qbFields[0],qbFields[2],qbFields[1],...qbFields.slice(3)];
+  const connectorLabels=[qbLabels[0],qbLabels[2],qbLabels[1],...qbLabels.slice(3)];
+  directory("saved",{title:"QuickBooks configurations",columns:qbLabels,metadata:qbFields,defaults:[0,1,2],separator:" — ",newRecord:"Configuration",full:()=>[byId("qb-app").querySelector(".qb-grid")]});
+  directory("desktop-company",{title:"Desktop companies",columns:connectorLabels,metadata:connectorFields,defaults:[0,1],setupLink:true,full:articles("desktop-app")});
+  directory("online-company",{title:"Online companies",columns:connectorLabels,metadata:connectorFields,defaults:[0,1],setupLink:true,full:articles("online-app")});
+  directory("sf-company",{title:"ShareFile businesses",columns:["Business name","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
+  directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","Creator","OCR status","Review status","Document type","Created on","Original filename","Review revision","Media type","Document ID"],metadata:["original_name","size_label","modified","owner","ocr_status","review_status","document_type","creation","source_name","review_revision","media_type","name"],defaults:[0,1,2,3],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
+  directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference","Review ID","Document ID","Draft revision","Reviewer","Submitted by","Decided by","Decided at","Decision note"],metadata:["submitted_at","status","configuration","name","draft","revision","reviewer","submitted_by","decided_by","decided_at","decision_note"],defaults:[0,1,2],refresh:"approval-refresh"});
+  directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID","Provider","Configuration","Baseline name","Baseline version","Revision","Direction","Last action","Last snapshot","Mapping ID"],metadata:["kind","local_name","remote_id","provider","configuration","baseline_name","baseline_version","revision","direction","last_action","last_snapshot","name"],defaults:[0,1,2],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
+  // Communications has its own channel inventory; do not mount a second list.
+  directory("company-select",{title:"Customer companies",columns:["Company name","Configuration","Status","Customer ID","Company ID"],metadata:["company_name","configuration","enabled","customer","name"],defaults:[0]});
+  directory("member-select",{title:"Portal memberships",columns:["Member","Status","Membership ID"],metadata:["member","enabled","name"],defaults:[0,1]});
+  directory("grant-select",{title:"Document access grants",columns:["Document ID","Status","Assigned at","Grant ID"],metadata:["draft","grant_status","assigned_at","name"],defaults:[0,1]});
+  directory("saved-snapshot",{title:"Saved snapshots",columns:["Captured at","Records","Added","Changed","Removed","Snapshot ID"],metadata:["captured_at","total","added","changed","removed","name"],defaults:[0,1,2,3]});
 })();
