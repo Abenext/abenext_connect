@@ -80,10 +80,11 @@ ALIASES = {
     "Subtotal": ("subtotal", "sub total"),
     "Tax": ("tax", "tax total", "total tax"),
     "Total": ("grand total", "invoice total", "total amount", "total"),
-    "Opening Balance": ("opening balance", "beginning balance"),
+    "Opening Balance": ("opening balance", "beginning balance", "previous balance", "balance brought forward"),
     "Closing Balance": ("closing balance", "ending balance"),
     "Period Start": ("period start", "statement start"),
     "Period End": ("period end", "statement end"),
+    "Payment Method": ("payment method", "paid by", "tender"),
     "Gross Sales": ("gross sales",), "Net Sales": ("net sales",),
     "Discounts": ("discounts",), "Refunds": ("refunds",),
 }
@@ -119,9 +120,9 @@ def _candidate(field, value):
 INVOICE_KINDS = {kind for kind, schema in CATALOG.items() if schema[0] == INVOICE}
 INVOICE_ALIASES = {
     **{field: ALIASES.get(field, ()) for field in INVOICE},
-    "Reference": (*ALIASES["Reference"], "invoice #", "invoice no.", "invoice num", "invoice #.", "invoice id", "invoice ref", "invoice reference", "invoice #:", "inv no", "inv no.", "inv #", "bill #", "bill no.", "receipt #"),
+    "Reference": (*ALIASES["Reference"], "invoice no #", "invoice #", "invoice no.", "invoice num", "invoice #.", "invoice id", "invoice ref", "invoice reference", "invoice #:", "inv no", "inv no.", "inv #", "bill #", "bill no.", "receipt #"),
     "Date": (*ALIASES["Date"], "issued date", "issue date", "date issued", "invoice issued", "invoice dated"),
-    "Due Date": (*ALIASES["Due Date"], "date due", "bill due", "due on"),
+    "Due Date": (*ALIASES["Due Date"], "invoice due date", "date due", "bill due", "due on"),
     "Subtotal": (*ALIASES["Subtotal"], "sub-total"),
     "Tax": (*ALIASES["Tax"], "sales tax", "vat", "gst"),
     "Total": (*ALIASES["Total"], "amount due", "balance due", "total due"),
@@ -206,7 +207,7 @@ def _invoice_candidate(field, value):
             return None
         clean = re.sub(r"(?:USD|CAD|AUD|NZD|GBP|EUR|PKR|US\$|CA\$|C\$|A\$|\$|£|€|[ \t,])", "", value)
         return _candidate(field, clean)
-    if field in ("Date", "Due Date"):
+    if field in ("Date", "Due Date", "Period Start", "Period End"):
         iso = _candidate(field, value)
         if iso:
             return iso
@@ -218,7 +219,7 @@ def _invoice_candidate(field, value):
                 return datetime.strptime(value, fmt).date().isoformat()
             except ValueError:
                 pass
-        match = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", value)
+        match = re.fullmatch(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})", value)
         if not match:
             return None
         first, second, year = map(int, match.groups())
@@ -293,6 +294,50 @@ def invoice_review_notes(text):
     return notes
 
 
+def numeric_date(value, order):
+    a, b, year = map(int, re.split(r"[/-]", value))
+    return date(year, a if order == "mdy" else b, b if order == "mdy" else a).isoformat()
+
+
+def statement_period(text):
+    """Only infer date order from a unique, explicitly printed period."""
+    token = r"\d{1,2}[/-]\d{1,2}[/-]\d{4}"
+    period = re.findall(r"(?im)^[ \t]*statement period[ \t]*:?[ \t]*(?:\n[ \t]*)?(" + token +
+                        r")[ \t]*(?:to|through|–|—| - )[ \t]*(" + token + r")", text)
+    if len(set(period)) != 1:
+        return None
+    start, end = period[0]
+    results = []
+    for order in ("mdy", "dmy"):
+        try:
+            dates = [numeric_date(value, order) for value in (start, end)]
+            if dates[0] <= dates[1] and (date.fromisoformat(dates[1]) - date.fromisoformat(dates[0])).days <= 366:
+                results.append((order, *dates))
+        except ValueError:
+            pass
+    return results[0] if len(results) == 1 else None
+
+
+def statement_date(value, period=None):
+    normalized = _invoice_candidate("Date", value)
+    if period and re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", value):
+        order, start, end = period
+        normalized = numeric_date(value, order)
+        if not start <= normalized <= end:
+            raise ValueError("Date outside statement period")
+    if not normalized:
+        raise ValueError("Ambiguous date")
+    return normalized
+
+
+def _general_candidate(field, value):
+    if field in MONEY or field in ("Date", "Period Start", "Period End"):
+        return _invoice_candidate(field, value)
+    if field == "Payment Method":
+        return value if re.fullmatch(r"(?i)(?:cash|cheque|check|bank transfer|credit card|debit card|ach|wire|card|online transfer)", value) else None
+    return _candidate(field, value)
+
+
 def review_fields(text, kind):
     if kind not in CATALOG:
         raise ValueError("Unsupported document review type")
@@ -313,8 +358,14 @@ def review_fields(text, kind):
             candidates.extend(re.findall(
                 r"(?im)^[ \t]*" + re.escape(alias) + r"[ \t]*:[ \t]*([^\r\n]{1,100})$", text
             ))
-        normalized = [_candidate(field, v.strip()) for v in candidates]
+        normalized = [_general_candidate(field, v.strip()) for v in candidates]
         distinct = set(normalized)
         if len(distinct) == 1 and None not in distinct:
             values[field] = normalized[0]
+    if kind in ("Bank Statement", "Credit Card Statement", "Loan Statement"):
+        period = statement_period(text)
+        if period:
+            for field, value in zip(("Period Start", "Period End"), period[1:]):
+                if field not in values:
+                    values[field] = value
     return values
