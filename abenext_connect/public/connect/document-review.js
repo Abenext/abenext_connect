@@ -72,8 +72,10 @@
     el("approval-submit").disabled = busy || !active || dirty || active.status !== "Ready for review";
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
     el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
-    el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value;
+    el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
     for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
+    el("statement-compare").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
+    el("statement-account").disabled=busy||!active||!el("master-snapshot").value;
   }
   async function rpc(method, data = {}, post = false, endpoint = base) {
     const options = {method: post ? "POST" : "GET", credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}};
@@ -138,7 +140,7 @@
     el("doc-library").hidden=false;el("doc-detail-bar").hidden=true;
     el("doc-workspace").hidden = true; el("review-text").value = "";el("review-use-type").checked=false;
     el("review-notice").textContent = ""; el("review-classification").textContent = "";
-    el("doc-save-status").textContent = ""; el("approval-status").textContent = ""; el("statement-summary").textContent=""; el("statement-results").replaceChildren(); el("statement-register").value=""; el("statement-account").value=""; el("statement-history").replaceChildren(new Option("Select comparison",""));
+    el("doc-save-status").textContent = ""; el("approval-status").textContent = ""; el("statement-summary").textContent=""; el("statement-results").replaceChildren(); el("statement-register").value=""; el("statement-account").replaceChildren(new Option("Select account",""));el("statement-account-status").textContent=""; el("statement-history").replaceChildren(new Option("Select comparison",""));
   }
   async function companies() {
     const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
@@ -1103,6 +1105,20 @@
     await suggestPartyOptions();
     await suggestExactItems();
     await suggestStatementAccounts();
+    await loadStatementAccounts();
+  }
+  async function loadStatementAccounts(){
+    const select=el("statement-account"),previous=select.value;
+    select.replaceChildren(new Option("Select account",""));
+    el("statement-account-status").textContent="";
+    if(!active||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value)||!el("master-snapshot").value)return;
+    const name=active.name,snapshot=el("master-snapshot").value,kind=el("accounting-type").value;
+    const data=await rpc("accounts",{name,snapshot,kind},false,statementBase);
+    if(active?.name!==name||el("master-snapshot").value!==snapshot||el("accounting-type").value!==kind)return;
+    for(const account of data.accounts)select.append(new Option(account.name,account.id));
+    if(data.accounts.some(account=>account.id===previous))select.value=previous;
+    el("statement-account-status").textContent=data.accounts.length?data.accounts.length+" active "+data.provider+" accounts available. Select the account printed on this statement.":"No matching active accounts in the selected snapshot.";
+    controls();
   }
   async function suggestStatementAccounts(){
     if(!active||active.revision!==0||active.status!=="Draft"||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value))return;
@@ -1158,6 +1174,7 @@
   }));
   el("review-refresh-masters").addEventListener("click",()=>perform(refreshMasters));
   el("master-snapshot").addEventListener("change",()=>{
+    el("statement-account").replaceChildren(new Option("Select account",""));el("statement-account-status").textContent="";
     for(const select of el("accounting-review").querySelectorAll("[data-master-picker] select")){
       const value=select.value;const label=select.selectedOptions[0]?.textContent||"";
       select.replaceChildren(new Option("Select master",""));if(value)select.append(new Option("Verify previous selection: "+label,value));select.value=value;
@@ -1224,6 +1241,7 @@
     if(!active||dirty)return;
     showBalance(await rpc("balance",{name:active.name},false,statementBase));el("statement-results").replaceChildren();
   }));
+  el("statement-account").addEventListener("change",controls);
   el("statement-compare").addEventListener("click",()=>perform(async()=>{
     if(!active||dirty||!el("master-snapshot").value)throw Error("Save statement and select an account snapshot first.");
     if(!await window.ConnectUI.confirm("Confirm CSV belongs to this company, account and currency. Compare only; no posting."))return;

@@ -29,6 +29,39 @@ def _view(doc):
             "result":json.loads(doc.result_json)}
 
 
+def _accounts(doc, snapshot, kind):
+    if kind not in rec.KINDS or not snapshot:
+        raise ValueError("Select a saved statement master snapshot.")
+    cfg = frappe.get_doc(probe.DOCTYPE, doc.configuration)
+    if not approvals._current(doc.configuration, doc.configuration_revision):
+        raise ValueError("Company configuration changed.")
+    expected = "Bank" if kind == "Bank Statement" else "CreditCard"
+    if cfg.provider == "Online":
+        from . import online_snapshot_access
+        snap, records = online_snapshot_access.load(doc, snapshot)
+        id_key, type_key = "id", "type"
+        scope = {"provider": "Online", "snapshot": snap.name, "snapshot_digest": snap.content_digest,
+                 "realm": snap.realm_id, "environment": snap.environment}
+    else:
+        records = approvals._snapshot(doc, snapshot)
+        id_key, type_key = "list_id", "account_type"
+        scope = {"provider": "Desktop", "snapshot": snapshot}
+    if records is None:
+        raise ValueError("Select a saved master snapshot.")
+    options = [{"id": row[id_key], "name": row["name"]} for row in records
+               if row["kind"] == "Account" and row["active"] is True and row[type_key] == expected]
+    if len({row["id"] for row in options}) != len(options):
+        raise ValueError("Ambiguous account identity in snapshot.")
+    return sorted(options, key=lambda row: (row["name"].casefold(), row["id"])), scope
+
+
+@frappe.whitelist(methods=["GET"])
+def accounts(name, snapshot, kind):
+    doc = drafts._doc(name)
+    options, scope = drafts._validate(_accounts, doc, snapshot, kind)
+    return {"accounts": options, "provider": scope["provider"], "verified_live": False}
+
+
 @frappe.whitelist(methods=["POST"])
 def check(name, expected_revision, snapshot, account, register_csv, confirmation):
     drafts._guard()
@@ -40,28 +73,25 @@ def check(name, expected_revision, snapshot, account, register_csv, confirmation
         if not approvals._current(doc.configuration,doc.configuration_revision):
             frappe.throw("Company configuration changed.",frappe.ValidationError)
         summary=drafts._validate(_summary,doc)
-        records=drafts._validate(approvals._snapshot,doc,snapshot)
-        if records is None:
-            frappe.throw("Select a saved master snapshot.",frappe.ValidationError)
-        master=drafts._validate(rules._identity,records,"Account",account)
-        expected="Bank" if summary["kind"]=="Bank Statement" else "CreditCard"
-        if master.get("account_type")!=expected:
-            frappe.throw("Selected account type does not match statement.",frappe.ValidationError)
-        register=drafts._validate(rec.parse_register,register_csv,account,summary["currency"])
+        options, scope = drafts._validate(_accounts, doc, snapshot, summary["kind"])
+        if not any(row["id"] == account for row in options):
+            frappe.throw("Select an exact active account matching the statement type.", frappe.ValidationError)
+        register = drafts._validate(rec.parse_register, register_csv, account, summary["currency"], scope["provider"])
         result={"balance":{k:v for k,v in summary.items() if k!="movements"},
                 "comparison":rec.compare(summary,register),
-                "evidence":"User-supplied CSV; not a live provider verification."}
+                "evidence":"User-supplied CSV; not a live provider verification.", "master_scope":scope}
         encoded=json.dumps(result,ensure_ascii=False)
         if len(encoded.encode())>1024*1024:
             frappe.throw("Comparison exceeds diagnostic size limit.",frappe.ValidationError)
         checksum=hashlib.sha256(register_csv.encode()).hexdigest()
-        frozen=rules.freeze(json.loads(doc.review_payload),doc.configuration,expected_revision,doc.content_digest,snapshot)
+        desktop_snapshot = snapshot if scope["provider"] == "Desktop" else ""
+        frozen=rules.freeze(json.loads(doc.review_payload),doc.configuration,expected_revision,doc.content_digest,desktop_snapshot,scope)
         key=rules.fingerprint(doc.name,frozen,account,checksum)
         if frappe.db.exists(DOCTYPE,key):
             return _view(frappe.get_doc(DOCTYPE,key))
         row=frappe.get_doc({"doctype":DOCTYPE,"name":key,"draft":doc.name,
             "configuration":doc.configuration,"draft_revision":expected_revision,
-            "snapshot":snapshot,"account_id":account,"register_digest":checksum,
+            "snapshot":desktop_snapshot or None,"account_id":account,"register_digest":checksum,
             "review_digest":frozen,"checked_at":now_datetime(),"checked_by":frappe.session.user,
             "result_json":encoded})
         row.insert(ignore_permissions=True,set_name=key)

@@ -30,3 +30,10 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn("select.value=value", script)
         self.assertIn('record["list_id"]==exact_id', lookup)
         self.assertIn('r["id"]==exact_id', lookup)
+
+    def test_statement_account_is_scoped_dropdown(self):
+        html = (ROOT / "www/connect-document-review.html").read_text()
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        self.assertIn('<select id="statement-account">', html)
+        self.assertIn('rpc("accounts",{name,snapshot,kind}', script)
+        self.assertIn("account.name,account.id", script)

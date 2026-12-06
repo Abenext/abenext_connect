@@ -81,11 +81,12 @@ def statement(payload):
                 "Card liability balance: charges positive; payments/credits negative"}
 
 
-def parse_register(text, account, currency):
+def parse_register(text, account, currency, provider="Desktop"):
     if not isinstance(text,str) or not text.strip() or len(text.encode("utf-8"))>MAX_CSV or "\x00" in text:
         raise ValueError("Register CSV must be 1–512 KiB.")
-    if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",account):
-        raise ValueError("Exact account ListID required.")
+    pattern = r"[0-9]{1,30}" if provider == "Online" else r"[A-Za-z0-9-]{5,90}"
+    if provider not in ("Online", "Desktop") or not isinstance(account, str) or not re.fullmatch(pattern,account):
+        raise ValueError("Exact provider account ID required.")
     try:
         reader=csv.reader(io.StringIO(text.lstrip("\ufeff")),strict=True)
         if tuple(next(reader,[]))!=REGISTER_COLUMNS:
@@ -97,7 +98,7 @@ def parse_register(text, account, currency):
             if len(cells)!=6 or len(rows)>=MAX_REGISTER:
                 raise ValueError("Invalid or oversized register CSV.")
             txn,acct,when,ccy,reference,amount=cells
-            if (not re.fullmatch(r"[A-Za-z0-9-]{5,90}",txn) or txn in seen
+            if (not re.fullmatch(pattern,txn) or txn in seen
                     or acct!=account or ccy!=currency or len(reference)>140
                     or any(ord(ch)<32 or ord(ch)==127 for ch in reference)):
                 raise ValueError("Duplicate transaction ID or wrong account/currency.")

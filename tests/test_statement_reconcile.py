@@ -45,3 +45,12 @@ class StatementTests(unittest.TestCase):
         self.assertEqual(r.compare(s,register)["counts"]["Competing candidate"],2)
         with self.assertRaises(ValueError):
             r.parse_register(csv,"80000-B","USD")
+
+    def test_online_register_ids(self):
+        csv = "TxnID,AccountListID,Date,Currency,Reference,Amount\n1,2,2026-12-01,USD,A,30"
+        rows = r.parse_register(csv, "2", "USD", "Online")
+        self.assertEqual(rows[0]["txn_id"], "1")
+        self.assertEqual(rows[0]["amount"], "30.00")
+        for provider, account in (("Desktop", "2"), ("Online", "3"), ("Other", "2")):
+            with self.assertRaises(ValueError):
+                r.parse_register(csv, account, "USD", provider)
