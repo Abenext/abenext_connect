@@ -14,6 +14,7 @@
   const libraryBase="/api/method/abenext_connect.intelligence.library_api.";
   const copyBase="/api/method/abenext_connect.intelligence.copy_api.";
   const shareBase="/api/method/abenext_connect.intelligence.library_share_api.";
+  const historyBase="/api/method/abenext_connect.intelligence.history_api.";
   let shareDocuments=[],shareDone=false;
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
@@ -28,6 +29,9 @@
     el("doc-new-folder").disabled=busy||!el("doc-company").value;
     el("doc-recycle-bin").disabled=busy||!el("doc-company").value;
     el("doc-share-folder").disabled=busy||!el("doc-company").value;
+    for(const id of ["doc-recent","doc-search-all"])el(id).disabled=busy||!el("doc-company").value;
+    el("doc-activity").disabled=busy||!active;
+    for(const node of el("doc-history-dialog").querySelectorAll("button,input,select"))node.disabled=busy;
     for(const node of el("doc-share-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
     el("doc-share-submit").disabled=busy||shareDone||!shareDocuments.length||!el("doc-share-member").value||!el("doc-share-name").value.trim()||!el("doc-share-consent").checked;
     el("doc-recycle-close").disabled=busy;
@@ -114,7 +118,7 @@
     if (busy) return;
     busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch(error){if(el("doc-share-dialog").open){el("doc-share-status").textContent=error.message;}else if(el("doc-recycle-dialog").open){el("doc-recycle-status").textContent=error.message;}else if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    catch(error){if(el("doc-history-dialog").open){el("doc-history-note").textContent=error.message;}else if(el("doc-share-dialog").open){el("doc-share-status").textContent=error.message;}else if(el("doc-recycle-dialog").open){el("doc-recycle-status").textContent=error.message;}else if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
     finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
@@ -489,6 +493,7 @@
       if(doc.media_type!=="application/pdf")holder.textContent=error.message;
     }
     try { await refreshMasters(); } catch(error) { el("master-status").textContent=error.message; }
+    try { await rpc("remember",{configuration:doc.configuration,name:doc.name},true,historyBase); } catch(error) { console.warn("Recent file preference could not be saved."); }
   }
   function requestPage(page=1) {
     clearTimeout(previewTimer);
@@ -563,6 +568,62 @@
     if(!await window.ConnectUI.confirm("Move "+label+" to Recycle Bin? You can restore it later."))return;
     await recycleFile(name,doc.revision);await refresh();report("Moved to Recycle Bin.");
   });
+  const historyDialog=el("doc-history-dialog");
+  function historyMode(title,search=false){
+    el("doc-history-title").textContent=title;el("doc-global-search").hidden=!search;
+    el("doc-history-note").textContent="";el("doc-history-results").replaceChildren();el("doc-history-results").hidden=false;
+    el("doc-version-detail").hidden=true;el("doc-version-content").replaceChildren();
+    if(!historyDialog.open)historyDialog.showModal();
+  }
+  function historyRow(title,detail,action,handler){
+    const row=document.createElement("div"),info=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("p");
+    row.className="review-history-row";name.textContent=title;meta.textContent=detail;info.append(name,meta);row.append(info);
+    if(handler){const button=document.createElement("button");button.type="button";button.textContent=action;button.addEventListener("click",()=>perform(handler));row.append(button);}
+    el("doc-history-results").append(row);
+  }
+  function renderFound(rows){
+    el("doc-history-results").replaceChildren();
+    for(const row of rows)historyRow(row.library_name||row.original_name,[folderLabel(row.library_folder||""),row.review_status,row.document_type].filter(Boolean).join(" · "),"Open",async()=>{
+      if(!await discard())return;
+      const doc=await rpc("open_document",{name:row.name});
+      if(doc.configuration!==el("doc-company").value)throw Error("Document company differs.");
+      historyDialog.close();currentFolder=doc.library_folder||"";await show(doc);
+    });
+    controls();
+  }
+  el("doc-history-close").addEventListener("click",()=>{if(!busy)historyDialog.close();});
+  historyDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
+  el("doc-recent").addEventListener("click",()=>perform(async()=>{
+    historyMode("Recent files");const rows=await rpc("recent",{configuration:el("doc-company").value},false,historyBase);
+    renderFound(rows);el("doc-history-note").textContent=rows.length?rows.length+" recently opened originals":"No recently opened files yet.";
+  }));
+  async function searchAll(){
+    const query=el("doc-global-query").value.trim();
+    if(/[%_\\]/.test(query))throw Error("Search without wildcard characters.");
+    const result=await rpc("search",{configuration:el("doc-company").value,query,status:el("doc-global-status").value},false,historyBase);
+    renderFound(result.items);el("doc-history-note").textContent=result.more?"First 50 matches. Refine your search.":result.items.length+" matching originals";
+  }
+  el("doc-search-all").addEventListener("click",()=>perform(async()=>{
+    historyMode("Search all folders",true);el("doc-global-query").value="";el("doc-global-status").value="";await searchAll();
+  }));
+  el("doc-global-search").addEventListener("submit",event=>{event.preventDefault();perform(searchAll);});
+  el("doc-activity").addEventListener("click",()=>perform(async()=>{
+    if(!active)return;historyMode("History & activity");const name=active.name,configuration=active.configuration;
+    const data=await rpc("timeline",{configuration,name},false,historyBase),current=data.current;
+    historyRow("Current saved revision "+current.revision,current.status+" · "+current.ocr_status+" · Last updated "+current.modified+" by "+current.modified_by);
+    historyRow("Original created",current.created+" · "+current.owner);
+    for(const row of data.events)historyRow(row.event+(row.event==="Review version"?" "+row.revision:""),[row.creation,row.actor,row.detail].filter(Boolean).join(" · "), "View version",row.event==="Review version"?async()=>{
+      const version=await rpc("version",{configuration,name,reference:row.name},false,historyBase);
+      const holder=el("doc-version-content");holder.replaceChildren();
+      const heading=document.createElement("h3");heading.textContent="Review revision "+version.revision;holder.append(heading);
+      const pre=document.createElement("pre");pre.textContent=JSON.stringify(version.review,null,2);holder.append(pre);
+      el("doc-history-results").hidden=true;el("doc-version-detail").hidden=false;
+    }:null);
+    for(const row of data.approvals)historyRow("Approval · "+row.status,"Revision "+row.draft_revision+" · Submitted "+row.submitted_at+" by "+row.submitted_by+(row.decided_at?" · Decided "+row.decided_at+" by "+row.decided_by:""));
+    el("doc-history-note").textContent="Read-only saved review versions and recorded activity. Earlier overwritten versions cannot be recovered."+(data.more?" Showing latest 100 events.":"");
+    controls();
+  }));
+  el("doc-version-back").addEventListener("click",()=>{el("doc-version-detail").hidden=true;el("doc-history-results").hidden=false;});
   const shareDialog=el("doc-share-dialog");
   el("doc-share-folder").addEventListener("click",()=>perform(async()=>{
     const data=await rpc("preview",{configuration:el("doc-company").value,folder:currentFolder},false,shareBase);
