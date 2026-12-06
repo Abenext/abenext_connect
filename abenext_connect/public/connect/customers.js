@@ -16,7 +16,7 @@
   }
   const value=id=>el(id).value;
   function options(id,rows,label,selected=""){
-    el(id).replaceChildren(new Option("Select…",""),...rows.map(r=>new Option(label(r),r.name)));
+    el(id).replaceChildren(new Option("Select…",""),...rows.map(r=>{const o=new Option(label(r),r.name);o.dataset.listFields=JSON.stringify({...r,enabled:r.enabled===undefined?"":r.enabled?"Active":"Disabled",grant_status:r.enabled?"Granted":"Revoked"});return o;}));
     el(id).value=selected;
   }
   function controls(){
