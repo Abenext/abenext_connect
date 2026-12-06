@@ -20,3 +20,19 @@ def folder_id(configuration, parent, label):
     ).hexdigest()
 
 
+
+def clean_file_name(value, original):
+    from pathlib import PurePath
+    from abenext_connect.files.integrity import safe_name
+    value = safe_name(value.strip() if isinstance(value, str) else value)
+    if len(value) > 140:
+        raise ValueError("Filename must not exceed 140 characters.")
+    if PurePath(value).suffix.lower() != PurePath(original).suffix.lower():
+        raise ValueError("Keep the original file extension.")
+    return value
+
+
+def archive_entry_name(index, filename):
+    from abenext_connect.files.integrity import safe_name
+    # Flat, unique and extraction-safe, even when names differ only in case.
+    return f"{index:02d} - {safe_name(filename)}"
