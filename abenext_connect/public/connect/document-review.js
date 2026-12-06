@@ -940,9 +940,19 @@
     const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map(column=>[column,rowValue(row,column)])));
     return {kind,values,rows};
   }
+  function duplicateMessage(result){
+    if(!result.checked)return "Duplicate check needs a confirmed party and invoice number.";
+    return (result.count?result.count+" possible duplicate(s): "+result.matches.map(r=>r.filename+" ("+r.status+")").join(", "):"No matching local draft found.")+(result.more?" Checked latest 200 drafts only.":"")+" Live QuickBooks transactions not checked.";
+  }
   async function save(ready) {
     if (!active) return;
-    const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...payload(),ready},true);
+    const draft=payload();
+    if(ready&&["Sales Invoice","Vendor Bill"].includes(draft.kind)){
+      const result=await rpc("check_duplicates",{name:active.name,kind:draft.kind,values:draft.values},true,approvalBase);
+      el("approval-status").textContent=duplicateMessage(result);
+      if(result.count&&!await window.ConnectUI.confirm(duplicateMessage(result)+" Continue marking ready?"))return;
+    }
+    const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...draft,ready},true);
     active=doc; dirty=false; ocrResult=null; el("review-state").textContent=doc.status;
     await refreshOCR();
     el("doc-save-status").textContent="Saved revision "+doc.revision+". No transaction posted.";
@@ -1115,7 +1125,7 @@
   }));
   el("approval-validate").addEventListener("click",()=>perform(async()=>{
     const result=await rpc("validate_saved",{name:active.name,snapshot:el("master-snapshot").value},false,approvalBase);
-    el("approval-status").textContent=result.mode+(result.local_duplicate?" · Duplicate local review found":" · No local duplicate flagged")+". "+result.warnings.join(" ");
+    el("approval-status").textContent=result.mode+(result.local_duplicate?" · Duplicate local review found (submission blocked)":"")+". "+result.warnings.join(" ")+(result.draft_duplicates?.checked?" "+duplicateMessage(result.draft_duplicates):"");
   }));
   el("approval-submit").addEventListener("click",()=>perform(async()=>{
     if (!active || dirty || !await window.ConnectUI.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;
