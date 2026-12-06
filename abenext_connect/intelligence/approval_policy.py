@@ -104,7 +104,7 @@ def validate(payload, configuration, source_digest, requester, snapshot_records=
 def invoice_identity(kind, fields):
     """A potential duplicate requires direction, exact master ID and reference."""
     import unicodedata
-    if kind not in ("Sales Invoice", "Vendor Bill"):
+    if kind not in ("Sales Invoice", "Vendor Bill") or not isinstance(fields, dict):
         return None
     party, reference = fields.get("Party", ""), fields.get("Reference", "")
     if not isinstance(party, str) or not isinstance(reference, str):
