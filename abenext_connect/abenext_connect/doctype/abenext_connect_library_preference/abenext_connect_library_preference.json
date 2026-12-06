@@ -8,7 +8,8 @@
   "field_order": [
     "configuration",
     "library_user",
-    "favorites_json"
+    "favorites_json",
+    "recent_json"
   ],
   "fields": [
     {
@@ -30,6 +31,13 @@
     {
       "fieldname": "favorites_json",
       "label": "Favorite references",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "recent_json",
+      "label": "Recent document references",
       "fieldtype": "Long Text",
       "read_only": 1,
       "no_copy": 1
