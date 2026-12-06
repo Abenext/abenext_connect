@@ -27,7 +27,7 @@ def _view(doc):
 @frappe.whitelist(methods=["GET"])
 def list_configurations():
     _guard()
-    return frappe.get_list(DOCTYPE, fields=["name", "business_name", "provider", "company_hint"],
+    return frappe.get_list(DOCTYPE, fields=["name", *FIELDS, "owner", "creation", "modified"],
                            order_by="business_name asc, name asc", limit_page_length=100)
 
 
