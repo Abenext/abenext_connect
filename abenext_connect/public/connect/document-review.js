@@ -13,6 +13,8 @@
   const folderBase="/api/method/abenext_connect.intelligence.folder_api.";
   const libraryBase="/api/method/abenext_connect.intelligence.library_api.";
   const copyBase="/api/method/abenext_connect.intelligence.copy_api.";
+  const shareBase="/api/method/abenext_connect.intelligence.library_share_api.";
+  let shareDocuments=[],shareDone=false;
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   let batchFinished=false,stopBatchOCR=false;
@@ -25,6 +27,9 @@
     el("doc-back").disabled=busy;
     el("doc-new-folder").disabled=busy||!el("doc-company").value;
     el("doc-recycle-bin").disabled=busy||!el("doc-company").value;
+    el("doc-share-folder").disabled=busy||!el("doc-company").value;
+    for(const node of el("doc-share-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
+    el("doc-share-submit").disabled=busy||shareDone||!shareDocuments.length||!el("doc-share-member").value||!el("doc-share-name").value.trim()||!el("doc-share-consent").checked;
     el("doc-recycle-close").disabled=busy;
     for(const button of el("doc-recycle-rows").querySelectorAll("button"))button.disabled=busy;
     for(const node of el("doc-folder-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
@@ -78,6 +83,11 @@
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
         throw Error(known.find(message=>messages.includes(message))||"Document request failed. Check permissions, document limits and server logs.");
       }
+      if(endpoint===shareBase){
+        const known=["Share up to 25 approved originals per folder snapshot.","Confirm sharing these exact approved originals.","Invalid document selection.","Company configuration changed. Reload first.","Recipient is outside the selected company.","Folder snapshot changed. Preview again before sharing.","Document is no longer eligible for sharing.","Document and recipient scope differs.","Choose a new portal folder name."];
+        let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
+        throw Error(known.find(message=>messages.includes(message))||"Sharing request failed. Check membership and approved document scope.");
+      }
       if(endpoint===copyBase){
         const known=["Company configuration changed. Reload first.","Original is outside the current company configuration.","Invalid copy reference.","Copy is outside the selected folder.","Company copy limit reached.","Document folder changed. Refresh files first.","Choose a different folder without the original.","Folder changed. Refresh files first.","Folder tree is invalid.","Copy up to 30 folders at a time.","Cannot copy a folder into itself or its descendants.","Company folder limit reached.","Folder depth limit reached.","Copy up to 100 file references at a time.","A folder with this name already exists here.","Document is in the recycle bin. Restore it first."];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
@@ -104,7 +114,7 @@
     if (busy) return;
     busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch(error){if(el("doc-recycle-dialog").open){el("doc-recycle-status").textContent=error.message;}else if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    catch(error){if(el("doc-share-dialog").open){el("doc-share-status").textContent=error.message;}else if(el("doc-recycle-dialog").open){el("doc-recycle-status").textContent=error.message;}else if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
     finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
@@ -532,7 +542,7 @@
     if(!await discard())return;
     const ref=await resolveCopy(name),doc=await rpc("open_document",{name:ref.name});
     if(doc.configuration!==el("doc-company").value)throw Error("Document company differs.");
-    await show(doc);el("doc-status").textContent="Linked copy opened. Changes affect the same original accounting draft.";
+    await show(doc);el("doc-detail-name").textContent=ref.display_name+" · Linked copy";el("doc-status").textContent="Linked copy opened. Changes affect the same original accounting draft.";
   });
   el("doc-saved").connectRemoveCopy=(name,label)=>perform(async()=>{
     if(!await window.ConnectUI.confirm("Remove linked copy "+label+"? The original is retained."))return;
@@ -553,6 +563,27 @@
     if(!await window.ConnectUI.confirm("Move "+label+" to Recycle Bin? You can restore it later."))return;
     await recycleFile(name,doc.revision);await refresh();report("Moved to Recycle Bin.");
   });
+  const shareDialog=el("doc-share-dialog");
+  el("doc-share-folder").addEventListener("click",()=>perform(async()=>{
+    const data=await rpc("preview",{configuration:el("doc-company").value,folder:currentFolder},false,shareBase);
+    shareDocuments=data.documents;shareDone=false;
+    el("doc-share-source").textContent=folderLabel(currentFolder);
+    el("doc-share-member").replaceChildren(new Option("Select member",""),...data.members.map(row=>new Option(row.user,row.name)));
+    el("doc-share-name").value=(folderChain(currentFolder).at(-1)?.folder_name||"Shared documents")+" - Approved";
+    el("doc-share-consent").checked=false;
+    const list=el("doc-share-files");list.replaceChildren();
+    for(const row of shareDocuments){const p=document.createElement("div");p.className="review-upload-queue-row";p.textContent=row.library_name||row.original_name;list.append(p);}
+    el("doc-share-status").textContent=!shareDocuments.length?"No approved originals in this folder.":!data.members.length?"No enabled customer member for this company. Assign one in Customers first.":shareDocuments.length+" approved original(s) eligible. Previously assigned grants will be left unchanged.";
+    shareDialog.showModal();controls();
+  }));
+  el("doc-share-close").addEventListener("click",()=>{if(!busy)shareDialog.close();});
+  shareDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
+  for(const id of ["doc-share-member","doc-share-name","doc-share-consent"])el(id).addEventListener("input",controls);
+  el("doc-share-submit").addEventListener("click",()=>perform(async()=>{
+    if(!shareDialog.open||shareDone||!shareDocuments.length||!el("doc-share-consent").checked)return;
+    const result=await rpc("share",{configuration:el("doc-company").value,folder:currentFolder,membership:el("doc-share-member").value,portal_folder_name:el("doc-share-name").value.trim(),documents:shareDocuments.map(row=>row.name),confirmation:"EXPLICIT_APPROVED_FOLDER_SNAPSHOT"},true,shareBase);
+    shareDone=true;el("doc-share-status").textContent=result.created+" new read-only grant(s) prepared · "+result.existing+" existing grant(s) unchanged. Portal licensing remains required.";controls();
+  }));
   const recycleDialog=el("doc-recycle-dialog");
   async function loadRecycleBin(){
     const rows=await rpc("recycled",{configuration:el("doc-company").value},false,libraryBase);
