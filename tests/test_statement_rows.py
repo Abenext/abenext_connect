@@ -41,3 +41,26 @@ class StatementRows(unittest.TestCase):
         self.assertEqual(result["rows"][0]["Quantity"], "")
         self.assertEqual(result["rows"][0]["Rate"], "")
         self.assertEqual(result["rows"][0]["Amount"], "190.00")
+
+    def test_sparse_bank_rows_require_balance_and_column_evidence(self):
+        header = f"{'Date':<14}{'Description':<28}{'Withdraws':>14}{'Deposits':>14}{'Balance':>14}"
+        def line(d, desc, withdrawal, deposit, balance):
+            return f"{d:<14}{desc:<28}{withdrawal:>14}{deposit:>14}{balance:>14}"
+        text = "\n".join(["Bank Statement", "Statement Period: 05/31/2026 to 6/30/2026",
+                          "Opening Balance: $100.00", header,
+                          line("6/1/2026","Office rent","$20.00","","$80.00"),
+                          line("6/2/2026","Customer receipt","","$10.00","$90.00"),
+                          line("6/3/2026","Unclear debit","$15.00","","$80.00")])
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual(len(result["rows"]), 2)
+        self.assertEqual(result["rows"][0]["Date"], "2026-06-01")
+        self.assertEqual(result["rows"][0]["Withdrawal"], "20.00")
+        self.assertEqual(result["rows"][1]["Deposit"], "10.00")
+        self.assertEqual(result["skipped"], 1)
+
+    def test_invoice_rate_precision_and_payment_rows(self):
+        result = suggest_rows("Description  Hours  Rate  Amount\nConsulting  4  12.125  $48.50", "Sales Invoice")
+        self.assertEqual(result["rows"][0]["Rate"], "12.125")
+        result = suggest_rows("Description  Amount\nConsulting  $48.50", "Payment Voucher")
+        self.assertEqual(result["rows"][0]["Amount"], "48.50")
+        self.assertEqual(result["rows"][0]["QuickBooks Account"], "")
