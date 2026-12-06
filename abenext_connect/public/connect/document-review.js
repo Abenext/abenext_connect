@@ -11,6 +11,7 @@
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const folderBase="/api/method/abenext_connect.intelligence.folder_api.";
+  const libraryBase="/api/method/abenext_connect.intelligence.library_api.";
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
   let batchFinished=false,stopBatchOCR=false;
@@ -22,6 +23,9 @@
     el("doc-download").disabled = busy || !active || !originalBlob;
     el("doc-back").disabled=busy;
     el("doc-new-folder").disabled=busy||!el("doc-company").value;
+    el("doc-recycle-bin").disabled=busy||!el("doc-company").value;
+    el("doc-recycle-close").disabled=busy;
+    for(const button of el("doc-recycle-rows").querySelectorAll("button"))button.disabled=busy;
     for(const node of el("doc-folder-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
     for(const node of document.querySelectorAll("#doc-folder-path button"))node.disabled=busy;
     el("doc-upload").disabled = busy || batchFinished || !el("doc-upload-company").value || !el("doc-file").files.length || el("doc-file").files.length>10 || !el("doc-consent").checked;
@@ -89,7 +93,7 @@
     if (busy) return;
     busy=true;const finish=window.ConnectUI.begin(); controls();
     try { await fn(); }
-    catch(error){if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
+    catch(error){if(el("doc-recycle-dialog").open){el("doc-recycle-status").textContent=error.message;}else if(el("doc-folder-dialog").open){el("doc-folder-status").textContent=error.message;}else if(el("doc-upload-panel").open){el("doc-upload-status").textContent=error.message;}else if(el("review-new-party").open){el("review-new-party-status").textContent=error.message;delete el("review-new-party-status").dataset.success;}else window.ConnectUI.notify(error.message); el("doc-status").textContent = error.message; }
     finally{finish(); busy = false; controls(); }
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
@@ -152,6 +156,8 @@
     renderFolders();
     const rows = cfg ? await rpc("list_documents", {configuration:cfg,folder:currentFolder}) : [];
     const subfolders=folders.filter(row=>(row.parent_folder||"")===currentFolder);
+    const favorites=cfg?await rpc("favorites",{configuration:cfg},false,libraryBase):[];
+    el("doc-saved").dataset.favorites=JSON.stringify(favorites);
     el("doc-saved").replaceChildren(new Option("Select a saved document", ""),
       ...subfolders.map(row=>{
         const option=new Option(row.folder_name,"folder:"+row.name);
@@ -503,17 +509,42 @@
     if (!(await discard())) { el("doc-company").value = active ? active.configuration : ""; return; }
     perform(async () => { reset();currentFolder=""; await refresh(); });
   });
-  el("doc-saved").connectDelete = (name, label, report) => perform(async () => {
-    if (dirty) { report("Save or discard unsaved changes first."); return; }
-    try {
-      const doc = await rpc("open_document", {name});
-      if (!await window.ConnectUI.confirm("Delete private test draft: " + label + "? The original and review history are protected.")) return;
-      await rpc("remove_draft", {name,expected_revision:doc.revision,confirmation:"DELETE_TEST_DRAFT"}, true);
-      if (active && active.name === name) reset();
-      await refresh(active ? active.name : "");
-      report("Test draft deleted.");
-    } catch (error) { report(error.message); }
+  el("doc-saved").connectFavorite=(reference,enabled)=>perform(async()=>{
+    const values=await rpc("set_favorite",{configuration:el("doc-company").value,reference,enabled},true,libraryBase);
+    el("doc-saved").dataset.favorites=JSON.stringify(values);
   });
+  async function recycleFile(name,revision){
+    await rpc("recycle",{configuration:el("doc-company").value,name,expected_revision:revision},true,libraryBase);
+  }
+  el("doc-saved").connectDelete=(name,label,report)=>perform(async()=>{
+    if(dirty){report("Save or discard unsaved changes first.");return;}
+    const doc=await rpc("open_document",{name});
+    if(doc.configuration!==el("doc-company").value)throw Error("Document company differs.");
+    if(!await window.ConnectUI.confirm("Move "+label+" to Recycle Bin? You can restore it later."))return;
+    await recycleFile(name,doc.revision);await refresh();report("Moved to Recycle Bin.");
+  });
+  const recycleDialog=el("doc-recycle-dialog");
+  async function loadRecycleBin(){
+    const rows=await rpc("recycled",{configuration:el("doc-company").value},false,libraryBase);
+    const list=el("doc-recycle-rows");list.replaceChildren();
+    if(!rows.length){list.textContent="Recycle Bin is empty.";return;}
+    for(const row of rows){
+      const item=document.createElement("div"),info=document.createElement("div"),label=document.createElement("strong"),meta=document.createElement("p"),restore=document.createElement("button");
+      item.className="review-upload-queue-row";label.textContent=row.library_name||row.original_name;
+      meta.textContent=folderLabel(row.library_folder||"")+" · "+String(row.library_recycled_at||"").slice(0,16);
+      restore.type="button";restore.textContent="Restore";info.append(label,meta);item.append(info,restore);list.append(item);
+      restore.addEventListener("click",()=>perform(async()=>{
+        await rpc("restore",{configuration:el("doc-company").value,name:row.name,expected_revision:Number(row.review_revision||0)},true,libraryBase);
+        await loadRecycleBin();await refresh();el("doc-recycle-status").textContent="File restored to its original folder.";
+      }));
+    }
+    controls();
+  }
+  el("doc-recycle-bin").addEventListener("click",()=>perform(async()=>{
+    el("doc-recycle-status").textContent="";await loadRecycleBin();recycleDialog.showModal();
+  }));
+  el("doc-recycle-close").addEventListener("click",()=>{if(!busy)recycleDialog.close();});
+  recycleDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   el("doc-saved").connectDownload=(name,label)=>perform(async()=>{
     // Read through the same private, integrity-checked original endpoint.
     // Never navigate to a public file URL or render an untrusted download.
@@ -764,9 +795,9 @@
   el("doc-save").addEventListener("click",()=>perform(()=>save(false)));
   el("doc-ready").addEventListener("click",()=>perform(()=>save(true)));
   el("doc-remove").addEventListener("click",()=>perform(async()=>{
-    if (!active || !await window.ConnectUI.confirm("Remove this private test copy and review draft? Your external original is not affected.")) return;
-    await rpc("remove_draft",{name:active.name,expected_revision:active.revision,confirmation:"DELETE_TEST_DRAFT"},true);
-    reset(); await refresh(); el("doc-status").textContent="Test draft removed.";window.ConnectUI.notify("Private test draft removed.","success");
+    if(!active||!await discard()||!await window.ConnectUI.confirm("Move this draft to Recycle Bin?"))return;
+    await recycleFile(active.name,active.revision);
+    reset();await refresh();el("doc-status").textContent="Moved to Recycle Bin.";window.ConnectUI.notify("Moved to Recycle Bin.","success");
   }));
   function applyOCR() {
     if(!active||!ocrResult||["Pending Approval","Approved for review"].includes(active.status))return;
