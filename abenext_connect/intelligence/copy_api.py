@@ -7,7 +7,7 @@ import frappe
 from abenext_connect.finance import desktop_probe as probe
 from . import draft_api as drafts
 from . import folder_api as folders
-from .folder_policy import clean_name, clean_file_name
+from .folder_policy import clean_name, clean_file_name, copy_tree
 
 DOCTYPE = "Abenext Connect Document Shortcut"
 MAX_SHORTCUTS = 500
@@ -138,28 +138,10 @@ def copy_folder(configuration, name, target="", expected_parent="", new_name="")
         all_folders = frappe.get_all(folders.DOCTYPE, filters={"configuration": cfg.name},
                                       fields=["name", "parent_folder", "folder_name", "depth"],
                                       limit_page_length=folders.MAX_FOLDERS+1)
-        # Parent-before-child traversal, bounded even if old data is corrupt.
-        tree = [root]
-        seen = {root.name}
-        for row in tree:
-            for child in all_folders:
-                if child.parent_folder == row.name:
-                    if child.name in seen:
-                        frappe.throw("Folder tree is invalid.", frappe.ValidationError)
-                    seen.add(child.name)
-                    tree.append(child)
-            if len(tree) > MAX_COPY_FOLDERS:
-                frappe.throw("Copy up to 30 folders at a time.", frappe.ValidationError)
-        if target in seen:
-            frappe.throw("Cannot copy a folder into itself or its descendants.", frappe.ValidationError)
+        tree, seen, depths = drafts._validate(copy_tree, root, all_folders, target,
+                            int(parent.depth)+1 if parent else 1, MAX_COPY_FOLDERS, folders.MAX_DEPTH)
         if len(all_folders) + len(tree) > folders.MAX_FOLDERS:
             frappe.throw("Company folder limit reached.", frappe.ValidationError)
-        root_depth = int(parent.depth)+1 if parent else 1
-        depths = {root.name: root_depth}
-        for row in tree[1:]:
-            depths[row.name] = depths[row.parent_folder]+1
-        if max(depths.values()) > folders.MAX_DEPTH:
-            frappe.throw("Folder depth limit reached.", frappe.ValidationError)
         folders._unique_folder_name(cfg.name, target, label)
         originals = frappe.get_all(drafts.DOCTYPE, filters={"configuration": cfg.name,
                         "configuration_revision": str(cfg.modified), "library_folder": ["in", list(seen)],
