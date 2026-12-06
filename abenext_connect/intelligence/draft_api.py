@@ -79,9 +79,11 @@ def upload(configuration, filename, content_base64, confirmation, folder=""):
     with probe._lock():
         from .folder_api import require_folder
         require_folder(cfg.name, folder)
+        key = policy.draft_key(cfg.name, str(cfg.modified), digest)
+        created = not frappe.db.exists(DOCTYPE, key)
         doc = persist_original(cfg, name, mime, raw, digest, folder=folder)
         frappe.db.commit()
-        return _view(doc)
+        return {**_view(doc), "created": created}
 
 
 def persist_original(cfg, name, mime, raw, digest, folder=""):
