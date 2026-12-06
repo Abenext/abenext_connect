@@ -69,12 +69,13 @@
         if(action.hidden)continue;
         // The original button owns the existing event handler and permission checks.
         const item=document.createElement("button");item.type="button";item.textContent=action.textContent;item.className=action.className;const type=kind(action.textContent.trim())||"generic";item.dataset.action=type;item.prepend(icon(type));item.classList.add("connect-menu-icon-item");item.disabled=action.disabled||trigger.disabled;
-        item.addEventListener("click",()=>{if(trigger.disabled||action.disabled){close();return;}close(true);action.click();});menu.append(item);
+        item.addEventListener("click",()=>{if(!trigger.isConnected||trigger.disabled||action.disabled||action.hidden){close();return;}close(true);action.click();});menu.append(item);
       }
+      if(!menu.children.length)return;
       document.body.append(menu);active={trigger,menu};trigger.setAttribute("aria-expanded","true");
       const r=trigger.getBoundingClientRect(),m=menu.getBoundingClientRect();
       menu.style.left=Math.max(8,Math.min(innerWidth-m.width-8,r.right-m.width))+"px";
-      menu.style.top=Math.max(8,r.bottom+m.height+8>innerHeight?r.top-m.height-6:r.bottom+6)+"px";
+      menu.style.top=Math.max(8,Math.min(innerHeight-m.height-8,r.bottom+m.height+8>innerHeight?r.top-m.height-6:r.bottom+6))+"px";
       menu.querySelector("button:not(:disabled)")?.focus();
     });
     return trigger;
@@ -146,5 +147,6 @@
     });
     return {button,apply};
   }
-  window.ConnectTableActions={create,icon,kind,listSettings,recordCells};
+  function closeFor(container){if(active&&(!active.trigger.isConnected||container.contains(active.trigger)))close();}
+  window.ConnectTableActions={create,icon,kind,listSettings,recordCells,closeFor};
 })();
