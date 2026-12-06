@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const recordCells=row=>Array.from(row.cells).filter(cell=>!cell.classList.contains("connect-select-cell"));
+  const recordCells=row=>window.ConnectTableActions.recordCells(row);
   const app=document.getElementById("master-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.finance.master_request_api.";
   const admin=app.dataset.admin==="1";
@@ -28,7 +28,8 @@
       const item=document.createElement("div"),title=document.createElement("strong"),data=document.createElement("pre");
       title.textContent=row.provider+" · "+row.proposal.kind+" · "+row.proposal.operation+" · "+row.proposal.name+" · "+row.status;
       data.textContent=JSON.stringify({configuration:row.configuration,request:row.proposal,reviewer:row.reviewer,note:row.decision_note},null,2);
-      item.append(title,data);
+      const back=document.createElement("button");back.type="button";back.className="connect-master-detail-back";back.textContent="Back to list";back.addEventListener("click",()=>{detail.hidden=true;});
+      item.append(title,back,data);
       if(admin&&row.provider==="Desktop"&&row.status==="Approved - blocked"){
         const output=document.createElement("pre");let session=null;
         const start=document.createElement("button"),check=document.createElement("button"),history=document.createElement("button"),clear=document.createElement("button");
