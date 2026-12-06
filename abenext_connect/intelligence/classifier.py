@@ -76,7 +76,7 @@ def classify_text(text: str) -> Classification:
             match(accounting, "Vendor Bill", "Explicit vendor bill; review required")
         elif has(r"\b(?:sales invoice|purchase invoice|tax invoice|commercial invoice|invoice)\b") and has(
             r"\b(?:amount due|balance due|grand total|invoice total|subtotal|total amount|bill to|billed to)\b"
-        ):
+        ) or (has(r"\b(?:invoice|bill)\s*:\s*[A-Za-z0-9._/-]*\d") and has(r"\b(?:description|quantity|hours|rate)\b") and has(r"\btotal\b")):
             match(accounting, None, "Invoice direction needs review")
         elif has(r"\b(?:deposit slip|deposit receipt)\b") and has(r"\b(?:deposit total|total deposit|deposit amount|received from)\b"):
             match(accounting, "Deposit Slip", "Deposit document; match existing receipts")
