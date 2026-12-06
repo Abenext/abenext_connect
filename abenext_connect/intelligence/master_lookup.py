@@ -43,10 +43,12 @@ def _normalize(value):
 
 
 @frappe.whitelist(methods=["GET"])
-def search(name, snapshot, kind, query):
+def search(name, snapshot, kind, query="", exact_id=None):
     doc = drafts._doc(name)
     if kind not in KINDS or not isinstance(query, str) or len(query.strip()) > 140 or len(query.strip()) == 1:
         frappe.throw("Choose master type and enter 2–140 characters or leave search blank.", frappe.ValidationError)
+    if exact_id is not None and (kind not in ("Customer","Vendor") or query.strip() or not isinstance(exact_id,str) or not 1<=len(exact_id)<=140 or any(ord(ch)<32 or ord(ch)==127 for ch in exact_id)):
+        frappe.throw("Invalid exact party ID lookup.", frappe.ValidationError)
     cfg=frappe.get_doc("Abenext Connect QB Configuration",doc.configuration)
     if str(cfg.modified)!=doc.configuration_revision:
         frappe.throw("Company configuration changed.", frappe.ValidationError)
@@ -55,7 +57,7 @@ def search(name, snapshot, kind, query):
         snap,records=drafts._validate(online_snapshot_access.load,doc,snapshot)
         needle=_normalize(query)
         matches=[{"name":r["name"],"list_id":r["id"],"subtype":r["type"],"account_type":r["type"] if kind=="Account" else "",
-                  "exact":_normalize(r["name"])==needle} for r in records if r["kind"]==kind and r["active"] is True and needle in _normalize(r["name"])]
+                  "exact":r["id"]==exact_id if exact_id is not None else _normalize(r["name"])==needle} for r in records if r["kind"]==kind and r["active"] is True and (r["id"]==exact_id if exact_id is not None else needle in _normalize(r["name"]))]
         matches.sort(key=lambda r:(not r["exact"],r["name"].casefold(),r["list_id"]))
         return {"matches":matches[:25],"more":len(matches)>25,"captured_at":str(snap.captured_at),"verified_live":False,"provider":"Online"}
     snap = frappe.get_doc(snapshots.DOCTYPE, snapshot)
@@ -72,10 +74,10 @@ def search(name, snapshot, kind, query):
         if record["kind"] != kind or record["active"] is not True:
             continue
         normalized = _normalize(record["name"])
-        if needle in normalized:
+        if (record["list_id"]==exact_id if exact_id is not None else needle in normalized):
             matches.append({"name":record["name"], "list_id":record["list_id"],
                             "subtype":record["subtype"], "account_type":record["account_type"],
-                            "exact":normalized == needle})
+                            "exact":record["list_id"]==exact_id if exact_id is not None else normalized == needle})
     matches.sort(key=lambda r:(not r["exact"], r["name"].casefold(),r["list_id"]))
     return {"matches":matches[:25], "more":len(matches)>25, "captured_at":str(snap.captured_at),
             "verified_live":False}

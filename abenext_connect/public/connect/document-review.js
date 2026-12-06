@@ -1081,7 +1081,18 @@
         if(!picker.isConnected)continue;
         const select=picker.querySelector("select"),value=select.value;
         select.replaceChildren(new Option("Select "+kind.toLowerCase(),""),...data.matches.map(r=>new Option(r.name+(r.subtype?" · "+r.subtype:""),r.list_id)));
-        if(value&&!Array.from(select.options).some(o=>o.value===value))select.append(new Option("Previously selected ID: "+value,value));
+        if(value&&!Array.from(select.options).some(o=>o.value===value)){
+          let label="Previously selected ID: "+value;
+          if(picker.dataset.partyPicker&&["Customer","Vendor"].includes(kind)){
+            try{
+              const resolved=await rpc("search",{name,snapshot,kind,query:"",exact_id:value},false,masterBase);
+              if(active?.name!==name||el("master-snapshot").value!==snapshot||!picker.isConnected)return;
+              const exact=resolved.matches.filter(r=>r.exact&&r.list_id===value);
+              if(exact.length===1&&!resolved.more)label=exact[0].name;
+            }catch(error){console.warn("Saved party name could not be resolved.");}
+          }
+          select.append(new Option(label,value));
+        }
         select.value=value;
         const hint=picker.querySelector(".connect-review-picker-hint");
         hint.textContent=(select.getAttribute("aria-label")==="Party"&&printedParty()?"Printed party: "+printedParty()+" · ":"")+data.matches.length+" matches"+(data.more?" · search for more":"")+" · saved snapshot";

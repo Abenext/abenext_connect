@@ -21,3 +21,12 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn("if(exact.length!==1||result.more)return", script)
         self.assertIn("JSON.stringify(payload())!==appliedSnapshot", script)
         self.assertIn("await autoResolveInvoiceDirection()", script)
+
+    def test_saved_party_name_lookup_keeps_original_identity(self):
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        lookup = (ROOT / "intelligence/master_lookup.py").read_text()
+        self.assertIn("exact_id:value", script)
+        self.assertIn("r.exact&&r.list_id===value", script)
+        self.assertIn("select.value=value", script)
+        self.assertIn('record["list_id"]==exact_id', lookup)
+        self.assertIn('r["id"]==exact_id', lookup)
