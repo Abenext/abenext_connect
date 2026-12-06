@@ -13,7 +13,8 @@
   const folderBase="/api/method/abenext_connect.intelligence.folder_api.";
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
-  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
+  let batchFinished=false,stopBatchOCR=false;
+  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-auto-ocr", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
     "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
@@ -23,7 +24,7 @@
     el("doc-new-folder").disabled=busy||!el("doc-company").value;
     for(const node of el("doc-folder-dialog").querySelectorAll("input,select,button"))node.disabled=busy;
     for(const node of document.querySelectorAll("#doc-folder-path button"))node.disabled=busy;
-    el("doc-upload").disabled = busy || !el("doc-upload-company").value || !el("doc-file").files.length || !el("doc-consent").checked;
+    el("doc-upload").disabled = busy || batchFinished || !el("doc-upload-company").value || !el("doc-file").files.length || el("doc-file").files.length>10 || !el("doc-consent").checked;
     for (const id of ["doc-remove","review-submit","accounting-type","accounting-add-row","doc-save","doc-ready"]) el(id).disabled = busy || !active;
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
     el("ocr-run").disabled = busy || !active || !workerEnabled || ["Queued","Processing"].includes(ocrState);
@@ -576,6 +577,8 @@
     choice.replaceChildren(...Array.from(company.options,o=>new Option(o.textContent,o.value)));
     choice.value=company.value;
     if(!choice.value&&choice.options.length===2)choice.selectedIndex=1;
+    batchFinished=false;stopBatchOCR=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;el("doc-auto-ocr").checked=false;
+    el("doc-upload-cancel").textContent="Cancel";el("doc-upload-stop").hidden=true;
     el("doc-upload-status").textContent="";
     uploadDestination();controls();
     uploadDialog.showModal();
@@ -584,7 +587,8 @@
   for(const id of ["doc-upload-dismiss","doc-upload-cancel"])el(id).addEventListener("click",()=>{if(!busy)uploadDialog.close();});
   uploadDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   uploadDialog.addEventListener("close",()=>{
-    el("doc-file").value="";el("doc-consent").checked=false;el("doc-upload-status").textContent="";
+    el("doc-file").value="";el("doc-consent").checked=false;el("doc-auto-ocr").checked=false;el("doc-upload-status").textContent="";
+    batchFinished=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;el("doc-upload-stop").hidden=true;
     controls();
   });
   const dropZone=el("doc-drop-zone");
@@ -596,29 +600,89 @@
     event.preventDefault();dropZone.classList.remove("is-dragging");
     if(busy)return;
     const files=event.dataTransfer.files;
-    if(files.length!==1){el("doc-upload-status").textContent="Choose one document at a time.";return;}
-    if(!/\.(pdf|png|jpe?g)$/i.test(files[0].name)||!files[0].size||files[0].size>5*1024*1024){el("doc-upload-status").textContent="Choose a PDF, PNG or JPEG up to 5 MiB.";return;}
-    try{el("doc-file").files=files;el("doc-upload-status").textContent="";controls();}
+    if(!files.length||files.length>10){el("doc-upload-status").textContent="Choose up to 10 documents.";return;}
+    try{el("doc-file").files=files;prepareUploadQueue();}
     catch(error){el("doc-upload-status").textContent="Use Choose File in this browser.";}
   });
-  for (const id of ["doc-file","doc-consent","doc-upload-company"]) el(id).addEventListener("change", controls);
+  function validUploadFile(file){return /\.(pdf|png|jpe?g)$/i.test(file.name)&&file.size>0&&file.size<=5*1024*1024;}
+  function prepareUploadQueue(){
+    batchFinished=false;el("doc-upload-cancel").textContent="Cancel";el("doc-upload-progress").hidden=true;
+    const queue=el("doc-upload-queue");queue.replaceChildren();
+    for(const file of Array.from(el("doc-file").files).slice(0,10)){
+      const row=document.createElement("div"),label=document.createElement("span"),state=document.createElement("span");
+      row.className="review-upload-queue-row";label.textContent=file.name;state.textContent=validUploadFile(file)?"Ready":"Invalid type or size";
+      state.dataset.state=validUploadFile(file)?"waiting":"error";row.append(label,state);queue.append(row);
+    }
+    el("doc-upload-status").textContent=el("doc-file").files.length>10?"Choose up to 10 files.":"";
+    controls();
+  }
+  el("doc-file").addEventListener("change",prepareUploadQueue);
+  el("doc-upload-stop").addEventListener("click",()=>{stopBatchOCR=true;el("doc-upload-stop").disabled=true;el("doc-upload-status").textContent="Stopping after the current OCR job. Uploaded files remain saved.";});
+  for (const id of ["doc-consent","doc-upload-company"]) el(id).addEventListener("change", controls);
   el("doc-refresh").addEventListener("click", () => perform(() => refresh(active ? active.name : "")));
   el("doc-upload").addEventListener("click", () => perform(async () => {
-    if(!uploadDialog.open)return;
+    if(!uploadDialog.open||batchFinished)return;
     if (!(await discard())) return;
-    const file = el("doc-file").files[0],configuration=el("doc-upload-company").value;
+    const files=Array.from(el("doc-file").files),configuration=el("doc-upload-company").value;
     if(!configuration)throw Error("Select a QuickBooks configuration.");
-    if (!file || file.size > 5*1024*1024 || !file.size || !el("doc-consent").checked) throw Error("Select an authorized file up to 5 MiB.");
-    el("doc-upload-status").textContent="Uploading document…";
+    if(!files.length||files.length>10||!el("doc-consent").checked)throw Error("Select up to 10 authorized files.");
+    const auto=el("doc-auto-ocr").checked;
     const folder=configuration===el("doc-company").value?currentFolder:"";
-    const doc = await rpc("upload", {configuration,folder,filename:file.name,
-      content_base64:await encoded(file),confirmation:"AUTHORIZED_TEST_DOCUMENT"}, true);
-    // The draft is already saved: close the upload dialog before refreshing
-    // the list, so a subsequent display error cannot invite duplicate upload.
-    uploadDialog.close();
-    reset();el("doc-company").value=configuration;currentFolder=doc.library_folder||"";
-    await refresh();const message=currentFolder!==folder?"Document already exists in "+folderLabel(currentFolder)+". Open the existing file or move it.":"Document uploaded. Select the filename to open its review.";
-    el("doc-status").textContent=message;window.ConnectUI.notify(message,"success");
+    const progress=el("doc-upload-progress"),states=Array.from(el("doc-upload-queue").children);
+    const mark=(index,message,state)=>{const node=states[index]?.lastElementChild;if(node){node.textContent=message;node.dataset.state=state;}};
+    const fresh=[];let uploaded=0,existing=0,failed=0,ocrReady=0,ocrOther=0;
+    progress.max=files.length;progress.value=0;progress.hidden=false;stopBatchOCR=false;
+    for(const [index,file] of files.entries()){
+      el("doc-upload-status").textContent="Uploading "+(index+1)+" of "+files.length+"…";
+      if(!validUploadFile(file)){failed++;mark(index,"Invalid type or size","error");progress.value=index+1;continue;}
+      mark(index,"Uploading…","running");
+      try{
+        const doc=await rpc("upload",{configuration,folder,filename:file.name,content_base64:await encoded(file),confirmation:"AUTHORIZED_TEST_DOCUMENT"},true);
+        if(doc.created===true){uploaded++;fresh.push({index,doc});mark(index,"Uploaded","success");}
+        else{existing++;mark(index,doc.library_folder===folder?"Already exists":"Already exists in another folder","waiting");}
+      }catch(error){failed++;mark(index,"Upload failed: "+error.message,"error");}
+      progress.value=index+1;
+    }
+    batchFinished=true;el("doc-upload-cancel").textContent="Close";
+    reset();el("doc-company").value=configuration;currentFolder=folder;
+    // Refresh once after all uploads, even when one fails.
+    try{await refresh();}catch(error){el("doc-status").textContent="Files may be saved; refresh the list to confirm.";}
+    if(auto&&fresh.length){
+      progress.max=fresh.length;progress.value=0;
+      el("doc-upload-stop").hidden=false;el("doc-upload-stop").disabled=false;
+      let unavailable=false;
+      for(const [position,{index,doc}] of fresh.entries()){
+        if(stopBatchOCR||unavailable){ocrOther++;mark(index,"Uploaded · OCR not started","waiting");progress.value=position+1;continue;}
+        el("doc-upload-status").textContent="Screened OCR "+(position+1)+" of "+fresh.length+"…";
+        try{
+          const before=await rpc("status",{name:doc.name},false,ocrBase);
+          if(!before.worker_enabled||!before.full_enabled){unavailable=true;throw Error("Verified OCR worker disabled");}
+          if(before.status!=="Not run"){ocrOther++;mark(index,"Uploaded · "+before.status,"waiting");progress.value=position+1;continue;}
+          await rpc("start",{name:doc.name,expected_revision:doc.revision,language:"eng",mode:"full",confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
+          mark(index,"OCR queued…","running");
+          const deadline=Date.now()+15*60*1000;
+          let status="Queued";
+          while(["Queued","Processing"].includes(status)&&Date.now()<deadline){
+            await new Promise(resolve=>setTimeout(resolve,5000));
+            status=(await rpc("status",{name:doc.name},false,ocrBase)).status;
+            mark(index,"OCR: "+status,"running");
+            if(stopBatchOCR&&["Queued","Processing"].includes(status)){unavailable=true;break;}
+          }
+          if(status==="Suggestions ready"){ocrReady++;mark(index,"OCR suggestions ready","success");}
+          else{ocrOther++;mark(index,"Uploaded · OCR: "+status,"waiting");if(["Queued","Processing"].includes(status))unavailable=true;}
+        }catch(error){
+          ocrOther++;mark(index,"Uploaded · OCR not completed: "+error.message,"error");
+          // The site admits one OCR job at a time; never compete or bypass it.
+          unavailable=true;
+        }
+        progress.value=position+1;
+      }
+      el("doc-upload-stop").hidden=true;
+      try{await refresh();}catch(error){el("doc-status").textContent="Refresh files to see current OCR status.";}
+    }
+    const message=uploaded+" uploaded · "+existing+" already existed · "+failed+" failed"+(auto?" · "+ocrReady+" OCR ready · "+ocrOther+" OCR not completed":"");
+    el("doc-upload-status").textContent=message;el("doc-status").textContent=message;
+    controls();
   }));
   function downloadBlob(blob,filename){
     const url=URL.createObjectURL(blob),link=document.createElement("a");
