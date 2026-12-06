@@ -1,9 +1,11 @@
 """Administrator-only logical folders; never move original bytes or review records."""
+import secrets
+
 import frappe
 
 from abenext_connect.finance import desktop_probe as probe
 from . import draft_api as drafts
-from .folder_policy import clean_name, folder_id
+from .folder_policy import clean_name, clean_file_name
 
 DOCTYPE = "Abenext Connect Document Folder"
 MAX_FOLDERS = 200
@@ -41,9 +43,8 @@ def create(configuration, folder_name, parent=""):
         depth = int(root.depth) + 1 if root else 1
         if depth > MAX_DEPTH:
             frappe.throw("Folder depth limit reached.", frappe.ValidationError)
-        name = folder_id(cfg.name, parent, label)
-        if frappe.db.exists(DOCTYPE, name):
-            frappe.throw("A folder with this name already exists here.", frappe.ValidationError)
+        _unique_folder_name(cfg.name, parent, label)
+        name = secrets.token_hex(32)
         if frappe.db.count(DOCTYPE, {"configuration": cfg.name}) >= MAX_FOLDERS:
             frappe.throw("Company folder limit reached.", frappe.ValidationError)
         frappe.get_doc({"doctype": DOCTYPE, "name": name, "configuration": cfg.name,
@@ -72,3 +73,46 @@ def move(configuration, name, target="", expected_folder=""):
                                 target or None, update_modified=False)
             frappe.db.commit()
     return {"name": name, "library_folder": target}
+
+def _unique_folder_name(configuration, parent, label, exclude=None):
+    rows = frappe.get_all(DOCTYPE, filters={"configuration": configuration},
+                          fields=["name", "parent_folder", "folder_name"],
+                          limit_page_length=MAX_FOLDERS+1)
+    if any(r.name != exclude and (r.parent_folder or "") == parent
+           and r.folder_name.casefold() == label.casefold() for r in rows):
+        frappe.throw("A folder with this name already exists here.", frappe.ValidationError)
+
+
+@frappe.whitelist(methods=["POST"])
+def rename_folder(configuration, name, new_name, expected_name, expected_parent=""):
+    cfg = drafts._config(configuration)
+    label = drafts._validate(clean_name, new_name)
+    with probe._lock():
+        if str(frappe.db.get_value(probe.DOCTYPE, cfg.name, "modified")) != str(cfg.modified):
+            frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
+        row = require_folder(cfg.name, name)
+        if not row or row.folder_name != expected_name or (row.parent_folder or "") != expected_parent:
+            frappe.throw("Folder changed. Refresh files first.", frappe.ValidationError)
+        _unique_folder_name(cfg.name, expected_parent, label, exclude=name)
+        frappe.db.set_value(DOCTYPE, name, "folder_name", label)
+        frappe.db.commit()
+    return {"name": name, "folder_name": label}
+
+
+@frappe.whitelist(methods=["POST"])
+def rename_file(configuration, name, new_name, expected_name, expected_folder=""):
+    cfg = drafts._config(configuration)
+    with probe._lock():
+        doc = drafts._doc(name)
+        if doc.configuration != cfg.name:
+            frappe.throw("Document belongs to another company.", frappe.PermissionError)
+        revision = str(frappe.db.get_value(probe.DOCTYPE, cfg.name, "modified"))
+        if revision != str(cfg.modified) or doc.configuration_revision != revision:
+            frappe.throw("Company configuration changed. Reload first.", frappe.ValidationError)
+        if (doc.library_folder or "") != expected_folder or (doc.library_name or doc.original_name) != expected_name:
+            frappe.throw("Document changed. Refresh files first.", frappe.ValidationError)
+        label = drafts._validate(clean_file_name, new_name, doc.original_name)
+        # Only the library label changes; original filename and review evidence remain immutable.
+        frappe.db.set_value(drafts.DOCTYPE, name, "library_name", label, update_modified=False)
+        frappe.db.commit()
+    return {"name": name, "library_name": label}
