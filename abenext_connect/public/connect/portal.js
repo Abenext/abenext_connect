@@ -34,11 +34,13 @@
     el("client-status").textContent="Select a folder.";
   }
   function bytes(n){return n>=1048576?(n/1048576).toFixed(2)+" MiB":Math.ceil(n/1024)+" KiB";}
+  const portalListSettings=window.ConnectTableActions.listSettings("shared-documents",["Document","Type","Size","Accounting status"],[0,1,2,3],()=>el("client-documents").closest("table"));
+  el("client-doc-sort").before(portalListSettings.button);
   async function loadDocuments(start=0){
     if(!folder)return;
     const data=await rpc("documents",{membership:membership(),folder:folder.name,start});
-    const rows=data.items.map(row=>{const tr=document.createElement("tr");for(const val of [row.filename,row.document_type,bytes(row.size),row.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}const td=document.createElement("td"),a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant:row.grant});a.textContent="Download";a.rel="noreferrer";td.append(a);tr.append(td);return tr;});
-    el("client-documents").replaceChildren(...rows); documentFilters();el("client-count").textContent=data.items.length;el("client-approved").textContent=data.items.filter(r=>r.status==="Approved for review").length;
+    const rows=data.items.map(row=>{const tr=document.createElement("tr");for(const val of [row.filename,row.document_type,bytes(row.size),row.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}const td=document.createElement("td"),a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant:row.grant});a.textContent="Download";a.rel="noreferrer";const download=document.createElement("button");download.type="button";download.textContent="Download";download.addEventListener("click",()=>{if(!busy)a.click();});td.append(window.ConnectTableActions.create("Actions for "+row.filename,[download]));tr.append(td);return tr;});
+    el("client-documents").replaceChildren(...rows); documentFilters();portalListSettings.apply();el("client-count").textContent=data.items.length;el("client-approved").textContent=data.items.filter(r=>r.status==="Approved for review").length;
     docNext=data.next;el("client-more").hidden=docNext===null;el("client-intake").hidden=!folder.allow_upload;
     el("client-status").textContent=data.items.length?"Shared documents loaded.":"No shared documents on this page.";
   }
