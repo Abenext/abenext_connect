@@ -79,6 +79,8 @@ def recycle(configuration, name, expected_revision):
         _eligible(doc)
         frappe.db.set_value(drafts.DOCTYPE, name, {"library_recycled_at": now_datetime(),
                             "library_recycled_by": frappe.session.user}, update_modified=False)
+        from .history_api import record
+        record(doc, "Recycled")
         frappe.db.commit()
     return {"recycled": True}
 
@@ -108,5 +110,7 @@ def restore(configuration, name, expected_revision):
             require_folder(cfg.name, folder)
         frappe.db.set_value(drafts.DOCTYPE, name, {"library_recycled_at": None,
                             "library_recycled_by": None}, update_modified=False)
+        from .history_api import record
+        record(doc, "Restored")
         frappe.db.commit()
     return {"restored": True}
