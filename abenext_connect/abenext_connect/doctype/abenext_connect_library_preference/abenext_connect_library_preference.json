@@ -1,0 +1,40 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Library Preference",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "library_user",
+    "favorites_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "library_user",
+      "label": "User",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "favorites_json",
+      "label": "Favorite references",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "no_copy": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
