@@ -24,7 +24,8 @@
     "ocr_result",
     "storage_customer",
     "storage_company",
-    "library_folder"
+    "library_folder",
+    "library_name"
   ],
   "fields": [
     {
@@ -164,6 +165,14 @@
       "label": "Library folder",
       "fieldtype": "Link",
       "options": "Abenext Connect Document Folder",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "library_name",
+      "label": "Library display filename",
+      "fieldtype": "Data",
+      "length": 140,
       "read_only": 1,
       "no_copy": 1
     }
