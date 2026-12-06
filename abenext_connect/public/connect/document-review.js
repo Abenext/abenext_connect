@@ -1100,6 +1100,23 @@
     }
     await suggestPartyOptions();
     await suggestExactItems();
+    await suggestStatementAccounts();
+  }
+  async function suggestStatementAccounts(){
+    if(!active||active.revision!==0||active.status!=="Draft"||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value))return;
+    const before=JSON.stringify(payload()),name=active.name,snapshot=el("master-snapshot").value;
+    if(!snapshot||appliedSnapshot===null||before!==appliedSnapshot)return;
+    const result=await rpc("statement_accounts",{name,snapshot,...payload()},true,masterBase);
+    if(active?.name!==name||el("master-snapshot").value!==snapshot||JSON.stringify(payload())!==before)return;
+    let count=0;
+    for(const match of result.matches){
+      const row=el("accounting-rows").rows[match.row];
+      const select=row?.querySelector('td[data-column="QuickBooks Account"] select');
+      if(!select||select.value)continue;
+      if(!Array.from(select.options).some(o=>o.value===match.list_id))select.append(new Option(match.name,match.list_id));
+      select.value=match.list_id;count++;
+    }
+    if(count){dirty=true;appliedSnapshot=JSON.stringify(payload());el("review-notice").textContent+=" · "+count+" account suggestions from consistent approved history (latest 50 reviews). Verify before saving.";controls();}
   }
   async function suggestExactItems(){
     if(!active||active.revision!==0||active.status!=="Draft"||!el("master-snapshot").value||!["Sales Invoice","Vendor Bill"].includes(el("accounting-type").value))return;

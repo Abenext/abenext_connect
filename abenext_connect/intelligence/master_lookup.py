@@ -117,3 +117,45 @@ def exact_items(name, snapshot, descriptions):
             row=matches[0]
             result.append({"description":description,"name":row["name"],"list_id":row[id_key]})
     return {"matches":result,"verified_live":False}
+
+@frappe.whitelist(methods=["POST"])
+def statement_accounts(name, snapshot, kind, values, rows):
+    """Read-only suggestions; require two distinct independently approved drafts."""
+    from . import approval_api as approvals, approval_policy as rules, draft_policy as policy
+    from .statement_mapping import suggest_accounts
+    doc = drafts._doc(name)
+    if int(doc.review_revision or 0) != 0 or doc.review_status != "Draft":
+        return {"matches": [], "posting_enabled": False}
+    clean = drafts._validate(policy.normalize_review, kind, values, rows)
+    if kind not in ("Bank Statement", "Credit Card Statement"):
+        return {"matches": [], "posting_enabled": False}
+    cfg = frappe.get_doc("Abenext Connect QB Configuration", doc.configuration)
+    if not approvals._current(doc.configuration, doc.configuration_revision):
+        frappe.throw("Company configuration changed.", frappe.ValidationError)
+    if cfg.provider == "Online":
+        from abenext_connect.finance import online_snapshot_access
+        _, records = drafts._validate(online_snapshot_access.load, doc, snapshot)
+    else:
+        records = drafts._validate(approvals._snapshot, doc, snapshot)
+    if records is None:
+        return {"matches": [], "posting_enabled": False}
+    history = frappe.get_all(approvals.REVIEW, filters={"configuration": doc.configuration,
+        "configuration_revision": doc.configuration_revision, "status": "Approved for review",
+        "draft": ["!=", doc.name]}, fields=["name","draft","draft_revision","source_digest","snapshot",
+        "review_payload","validation_payload","review_digest","submitted_by","reviewer","decided_by"],
+        order_by="creation desc", limit_page_length=50)
+    approved = []
+    for entry in history:
+        try:
+            if not rules.independent(entry.decided_by, entry.submitted_by, entry.reviewer):
+                continue
+            prior = json.loads(entry.review_payload)
+            validation = json.loads(entry.validation_payload)
+            if rules.freeze(prior, doc.configuration, entry.draft_revision, entry.source_digest, entry.snapshot or "", validation) != entry.review_digest:
+                continue
+            if prior["kind"] == kind and validation.get("statement_summary", {}).get("balanced") is True:
+                approved.append((entry.draft, prior))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return {"matches": suggest_accounts(clean, approved, records, cfg.provider), "posting_enabled": False,
+            "history_limit": 50}
