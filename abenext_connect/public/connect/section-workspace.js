@@ -321,7 +321,7 @@
 /* Select records on the current visible list page; no bulk write or delete. */
 (() => {
   "use strict";
-  const selector="table.connect-record-table,table.customer-list-table,#client-app table:has(#client-documents)";
+  const selector="table.connect-record-table:not(.connect-document-bulk-table),table.customer-list-table,#client-app table:has(#client-documents)";
   const cellClass="connect-select-cell";
   function dataCells(row){return Array.from(row.cells).filter(c=>!c.classList.contains(cellClass));}
   function check(cell){return cell?.querySelector("input.connect-row-check");}
