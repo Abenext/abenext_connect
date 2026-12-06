@@ -26,6 +26,25 @@
  // Leave the original forms in place if an asset or markup is missing.
  const channelProgress=workflowDefinitions.every(d=>d.card)&&window.ConnectServiceProgress?.createScoped
    ?window.ConnectServiceProgress.createScoped(workflowRoot,workflowDefinitions):null;
+ function setupProgress(id,specs,options){
+   const root=el(id),definitions=specs.map(([key,group,title,description,control])=>({key,group,title,description,card:el(control)?.closest("article.doc-toolbar")}));
+   return root&&definitions.every(d=>d.card&&root.contains(d.card))&&new Set(definitions.map(d=>d.card)).size===definitions.length&&window.ConnectServiceProgress?.createScoped
+     ?window.ConnectServiceProgress.createScoped(root,definitions,options):null;
+ }
+ const botProgress=setupProgress("comm-panel-bot",[
+   ["bot","bot","Bot settings","Configure welcome, menu, handover and local preview.","comm-bot-save"],
+   ["faq","bot","Business FAQs","Save public business questions and answers.","comm-ai-save"],
+   ["interactive","bot","Interactive buttons & templates","Preview buttons or check approved Meta templates.","comm-interactive-preview"]
+ ],{title:"Bot setup progress"});
+ const integrationProgress=setupProgress("comm-panel-advanced",[
+   ["rehearsal","all","Fictional inbox rehearsal","Test local sample messages.","comm-add"],
+   ["attachments","all","Secure email attachments","Queue authorized attachments for private screening.","comm-attachment-submit"],
+   ["delivery","all","Portal document delivery","Prepare delivery using an existing approved grant.","comm-delivery-prepare"],
+   ["media","all","Received media","Review existing received media.","comm-media-list"],
+   ["engage","all","Engage call handoff","Check calling readiness and prepare consent-based handoff.","comm-engage-status"],
+   ["history","all","Communication history","Review current company communication records.","comm-unified-rows"],
+   ["licensing","all","Licensing readiness","Inspect central grant status.","comm-license-rows"]
+ ],{title:"Integration settings",sectionsOnly:true});
  let callbackGeneration=null;
  let extraGeneration=null,extraConfigured=false;
  const interactiveBase="/api/method/abenext_connect.communications.interactive_api.",conversationBase="/api/method/abenext_connect.communications.bot_conversation.";
@@ -147,7 +166,10 @@
    el("comm-meta-token-field").hidden=!meta;
    const groups={signed:twilio||meta,meta,twilio,email,extra:!!selected&&!email&&!twilio&&!meta};
    for(const group of app.querySelectorAll("[data-comm-provider-group]"))group.hidden=!groups[group.dataset.commProviderGroup];
-   channelProgress?.update({...groups,extraCallback:groups.extra&&provider!=="Gupshup WhatsApp"},v("comm-company")+":"+v("comm-channel"));
+   const progressScope=v("comm-company")+":"+v("comm-channel");
+   channelProgress?.update({...groups,extraCallback:groups.extra&&provider!=="Gupshup WhatsApp"},progressScope);
+   botProgress?.update({bot:!!selected&&!email},progressScope);
+   integrationProgress?.update({all:true},progressScope);
    el("comm-faq-add").disabled=busy||!selected||email||knowledgeRevision===null||el("comm-faq-list").children.length>=20;
    for(const control of el("comm-faq-list").querySelectorAll("input,textarea,button"))control.disabled=busy||!selected||email||knowledgeRevision===null;
    renderChannelList();
@@ -369,6 +391,7 @@
    await loadInbox();
  }));
  function clearBot(){
+   botProgress?.reset();
    knowledgeRevision=null;el("comm-faq-list").replaceChildren();el("comm-ai-knowledge").value="";el("comm-ai-output").textContent="";
    botRevision=null;botState={opted_out:false,handed_over:false};
    for(const id of ["comm-bot-name","comm-bot-welcome","comm-bot-fallback","comm-bot-handover","comm-bot-input"])el(id).value="";
@@ -383,7 +406,7 @@
    field("keyword","Keyword","input",80,rule.keyword);field("label","Menu label","input",60,rule.label);field("action","Action","select",0,rule.action);field("reply","Reply text","textarea",500,rule.reply);
    const remove=document.createElement("button");remove.textContent="Remove option";remove.addEventListener("click",()=>{article.remove();controls();});article.append(remove);el("comm-bot-rules").append(article);
  }
- function renderBot(result){botRevision=result.revision;const s=result.settings;
+ function renderBot(result){botRevision=result.revision;botProgress?.set("bot",Number(result.revision)>0,Number(result.revision)>0?"Bot settings saved · local preview only":"Configure and save bot settings");const s=result.settings;
    for(const key of ["name","language","welcome","fallback","handover"])el("comm-bot-"+key).value=s[key];
    el("comm-bot-rules").replaceChildren();for(const rule of s.rules)addRule(rule);
    botState={opted_out:false,handed_over:false};el("comm-bot-status").textContent="Revision "+botRevision+" · Local only; live bot blocked.";
@@ -431,7 +454,7 @@
    el("comm-twilio-live-status").textContent=result.provider_verified&&result.imported?"Twilio message verified and saved. No reply sent.":"Import not verified.";
    await loadInbox();
  }));
- function renderKnowledge(result){knowledgeRevision=result.revision;el("comm-faq-list").replaceChildren();for(const row of result.knowledge)addFaq(row);el("comm-ai-knowledge").value=JSON.stringify(result.knowledge,null,2);el("comm-ai-output").textContent=result.reason;}
+ function renderKnowledge(result){knowledgeRevision=result.revision;botProgress?.set("faq",Number(result.revision)>0,Number(result.revision)>0?"Public FAQ revision saved":"Configure and save public FAQs");el("comm-faq-list").replaceChildren();for(const row of result.knowledge)addFaq(row);el("comm-ai-knowledge").value=JSON.stringify(result.knowledge,null,2);el("comm-ai-output").textContent=result.reason;}
  el("comm-ai-load").addEventListener("click",()=>perform(async()=>renderKnowledge(await rpc("load",selection(),false,aiBase))));
  el("comm-ai-save").addEventListener("click",()=>perform(async()=>{
    if(!await window.ConnectUI.confirm("Confirm FAQ contains public business information only."))return;
@@ -461,6 +484,7 @@
  el("comm-interactive-preview").addEventListener("click",()=>perform(async()=>{
    const r=await rpc("preview_buttons",{...selection(),body:v("comm-interactive-body"),options:JSON.parse(v("comm-interactive-options"))},true,interactiveBase);
    el("comm-interactive-result").textContent=JSON.stringify(r,null,2);
+   botProgress?.set("interactive",true,"Local button preview completed · nothing sent");
  }));
  el("comm-template-check").addEventListener("click",()=>perform(async()=>{
    if(!await window.ConnectUI.confirm("Check one provider template? No message sent."))return;
