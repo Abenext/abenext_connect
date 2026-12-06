@@ -1,0 +1,72 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Document History",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "draft",
+    "event",
+    "actor",
+    "revision",
+    "detail",
+    "review_payload"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "draft",
+      "label": "Document",
+      "fieldtype": "Link",
+      "options": "Abenext Connect Document Draft",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "event",
+      "label": "Event",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "actor",
+      "label": "Actor",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "revision",
+      "label": "Review revision",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "detail",
+      "label": "Details",
+      "fieldtype": "Small Text",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "review_payload",
+      "label": "Saved review",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "no_copy": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
