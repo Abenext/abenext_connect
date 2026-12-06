@@ -21,6 +21,7 @@
     "ocr_status",
     "ocr_token",
     "ocr_started",
+    "ocr_auto_attempts",
     "ocr_result",
     "storage_customer",
     "storage_company",
@@ -137,6 +138,15 @@
       "fieldtype": "Data",
       "hidden": 1,
       "read_only": 1
+    },
+    {
+      "fieldname": "ocr_auto_attempts",
+      "label": "Automatic OCR attempts",
+      "fieldtype": "Int",
+      "default": "0",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
     },
     {
       "fieldname": "ocr_result",

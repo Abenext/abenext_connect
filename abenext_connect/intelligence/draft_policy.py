@@ -88,7 +88,7 @@ def carry_ocr_evidence(state, encoded, source_digest, current_revision, next_rev
     Retain the original extraction revision for provenance. Never promote
     incomplete, stale or unscreened results to a saved review.
     """
-    cleared = {"ocr_status": "Not run", "ocr_token": "", "ocr_started": "", "ocr_result": ""}
+    cleared = {"ocr_status": "Not run", "ocr_token": "", "ocr_started": "", "ocr_result": "", "ocr_auto_attempts": 0}
     if state == "Screening rejected":
         return {**cleared, "ocr_status": state}
     if state not in ("Suggestions ready", "No readable text") or not isinstance(encoded, str) or len(encoded.encode()) > MAX_PAYLOAD:
@@ -114,3 +114,17 @@ def carry_ocr_evidence(state, encoded, source_digest, current_revision, next_rev
     except (TypeError, ValueError, UnicodeError):
         return cleared
     return {**cleared, "ocr_status": state, "ocr_result": retained}
+
+MAX_AUTO_OCR_ATTEMPTS = 2
+
+
+def expired_ocr_state(state, attempts, revision, review_status, recycled, same_configuration):
+    """Only a previously admitted automatic, unchanged draft may retry once."""
+    if state not in ("Queued", "Processing"):
+        return state
+    if not same_configuration:
+        return "Draft changed; rerun OCR"
+    if (type(attempts) is int and 0 < attempts < MAX_AUTO_OCR_ATTEMPTS
+            and revision == 0 and review_status == "Draft" and not recycled):
+        return "Waiting for OCR"
+    return "Expired; retry"

@@ -51,3 +51,10 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertNotIn("doc-upload-stop", script)
         self.assertNotIn("doc-upload-stop", (ROOT / "www/connect-document-review.html").read_text())
         self.assertIn('"Waiting for OCR" if automatic else "Failed"', worker)
+
+    def test_queue_recovery_fences_expired_jobs(self):
+        worker = (ROOT / "intelligence/ocr_jobs.py").read_text()
+        self.assertIn("def _recover_expired()", worker)
+        self.assertIn('policy.expired_ocr_state(', worker)
+        self.assertIn('"ocr_auto_attempts": previous_attempts + 1 if automatic else 0', worker)
+        self.assertIn('"ocr_status":"Processing", "ocr_started": str(time.time())', worker)

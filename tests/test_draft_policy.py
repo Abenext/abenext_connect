@@ -2,7 +2,7 @@ import base64
 import json
 import unittest
 from abenext_connect.intelligence.draft_policy import (
-    validate_original, empty_review, normalize_review, draft_key, require_revision, carry_ocr_evidence,
+    validate_original, empty_review, normalize_review, draft_key, require_revision, carry_ocr_evidence, expired_ocr_state,
 )
 from abenext_connect.intelligence.document_types import CATALOG
 
@@ -78,3 +78,12 @@ class DraftTests(unittest.TestCase):
             with self.subTest(state=state, raw=raw, digest=digest, revision=revision):
                 self.assertEqual(carry_ocr_evidence(state, raw, digest, revision, revision+1)["ocr_result"], "")
         self.assertEqual(carry_ocr_evidence("Screening rejected", "", "a"*64, 2, 3)["ocr_status"], "Screening rejected")
+
+    def test_expired_automatic_ocr_retries_once(self):
+        for state in ("Queued", "Processing"):
+            self.assertEqual(expired_ocr_state(state, 1, 0, "Draft", False, True), "Waiting for OCR")
+            for attempts, revision, status, recycled in ((0, 0, "Draft", False), (2, 0, "Draft", False),
+                    (1, 1, "Draft", False), (1, 0, "Approved for review", False), (1, 0, "Draft", True)):
+                self.assertEqual(expired_ocr_state(state, attempts, revision, status, recycled, True), "Expired; retry")
+            self.assertEqual(expired_ocr_state(state, 1, 0, "Draft", False, False), "Draft changed; rerun OCR")
+        self.assertEqual(expired_ocr_state("Screening rejected", 1, 0, "Draft", False, True), "Screening rejected")

@@ -86,9 +86,15 @@ def _start(name, expected_revision, language, mode, automatic=False):
             if automatic:
                 return {"status": "Busy"}
             frappe.throw("Another OCR test is active.", frappe.ValidationError)
+        previous_attempts = int(doc.ocr_auto_attempts or 0)
+        if automatic and previous_attempts >= policy.MAX_AUTO_OCR_ATTEMPTS:
+            _set(name, {"ocr_status": "Expired; retry", "ocr_token": "", "ocr_started": ""})
+            frappe.db.commit()
+            return {"status": "Skipped"}
         token = secrets.token_hex(32)
         _set(name, {"ocr_token": token, "ocr_started": str(time.time()),
-                    "ocr_status": "Queued", "ocr_result": ""})
+                    "ocr_status": "Queued", "ocr_result": "",
+                    "ocr_auto_attempts": previous_attempts + 1 if automatic else 0})
         frappe.db.commit()
     try:
         frappe.enqueue("abenext_connect.intelligence.ocr_jobs.run_job", queue="long",
@@ -99,7 +105,8 @@ def _start(name, expected_revision, language, mode, automatic=False):
             if frappe.db.exists(drafts.DOCTYPE, name):
                 doc = frappe.get_doc(drafts.DOCTYPE, name)
                 if doc.ocr_token == token and doc.ocr_status == "Queued":
-                    _set(name, {"ocr_status": "Waiting for OCR" if automatic else "Failed", "ocr_token": "", "ocr_started": ""})
+                    _set(name, {"ocr_status": "Waiting for OCR" if automatic else "Failed", "ocr_token": "", "ocr_started": "",
+                                "ocr_auto_attempts": previous_attempts if automatic else 0})
                     frappe.db.commit()
         if automatic:
             return {"status": "Queue unavailable"}
@@ -107,11 +114,31 @@ def _start(name, expected_revision, language, mode, automatic=False):
     return {"status": "Queued"}
 
 
+def _recover_expired():
+    """Fence expired workers before admitting another job; never retry rejected files."""
+    with probe._lock():
+        pending = frappe.get_all(drafts.DOCTYPE, filters={"ocr_status": ["in", ["Queued", "Processing"]]},
+                                 fields=["name"], order_by="creation asc, name asc", limit_page_length=50)
+        changed = False
+        for row in pending:
+            doc = frappe.get_doc(drafts.DOCTYPE, row.name)
+            if doc.ocr_status not in ("Queued", "Processing") or _recent(doc):
+                continue
+            same = str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) == doc.configuration_revision
+            state = policy.expired_ocr_state(doc.ocr_status, int(doc.ocr_auto_attempts or 0),
+                    int(doc.review_revision or 0), doc.review_status, bool(doc.get("library_recycled_at")), same)
+            _set(doc.name, {"ocr_status": state, "ocr_token": "", "ocr_started": "", "ocr_result": ""})
+            changed = True
+        if changed:
+            frappe.db.commit()
+
+
 def tick():
-    """Scheduler-only: resume explicitly authorized uploads, at most one job per tick."""
+    """Resume explicitly authorized uploads, at most one job per tick."""
     if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
             or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
         return
+    _recover_expired()
     waiting = frappe.get_all(drafts.DOCTYPE, filters={"ocr_status": "Waiting for OCR",
         "review_status": "Draft", "review_revision": 0, "library_recycled_at": ["is", "not set"]},
         fields=["name"], order_by="creation asc, name asc", limit_page_length=20)
@@ -130,7 +157,7 @@ def run_job(draft_name, token, revision, language, mode="preview"):
         doc = frappe.get_doc(drafts.DOCTYPE, draft_name)
         if not _fresh(doc, token, revision) or doc.ocr_status != "Queued" or not _recent(doc):
             return
-        _set(doc.name, {"ocr_status":"Processing"})
+        _set(doc.name, {"ocr_status":"Processing", "ocr_started": str(time.time())})
         frappe.db.commit()
     try:
         _, mime, raw, digest = storage.read_original(doc)
@@ -175,12 +202,16 @@ def run_job(draft_name, token, revision, language, mode="preview"):
 def status(name):
     doc = drafts._doc(name)
     state = doc.ocr_status or "Not run"
+    same = str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) == doc.configuration_revision
     if state in ("Queued", "Processing") and not _recent(doc):
-        state = "Expired; retry"
-    payload = json.loads(doc.ocr_result) if doc.ocr_result else None
-    if payload and (payload["revision"] != int(doc.review_revision or 0)
-                    or payload["source_digest"] != doc.content_digest
-                    or str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision):
+        state = policy.expired_ocr_state(state, int(doc.ocr_auto_attempts or 0), int(doc.review_revision or 0),
+                                         doc.review_status, bool(doc.get("library_recycled_at")), same)
+    try:
+        payload = json.loads(doc.ocr_result) if doc.ocr_result else None
+        if payload is not None and (not isinstance(payload, dict) or payload.get("revision") != int(doc.review_revision or 0)
+                        or payload.get("source_digest") != doc.content_digest or not same):
+            state, payload = "Draft changed; rerun OCR", None
+    except (TypeError, ValueError):
         state, payload = "Draft changed; rerun OCR", None
     return {"status":state, "result":payload,
             "worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True,
