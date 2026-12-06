@@ -60,13 +60,17 @@ def start(name, expected_revision, language="eng", confirmation=None, mode="prev
 def _start(name, expected_revision, language, mode, automatic=False):
     """Internal queue entry; automatic callers may process only authorized waiting drafts."""
     with probe._lock():
+        if automatic and not frappe.db.exists(drafts.DOCTYPE, name):
+            return {"status": "Skipped"}
         doc = frappe.get_doc(drafts.DOCTYPE, name) if automatic else drafts._doc(name)
         if automatic and (doc.ocr_status != "Waiting for OCR" or doc.review_status != "Draft"
                           or doc.get("library_recycled_at") or int(doc.review_revision or 0) != 0):
             return {"status": "Skipped"}
         if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
                 or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
-            return {"status": "Worker disabled"} if automatic else frappe.throw("Verified OCR worker disabled.", frappe.ValidationError)
+            if automatic:
+                return {"status": "Worker disabled"}
+            frappe.throw("Verified OCR worker disabled.", frappe.ValidationError)
         drafts._validate(policy.require_revision, int(doc.review_revision or 0), expected_revision)
         if doc.review_status in ("Pending Approval", "Approved for review"):
             frappe.throw("Submitted or approved review is locked.", frappe.ValidationError)
@@ -92,10 +96,13 @@ def _start(name, expected_revision, language, mode, automatic=False):
                        revision=expected_revision, language=language, mode=mode)
     except Exception:
         with probe._lock():
-            doc = frappe.get_doc(drafts.DOCTYPE, name)
-            if doc.ocr_token == token and doc.ocr_status == "Queued":
-                _set(name, {"ocr_status":"Failed", "ocr_token":""})
-                frappe.db.commit()
+            if frappe.db.exists(drafts.DOCTYPE, name):
+                doc = frappe.get_doc(drafts.DOCTYPE, name)
+                if doc.ocr_token == token and doc.ocr_status == "Queued":
+                    _set(name, {"ocr_status": "Waiting for OCR" if automatic else "Failed", "ocr_token": "", "ocr_started": ""})
+                    frappe.db.commit()
+        if automatic:
+            return {"status": "Queue unavailable"}
         frappe.throw("OCR queue unavailable.", frappe.ValidationError)
     return {"status": "Queued"}
 
@@ -109,7 +116,7 @@ def tick():
         "review_status": "Draft", "review_revision": 0, "library_recycled_at": ["is", "not set"]},
         fields=["name"], order_by="creation asc, name asc", limit_page_length=20)
     for row in waiting:
-        if _start(row.name, 0, "eng", "full", automatic=True)["status"] in ("Queued", "Busy", "Worker disabled"):
+        if _start(row.name, 0, "eng", "full", automatic=True)["status"] in ("Queued", "Busy", "Worker disabled", "Queue unavailable"):
             return
 
 

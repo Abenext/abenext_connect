@@ -48,3 +48,6 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('automatic=True', worker)
         self.assertIn('["Waiting for OCR","Queued","Processing"].includes(ocrState)', script)
         self.assertNotIn("stopBatchOCR", script)
+        self.assertNotIn("doc-upload-stop", script)
+        self.assertNotIn("doc-upload-stop", (ROOT / "www/connect-document-review.html").read_text())
+        self.assertIn('"Waiting for OCR" if automatic else "Failed"', worker)

@@ -789,7 +789,7 @@
     choice.value=company.value;
     if(!choice.value&&choice.options.length===2)choice.selectedIndex=1;
     batchFinished=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;
-    el("doc-upload-cancel").textContent="Cancel";el("doc-upload-stop").hidden=true;
+    el("doc-upload-cancel").textContent="Cancel";
     el("doc-upload-status").textContent="";
     uploadDestination();controls();
     uploadDialog.showModal();
@@ -799,7 +799,7 @@
   uploadDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   uploadDialog.addEventListener("close",()=>{
     el("doc-file").value="";el("doc-consent").checked=false;el("doc-upload-status").textContent="";
-    batchFinished=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;el("doc-upload-stop").hidden=true;
+    batchFinished=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;
     controls();
   });
   const dropZone=el("doc-drop-zone");
