@@ -115,6 +115,8 @@
  tabFromUrl();
  for(const option of el("comm-provider").options){const b=make("button",undefined,"connect-provider-card");b.type="button";b.dataset.provider=option.value;b.append(brand(option.value),make("span",option.textContent));b.addEventListener("click",()=>{el("comm-provider").value=option.value;el("comm-provider").dispatchEvent(new Event("change"));});el("comm-provider-cards").append(b);}
  function channelFilterOptions(id,values,label){const field=el(id),previous=field.value;const unique=[...new Set(values.filter(Boolean))].sort();field.replaceChildren(new Option(label,""),...unique.map(value=>new Option(value,value)));field.value=unique.includes(previous)?previous:"";}
+ const channelListSettings=window.ConnectTableActions.listSettings("channels",["Provider","Account / number","Setup status","Email account","Revision","Channel ID"],[0,1,2],()=>el("comm-channel-list").querySelector("table"));
+ el("comm-channel-sort").before(channelListSettings.button);
  function renderChannelList(){
    const list=el("comm-channel-list");list.replaceChildren();
    channelFilterOptions("comm-channel-provider",channels.map(row=>row.provider),"All providers");
@@ -123,7 +125,7 @@
    const rows=channels.filter(row=>(!provider||row.provider===provider)&&(!status||(row.adapter_status||"Saved")===status)&&(!query||[row.provider,row.identity,row.adapter_status].join(" ").toLowerCase().includes(query)));
    const sort=v("comm-channel-sort");if(sort){const key=row=>sort==="status"?row.adapter_status||"Saved":row[sort]||"";rows.sort((a,b)=>String(key(a)).localeCompare(String(key(b)),undefined,{numeric:true}));}
    const wrap=make("div",undefined,"accounting-table-wrap"),table=make("table",undefined,"accounting-table connect-record-table"),head=make("thead"),header=make("tr"),body=make("tbody");
-   for(const name of ["Provider","Account / number","Setup status","Actions"])header.append(make("th",name));head.append(header);
+   for(const name of ["Provider","Account / number","Setup status","Email account","Revision","Channel ID","Actions"])header.append(make("th",name));head.append(header);
    for(const row of rows){
      const tr=make("tr");if(row.name===v("comm-channel"))tr.className="is-selected";
      const name=make("td"),label=make("span",undefined,"connect-channel-brand");label.append(brand(row.provider),make("span",row.provider));name.append(label);
@@ -131,9 +133,9 @@
      remove.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Delete unused channel "+row.provider+" · "+row.identity+"?"))return;const result=await rpc("delete_channel",{company_scope:v("comm-company"),channel:row.name,expected_revision:row.revision,confirmation:"DELETE_UNUSED_CONNECT_CHANNEL"},true);if(!result.deleted){el("comm-status").textContent=result.reason||"Deletion blocked.";return;}await loadChannels();el("comm-status").textContent="Channel deleted.";window.ConnectUI.notify("Unused channel deleted.","success");}));
      const more=window.ConnectTableActions?window.ConnectTableActions.create("Actions for "+row.provider+" "+row.identity,[b,remove]):b;more.disabled=busy;action.append(more);
      const identity=make("td"),link=make("button",row.identity||"Open account","connect-record-name");link.type="button";link.disabled=busy;link.addEventListener("click",()=>b.click());identity.append(link);
-     tr.append(name,identity,make("td",row.adapter_status||"Saved"),action);body.append(tr);
+     tr.append(name,identity,make("td",row.adapter_status||"Saved"),make("td",row.email_account||""),make("td",String(row.revision??"")),make("td",row.name),action);body.append(tr);
    }
-   table.append(head,body);wrap.append(table);list.append(wrap);
+   table.append(head,body);wrap.append(table);list.append(wrap);channelListSettings.apply();
    if(!rows.length){
      const empty=make("div",undefined,"connect-list-empty"),symbol=make("span",undefined,"connect-list-empty-icon"),copy=make("div"),svg=document.createElementNS(svgNS,"svg"),path=document.createElementNS(svgNS,"path");
      symbol.setAttribute("aria-hidden","true");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linejoin","round");path.setAttribute("d","M3 3h18v18H3z M3 9h18 M3 15h18 M12 3v18");svg.append(path);symbol.append(svg);
