@@ -21,9 +21,17 @@ def _current(cfg):
 
 
 def _source(cfg, name):
-    doc = drafts._doc(name)
-    if doc.configuration != cfg.name or doc.configuration_revision != str(cfg.modified):
+    # Metadata only: do not load potentially large inline originals into memory.
+    if not probe._valid(name, 64):
+        frappe.throw("Invalid document reference.", frappe.ValidationError)
+    doc = frappe.db.get_value(drafts.DOCTYPE, {"name": name, "configuration": cfg.name,
+                              "configuration_revision": str(cfg.modified)},
+                              ["name", "original_name", "library_name", "library_folder",
+                               "library_recycled_at"], as_dict=True)
+    if not doc:
         frappe.throw("Original is outside the current company configuration.", frappe.PermissionError)
+    if doc.library_recycled_at:
+        frappe.throw("Document is in the recycle bin. Restore it first.", frappe.ValidationError)
     return doc
 
 
