@@ -160,33 +160,6 @@ def check_duplicates(name, kind, values):
     return _draft_duplicates(doc,kind,clean["fields"])
 
 
-def _draft_duplicates(doc):
-    """Potential matches among current company saved invoices/bills, not provider records."""
-    identity = rules.invoice_identity(*_identity_parts(doc.review_payload))
-    if not identity:
-        return {"matches": [], "scan_limited": False}
-    candidates = frappe.get_all(drafts.DOCTYPE, filters={
-        "configuration": doc.configuration,
-        "document_type": identity[0], "name": ["!=", doc.name],
-        "library_recycled_at": ["is", "not set"]},
-        fields=["name","library_name","original_name","review_payload","review_status"],
-        order_by="modified desc",limit_page_length=101)
-    matches=[]
-    for row in candidates[:100]:
-        if rules.invoice_identity(*_identity_parts(row.review_payload)) == identity:
-            matches.append({"name":row.name,"filename":row.library_name or row.original_name,
-                            "status":row.review_status})
-    return {"matches":matches,"scan_limited":len(candidates)>100}
-
-
-def _identity_parts(raw):
-    try:
-        data=json.loads(raw or "{}")
-        return data.get("kind",""), data.get("fields",{})
-    except (ValueError, TypeError, AttributeError):
-        return "", {}
-
-
 @frappe.whitelist(methods=["GET"])
 def validate_saved(name, snapshot=""):
     doc = drafts._doc(name)
@@ -198,7 +171,6 @@ def validate_saved(name, snapshot=""):
         "duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]],"draft":["!=",doc.name]}))
     payload=json.loads(doc.review_payload)
     result["draft_duplicates"]=_draft_duplicates(doc,payload["kind"],payload["fields"])
-    result["draft_duplicates"] = _draft_duplicates(doc)
     return result
 
 
@@ -218,18 +190,18 @@ def submit(name, expected_revision, snapshot=""):
         if not rules.independent(grant.reviewer,_user(),grant.reviewer):
             frappe.throw("Assign a reviewer other than the submitter.",frappe.ValidationError)
         validation = drafts._validate(_validation,doc,snapshot)
-        possible = _draft_duplicates(doc)
+        payload = json.loads(doc.review_payload)
+        possible = _draft_duplicates(doc,payload["kind"],payload["fields"])
         if possible["matches"]:
             validation["warnings"].append("Other saved drafts share this party and invoice reference. Verify before approval.")
-        if possible["scan_limited"]:
-            validation["warnings"].append("Local draft duplicate scan limited to latest 100 matching-type documents.")
+        if possible["more"]:
+            validation["warnings"].append("Local draft duplicate scan limited to latest 200 matching-type documents.")
         duplicate = validation["duplicate_key"]
         if duplicate and frappe.db.exists(REVIEW,{"duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]]}):
             frappe.throw("A local review with this company, party and reference already exists.",frappe.ValidationError)
         key = rules.fingerprint(doc.name,expected_revision)
         if frappe.db.exists(REVIEW,key):
             frappe.throw("This revision already has a review.",frappe.ValidationError)
-        payload = json.loads(doc.review_payload)
         desktop_snapshot = "" if validation.get("provider")=="Online" else snapshot
         digest = rules.freeze(payload,doc.configuration,expected_revision,doc.content_digest,desktop_snapshot,validation)
         row = frappe.get_doc({"doctype":REVIEW,"name":key,"draft":doc.name,
