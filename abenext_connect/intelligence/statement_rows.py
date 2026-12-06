@@ -8,14 +8,14 @@ from datetime import date
 from decimal import Decimal
 import re
 
-from .document_types import CATALOG, INVOICE_KINDS, _layout_cells
+from .document_types import CATALOG, INVOICE_KINDS, _layout_cells, statement_period, statement_date, review_fields
 
 ALIASES = {
-    "Date": ("date", "transaction date"),
-    "Description": ("description", "details", "transaction description", "merchant"),
+    "Date": ("date", "transaction date", "posting date", "value date", "txn date"),
+    "Description": ("description", "details", "transaction description", "merchant", "transaction details", "particulars", "narration", "transaction type and details"),
     "Reference": ("reference", "ref", "reference number"),
-    "Withdrawal": ("withdrawal", "withdrawals", "debit", "debits"),
-    "Deposit": ("deposit", "deposits", "credit", "credits"),
+    "Withdrawal": ("withdrawal", "withdrawals", "withdraws", "debit", "debits", "money out", "paid out"),
+    "Deposit": ("deposit", "deposits", "credit", "credits", "money in", "paid in"),
     "Balance": ("balance", "running balance"),
     "Charge": ("charge", "charges", "purchases"),
     "Credit/Payment": ("credit/payment", "credits/payments", "payments/credits", "credit", "payments"),
@@ -30,6 +30,7 @@ ALIASES = {
 }
 SUPPORTED = {
     "Bank Statement": ("Date", "Description", "Withdrawal", "Deposit"),
+    "Loan Statement": ("Date", "Description", "Withdrawal", "Deposit"),
     "Credit Card Statement": ("Date", "Description", "Charge", "Credit/Payment"),
     "Sales Invoice": ("Description", "Quantity", "Rate", "Amount"),
     "Vendor Bill": ("Description", "Quantity", "Rate", "Amount"),
@@ -71,28 +72,28 @@ def _header(cells, allowed, kind=None):
 
 
 def _number(value, field, kind):
-    if kind in INVOICE_KINDS and field in ("Rate", "Amount"):
+    if field != "Quantity":
         # Currency-marked invoice values are amounts, not a currency guess.
         value = re.sub(r"^(?:USD|CAD|AUD|NZD|GBP|EUR|PKR|US\$|CA\$|C\$|A\$|\$|£|€)[ \t]*", "", value)
     if value in ("", "-", "—"):
         return ""
-    if not re.fullmatch(r"-?(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?", value):
+    places = 6 if field in ("Quantity", "Rate") else 2
+    if not re.fullmatch(r"-?(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,"+str(places)+r"})?", value):
         raise ValueError("Ambiguous numeric cell")
     number = Decimal(value.replace(",", ""))
     if field != "Balance" and number < 0:
         raise ValueError("Negative amount needs manual interpretation")
-    return str(number.quantize(Decimal("0.01")))
+    return format(number, "f") if field in ("Quantity", "Rate") and number.as_tuple().exponent < -2 else str(number.quantize(Decimal("0.01")))
 
 
-def _row(cells, header, kind):
+def _row(cells, header, kind, period=None):
     columns = CATALOG[kind][1]
     row = dict.fromkeys(columns, "")
     for field, value in zip(header, cells):
         if len(value) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise ValueError("Invalid cell")
         if field == "Date":
-            if date.fromisoformat(value).isoformat() != value:
-                raise ValueError("Ambiguous date")
+            value = statement_date(value, period)
         if field in NUMBERS:
             value = _number(value, field, kind)
         row[field] = value
@@ -104,9 +105,9 @@ def _row(cells, header, kind):
         # Preserve explicitly labelled amounts even when tax or fees change
         # their relationship. A separate reviewer checks the report basis.
         return row
-    if not row["Description"] or re.match(r"(?i)^(?:sub\s*total|total|balance forward|opening balance|closing balance)\b", row["Description"]):
+    if not row["Description"] or re.match(r"(?i)^(?:sub\s*total|total|balance forward|opening balance|closing balance|previous balance|ending balance|beginning balance)\b", row["Description"]):
         raise ValueError("Summary rather than transaction")
-    if kind == "Bank Statement":
+    if kind in ("Bank Statement", "Loan Statement"):
         a,b = row["Withdrawal"],row["Deposit"]
         if bool(a and Decimal(a)) == bool(b and Decimal(b)):
             raise ValueError("Unclear bank direction")
@@ -119,9 +120,55 @@ def _row(cells, header, kind):
         # source table does not have quantity or rate columns. Never invent them.
         if not row["Amount"] or any(not row[k] for k in ("Quantity", "Rate") if k in header):
             raise ValueError("Incomplete invoice row")
-        if row["Quantity"] and row["Rate"] and Decimal(row["Quantity"]) * Decimal(row["Rate"]) != Decimal(row["Amount"]):
+        if row["Quantity"] and row["Rate"] and (Decimal(row["Quantity"]) * Decimal(row["Rate"])).quantize(Decimal("0.01")) != Decimal(row["Amount"]):
             raise ValueError("Line amount mismatch")
     return row
+
+
+def _sparse_bank(line, header, positions, previous):
+    """Recover an omitted debit/credit cell only with unique balance evidence.
+
+    Require a fixed-width bank table with explicit debit, credit and balance
+    columns. A row must have exactly one movement and one running balance;
+    an optional reference must occupy its own printed column.
+    """
+    if previous is None or "Balance" not in header or "|" in line or "\t" in line:
+        return None
+    if header[:2] != ["Date", "Description"] or header[-1] != "Balance":
+        return None
+    if set(header[2:-1]) not in ({"Withdrawal", "Deposit"}, {"Reference", "Withdrawal", "Deposit"}):
+        return None
+    cells = _layout_cells(line)
+    if len(cells) not in (4, 5):
+        return None
+    values = [value for _, value in cells]
+    if len(cells) == 5 and "Reference" not in header:
+        return None
+    try:
+        movement = Decimal(_number(values[-2], "Deposit", "Bank Statement"))
+        balance = Decimal(_number(values[-1], "Balance", "Bank Statement"))
+    except (ValueError, ArithmeticError):
+        return None
+    if movement <= 0:
+        return None
+    direction = "Deposit" if previous + movement == balance else "Withdrawal" if previous - movement == balance else None
+    if direction is None:
+        return None
+    # Printed positions must also support the calculated direction. Never
+    # assign an amount that is visibly in the other movement column.
+    def closest_numeric(cell):
+        start, value = cell
+        center = start + len(value)/2
+        ranked = sorted((abs(center - (positions[header.index(k)][0] + len(positions[header.index(k)][1])/2)), k)
+                        for k in ("Withdrawal", "Deposit", "Balance"))
+        return ranked[0][1] if ranked[0][0]+2 < ranked[1][0] else None
+    if closest_numeric(cells[-2]) != direction or closest_numeric(cells[-1]) != "Balance":
+        return None
+    result = dict.fromkeys(header, "")
+    result.update({"Date":values[0], "Description":values[1], direction:values[-2], "Balance":values[-1]})
+    if len(cells) == 5:
+        result["Reference"] = values[2]
+    return [result[key] for key in header]
 
 
 def suggest_rows(text, kind):
@@ -133,6 +180,11 @@ def suggest_rows(text, kind):
     found = False
     rows, skipped = [], 0
     description_start = None
+    bank = kind in ("Bank Statement", "Loan Statement")
+    period = statement_period(text) if bank or kind == "Credit Card Statement" else None
+    opening = review_fields(text, kind).get("Opening Balance") if bank else None
+    previous = Decimal(opening) if opening else None
+    positions = []
     for line in text.replace("\f","\n\f\n").split("\n"):
         # Page/form-feed boundaries must not carry a prior page header into
         # an unrelated table. Require a repeated header after page breaks.
@@ -147,6 +199,7 @@ def suggest_rows(text, kind):
         candidate = _header(cells, allowed, kind)
         if candidate and required <= set(candidate):
             header = candidate
+            positions = _layout_cells(line)
             description_start = None
             found = True
             continue
@@ -156,6 +209,16 @@ def suggest_rows(text, kind):
             header = None
             description_start = None
             continue
+        if bank and len(cells) >= 3 and re.fullmatch(r"(?i)(?:previous|opening|beginning) balance", cells[1]):
+            try:
+                previous = Decimal(_number(cells[-1], "Balance", kind))
+            except (ValueError, ArithmeticError):
+                previous = None
+            continue
+        if bank and len(cells) != len(header) and len(positions) == len(header):
+            recovered = _sparse_bank(line, header, positions, previous)
+            if recovered is not None:
+                cells = recovered
         if len(cells) != len(header):
             # Fixed-width invoice descriptions can wrap on the next line.
             # Only join immediately adjacent, aligned text; never totals.
@@ -172,11 +235,13 @@ def suggest_rows(text, kind):
             description_start = None
             if len(cells) > 1:
                 skipped += 1
+                if bank: previous = None
             continue
         try:
-            row = _row(cells, header, kind)
+            row = _row(cells, header, kind, period)
         except (ValueError, ArithmeticError):
             description_start = None
+            if bank: previous = None
             skipped += 1
             continue
         if len(rows) >= 200:
@@ -184,6 +249,8 @@ def suggest_rows(text, kind):
             skipped += 1
             continue
         rows.append(row)
+        if bank:
+            previous = Decimal(row["Balance"]) if row["Balance"] else None
         description_start = None
         if kind in INVOICE_KINDS and "|" not in line and "\t" not in line:
             positions = _layout_cells(line)
