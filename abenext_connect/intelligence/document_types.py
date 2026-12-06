@@ -315,6 +315,21 @@ def statement_period(text):
     token = r"\d{1,2}[/-]\d{1,2}[/-]\d{4}"
     period = re.findall(r"(?im)^[ \t]*statement period[ \t]*:?[ \t]*(?:\n[ \t]*)?(" + token +
                         r")[ \t]*(?:to|through|–|—| - )[ \t]*(" + token + r")", text)
+    # US-style statements often print a written date range before the
+    # account number rather than a labelled numeric period.
+    if not period:
+        named = r"[A-Za-z]{3,9}[ \t]+\d{1,2},?[ \t]+\d{4}"
+        pairs = re.findall(r"(?im)^[ \t]*(?:statement period[ \t]*:?[ \t]*|for[ \t]+)?(" + named +
+                           r")[ \t]*(?:to|through|–|—| - )[ \t]*(" + named +
+                           r")(?=[ \t]*(?:$|[\r\n])|[ \t]{2,}account[ \t]+number\b)", text)
+        valid = set()
+        for first, last in pairs:
+            start = _invoice_candidate("Period Start", first)
+            end = _invoice_candidate("Period End", last)
+            if not start or not end or not 0 <= (date.fromisoformat(end)-date.fromisoformat(start)).days <= 366:
+                return None
+            valid.add(("mdy", start, end))
+        return next(iter(valid)) if len(valid) == 1 else None
     if len(set(period)) != 1:
         return None
     start, end = period[0]
@@ -334,6 +349,22 @@ def statement_date(value, period=None):
     if period and re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}", value):
         order, start, end = period
         normalized = numeric_date(value, order)
+    # A two-digit year is not a century hint. Resolve it only inside
+    # the explicitly printed period and established numeric date order.
+    if period and re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{2}", value):
+        order, start, end = period
+        a, b, short_year = map(int, re.split(r"[/-]", value))
+        candidates = []
+        for year in range(date.fromisoformat(start).year, date.fromisoformat(end).year+1):
+            if year % 100 != short_year:
+                continue
+            try:
+                candidate = date(year, a if order == "mdy" else b, b if order == "mdy" else a).isoformat()
+                if start <= candidate <= end:
+                    candidates.append(candidate)
+            except ValueError:
+                pass
+        normalized = candidates[0] if len(candidates) == 1 else None
     if normalized and period and not period[1] <= normalized <= period[2]:
         raise ValueError("Date outside statement period")
     if not normalized:

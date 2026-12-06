@@ -84,3 +84,53 @@ class StatementRows(unittest.TestCase):
         self.assertEqual(len(result["rows"]), 1)
         self.assertEqual(result["rows"][0]["Withdrawal"], "20.00")
         self.assertEqual(result["skipped"], 0)
+
+    def test_signed_section_statement_layout(self):
+        text = ("Bank of America bank statement\n"
+                "for March 1, 2026 to March 31, 2026        Account number: XXXX 1234\n"
+                "Deposits and other credits    100.00\n"
+                "Withdrawals and other debits    -30.00\n"
+                "\f\nDeposits and other credits\n"
+                "Date           Description                                      Amount\n"
+                "03/02/26       Customer receipt                                 100.00\n"
+                "Total deposits and other credits                                100.00\n"
+                "Withdrawals and other debits\n"
+                "Date           Description                                      Amount\n"
+                "03/03/26       Office expense                                   -30.00\n"
+                "\f\nWithdrawals and other debits (continued)\n"
+                "Date           Description                                      Amount\n"
+                "03/04/26       Another expense                                  -5.00\n"
+                "Service fees\nDate    Description    Amount\n"
+                "03/31/26    Monthly fee    -10.00\n"
+                "Daily ledger balances\n"
+                "03/31     55.00     03/30     65.00\n")
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual(len(result["rows"]), 4)
+        self.assertEqual(result["skipped"], 0)
+        self.assertEqual([r["Date"] for r in result["rows"]],
+                         ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-31"])
+        self.assertEqual(result["rows"][0]["Deposit"], "100.00")
+        self.assertEqual(result["rows"][1]["Withdrawal"], "30.00")
+        self.assertEqual(result["rows"][-1]["Withdrawal"], "10.00")
+        self.assertTrue(all(not r["Balance"] for r in result["rows"]))
+
+    def test_signed_section_rejects_conflicts_and_missing_period(self):
+        header = "Deposits and other credits\nDate  Description  Amount\n"
+        result = suggest_rows("for March 1, 2026 to March 31, 2026\n" + header
+                              + "03/01/26  Conflicting amount  -10.00\n"
+                              + "04/01/26  Outside period  10.00\n"
+                              + "03/01/26  Receipt  10.00\n"
+                              + "\f\nDate  Description  Amount\n"
+                              + "03/02/26  No section  20.00\n", "Bank Statement")
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(result["skipped"], 2)
+        result = suggest_rows(header + "03/01/26  Unverified century  10.00", "Bank Statement")
+        self.assertEqual(result["rows"], [])
+        self.assertEqual(result["skipped"], 1)
+
+    def test_signed_section_short_year_crosses_new_year(self):
+        text = ("for December 15, 2025 to January 14, 2026\n"
+                "Deposits and other credits\nDate  Description  Amount\n"
+                "12/31/25  Receipt A  25.00\n01/01/26  Receipt B  50.00\n")
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual([r["Date"] for r in result["rows"]], ["2025-12-31", "2026-01-01"])

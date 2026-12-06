@@ -178,6 +178,34 @@ def _sparse_bank(line, header, positions, previous):
     return [result[key] for key in header]
 
 
+# Explicit section headings, not guessed transaction descriptions.
+SECTION_DIRECTIONS = {
+    "deposits and other credits": "Deposit",
+    "withdrawals and other debits": "Withdrawal",
+    "service fees": "Withdrawal",
+    "checks": "Withdrawal",
+}
+SECTION_COLUMNS = ["Date", "Description", "Amount"]
+
+
+def _section_title(line):
+    label = " ".join(line.casefold().split())
+    return re.sub(r"\s+(?:\(?continued\)?|-\s*continued)$", "", label)
+
+
+def _section_bank_row(cells, direction, period):
+    if len(cells) != 3:
+        raise ValueError("Incomplete section transaction")
+    # This signed statement layout prints negative debits and positive
+    # credits. Contradictory signs are review exceptions, not corrections.
+    value = Decimal(_number(cells[2], "Balance", "Bank Statement"))
+    if not value or (direction == "Deposit") != (value > 0):
+        raise ValueError("Amount conflicts with signed statement section")
+    amount = str(abs(value))
+    return _row([cells[0], cells[1], amount], ["Date", "Description", direction],
+                "Bank Statement", period)
+
+
 def suggest_rows(text, kind):
     if kind not in SUPPORTED:
         return {"rows": [], "skipped": 0, "header_found": False}
@@ -192,17 +220,59 @@ def suggest_rows(text, kind):
     opening = review_fields(text, kind).get("Opening Balance") if bank else None
     previous = Decimal(opening) if opening else None
     positions = []
+    section = None
+    section_table = False
     for line in text.replace("\f","\n\f\n").split("\n"):
         # Page/form-feed boundaries must not carry a prior page header into
         # an unrelated table. Require a repeated header after page breaks.
         if "\f" in line:
             header = None
+            section = None
+            section_table = False
             description_start = None
             line=line.rsplit("\f",1)[-1]
         if not line.strip():
             description_start = None
             continue
         cells = _split(line)
+        if kind == "Bank Statement":
+            title = _section_title(line)
+            if title in SECTION_DIRECTIONS:
+                section = SECTION_DIRECTIONS[title]
+                section_table = False
+                header = None
+                previous = None
+                continue
+            if (title.startswith(("daily ledger balances", "daily ending balances",
+                                  "daily balances", "account summary", "total "))
+                    or title == "balance summary"):
+                section = None
+                section_table = False
+                header = None
+                previous = None
+                continue
+            if section and _header(cells, set(SECTION_COLUMNS)) == SECTION_COLUMNS:
+                section_table = True
+                found = True
+                header = None
+                continue
+            if section_table:
+                # A dated row must be complete and explicitly signed.
+                # Narrative, continuation notes and ledger summaries are
+                # never treated as amounts or fabricated transactions.
+                if re.match(r"^\d{1,4}[/-]\d{1,2}(?:[/-]\d{2,4})?\b", cells[0]):
+                    try:
+                        row = _section_bank_row(cells, section, period)
+                        if len(rows) >= 200:
+                            raise ValueError("Review row limit")
+                        rows.append(row)
+                    except (ValueError, ArithmeticError):
+                        skipped += 1
+                    continue
+                if not _header(cells, allowed, kind):
+                    continue
+                section = None
+                section_table = False
         candidate = _header(cells, allowed, kind)
         if candidate and required <= set(candidate):
             header = candidate
