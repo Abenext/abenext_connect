@@ -57,9 +57,9 @@ def classify_text(text: str) -> Classification:
     )
     bank = has(r"\bbank (?:account )?statement\b") or (
         has(r"\b(?:account summary|statement period|statement of account)\b")
-        and has(r"\b(?:beginning balance|opening balance|previous balance)\b")
+        and has(r"\b(?:beginning balance|opening balance|previous balance|balance brought forward)\b")
         and has(r"\b(?:ending balance|closing balance|current balance)\b")
-        and has(r"\b(?:deposits|withdrawals|debits|credits)\b")
+        and has(r"\b(?:deposits|withdrawals|withdraws|debits|credits|money in|money out)\b")
     )
     accounting = "Accounting & Bookkeeping"
     if card:
@@ -78,6 +78,16 @@ def classify_text(text: str) -> Classification:
             r"\b(?:amount due|balance due|grand total|invoice total|subtotal|total amount|bill to|billed to)\b"
         ):
             match(accounting, None, "Invoice direction needs review")
+        elif has(r"\b(?:deposit slip|deposit receipt)\b") and has(r"\b(?:deposit total|total deposit|deposit amount|received from)\b"):
+            match(accounting, "Deposit Slip", "Deposit document; match existing receipts")
+        elif has(r"\b(?:payment voucher|payment advice)\b") and has(r"\b(?:paid to|payee|payment amount|amount paid|voucher no)\b"):
+            match(accounting, "Payment Voucher", "Payment document; match existing bill or invoice")
+        elif has(r"\bpay to the order of\b") and has(r"\b(?:check|cheque|dollars)\b"):
+            match(accounting, "Cheque", "Printed cheque; verify existing transaction")
+        elif has(r"\b(?:sales receipt|tax receipt)\b") and has(r"\b(?:receipt number|receipt no|amount paid|total)\b"):
+            match(accounting, "Sales Receipt", "Explicit receipt; review direction")
+        elif has(r"\b(?:expense receipt|purchase receipt)\b") and has(r"\b(?:amount paid|total|payment method)\b"):
+            match(accounting, "Expense Receipt", "Expense receipt; confirm payment")
         elif has(r"\b(?:merchant settlement report|merchant settlement summary)\b") and has(r"\b(?:settlement|payout)\b") and has(r"\b(?:gross|net|fees)\b"):
             match(accounting, None, "Merchant settlement; review required")
         elif has(r"\b(?:POS sales summary|point of sale sales summary|POS sales report)\b") and has(r"\b(?:cash|card|payment method)\b") and has(r"\b(?:sales|total)\b"):
