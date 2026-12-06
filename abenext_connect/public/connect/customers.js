@@ -40,6 +40,8 @@
     el("customer-details").hidden=mode!=="detail";
     el("customer-status").textContent="";
   }
+  const customerListSettings=window.ConnectTableActions.listSettings("customers",["Customer name","Customer code","Status","Last modified","Customer ID"],[0,1,2],()=>app.querySelector(".customer-list-table"));
+  el("customer-sort").before(customerListSettings.button);
   async function loadDirectory(){
     const data=await rpc("customer_list",{search:value("customer-search"),status:value("customer-filter"),code:value("customer-code-filter"),sort:value("customer-sort"),start:directoryStart,page_size:Number(value("customer-page-size"))});
     directoryTotal=data.total;
@@ -66,8 +68,10 @@
       }));
 
       action.append(window.ConnectTableActions.create("Actions for "+row.customer_name,[open,remove]));
-      tr.append(name,code,status,action);body.append(tr);
+      const modified=document.createElement("td"),id=document.createElement("td");modified.textContent=row.modified||"";id.textContent=row.name;
+      tr.append(name,code,status,modified,id,action);body.append(tr);
     }
+    customerListSettings.apply();
   }
   async function openCustomer(row){
     options("customer-select",[row],r=>r.customer_name,row.name);
