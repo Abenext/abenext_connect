@@ -118,3 +118,11 @@ class DocumentTypesTests(unittest.TestCase):
         self.assertEqual(result["Reference"], "PV-10")
         self.assertEqual(result["Party"], "Sample Vendor")
         self.assertEqual(result["Total"], "48.50")
+
+    def test_explicit_seller_and_buyer_ocr_evidence(self):
+        notes = invoice_review_notes("INVOICE\nSeller: Example Supply LLC\nBill to: Example Buyer Inc\nTotal: 680")
+        self.assertEqual(notes["Printed vendor"], ["Example Supply LLC"])
+        self.assertEqual(notes["Printed customer"], ["Example Buyer Inc"])
+        notes = invoice_review_notes("INVOICE\nInvoice from: Example Supply LLC\nCustomer: Example Buyer Inc\nTotal: 680")
+        self.assertEqual(notes["Printed vendor"], ["Example Supply LLC"])
+        self.assertNotIn("Party", review_fields("Seller: Example Supply LLC\nTotal: 680", "Vendor Bill"))

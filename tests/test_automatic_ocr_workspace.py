@@ -1,0 +1,23 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "abenext_connect"
+
+
+class AutomaticOCRWorkspaceTests(unittest.TestCase):
+    def test_automatic_processing_controls(self):
+        html = (ROOT / "www/connect-document-review.html").read_text()
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        self.assertNotIn("doc-auto-ocr", html)
+        self.assertNotIn("doc-auto-ocr", script)
+        self.assertIn("await refreshOCR(true)", script)
+        self.assertIn('if(autoStart&&pristine&&workerEnabled&&ocrState==="Not run")', script)
+        self.assertIn("if(fresh.length)", script)
+        self.assertIn(">Retry OCR</button>", html)
+
+    def test_party_autofill_requires_direction_and_unchanged_draft(self):
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        self.assertIn("if(customerIsOwn===vendorIsOwn)return", script)
+        self.assertIn("if(exact.length!==1||result.more)return", script)
+        self.assertIn("JSON.stringify(payload())!==appliedSnapshot", script)
+        self.assertIn("await autoResolveInvoiceDirection()", script)
