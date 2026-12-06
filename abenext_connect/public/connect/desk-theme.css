@@ -427,3 +427,11 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .connect-document-bulk span{font-size:13px;font-weight:650}
 #review-app .connect-document-bulk button{min-height:32px;padding:5px 10px}
 #review-app .connect-document-card-title .connect-row-check{width:16px;flex:none;margin:0}
+
+/* Linked copies and explicit folder sharing. */
+#review-app .connect-copy-label{font-size:10px;font-weight:600;color:#52657b;background:#edf3fa;border-radius:4px;padding:3px 6px;white-space:nowrap}
+#review-app .review-folder-toolbar>.doc-actions{display:flex;gap:8px;align-items:center;margin:0;flex-wrap:wrap}
+#review-app #doc-share-close{width:34px;height:34px;padding:0;font-size:22px}
+#review-app #doc-share-files .review-upload-queue-row{display:block;overflow-wrap:anywhere}
+#review-app #doc-share-status{font-size:13px;overflow-wrap:anywhere;color:#475569}
+#review-app #doc-share-dialog .review-upload-buttons{align-items:center}
