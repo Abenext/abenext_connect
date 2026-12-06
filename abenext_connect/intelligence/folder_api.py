@@ -71,6 +71,8 @@ def move(configuration, name, target="", expected_folder=""):
             # Placement is independent of review revision, OCR and immutable bytes.
             frappe.db.set_value(drafts.DOCTYPE, doc.name, "library_folder",
                                 target or None, update_modified=False)
+            from .history_api import record
+            record(doc, "Moved", "Library folder changed")
             frappe.db.commit()
     return {"name": name, "library_folder": target}
 
@@ -114,5 +116,7 @@ def rename_file(configuration, name, new_name, expected_name, expected_folder=""
         label = drafts._validate(clean_file_name, new_name, doc.original_name)
         # Only the library label changes; original filename and review evidence remain immutable.
         frappe.db.set_value(drafts.DOCTYPE, name, "library_name", label, update_modified=False)
+        from .history_api import record
+        record(doc, "Renamed", (doc.library_name or doc.original_name)+" → "+label)
         frappe.db.commit()
     return {"name": name, "library_name": label}
