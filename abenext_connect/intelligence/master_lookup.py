@@ -79,3 +79,39 @@ def search(name, snapshot, kind, query):
     matches.sort(key=lambda r:(not r["exact"], r["name"].casefold(),r["list_id"]))
     return {"matches":matches[:25], "more":len(matches)>25, "captured_at":str(snap.captured_at),
             "verified_live":False}
+
+
+@frappe.whitelist(methods=["POST"])
+def exact_items(name, snapshot, descriptions):
+    """Read-only, bounded exact service-item candidates for editable OCR rows."""
+    doc = drafts._doc(name)
+    if not isinstance(descriptions, list) or len(descriptions)>200 or any(
+            not isinstance(value,str) or not 1<=len(value.strip())<=140 for value in descriptions):
+        frappe.throw("Invalid item descriptions.", frappe.ValidationError)
+    cfg=frappe.get_doc("Abenext Connect QB Configuration",doc.configuration)
+    if str(cfg.modified)!=doc.configuration_revision:
+        frappe.throw("Company configuration changed.",frappe.ValidationError)
+    if cfg.provider=="Online":
+        from abenext_connect.finance import online_snapshot_access
+        _,records=drafts._validate(online_snapshot_access.load,doc,snapshot)
+        id_key, type_key, service = "id", "type", "Service"
+    else:
+        snap=frappe.get_doc(snapshots.DOCTYPE,snapshot)
+        if snap.configuration!=doc.configuration or snap.configuration_modified!=doc.configuration_revision:
+            frappe.throw("Snapshot belongs to another company or revision.",frappe.PermissionError)
+        records=json.loads(snap.rows_json)
+        if (not isinstance(records,list) or len(records)>MAX_ROWS
+                or hashlib.sha256(canonical_rows(records)).hexdigest()!=snap.content_digest):
+            frappe.throw("Snapshot integrity verification failed.",frappe.ValidationError)
+        id_key, type_key, service = "list_id", "subtype", "ItemService"
+    index={}
+    for row in records:
+        if row["kind"]=="Item" and row["active"] is True:
+            index.setdefault(_normalize(row["name"]),[]).append(row)
+    result=[]
+    for description in dict.fromkeys(descriptions):
+        matches=index.get(_normalize(description),[])
+        if len(matches)==1 and matches[0].get(type_key)==service:
+            row=matches[0]
+            result.append({"description":description,"name":row["name"],"list_id":row[id_key]})
+    return {"matches":result,"verified_live":False}
