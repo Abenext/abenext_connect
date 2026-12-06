@@ -18,8 +18,9 @@
   let shareDocuments=[],shareDone=false;
   let currentFolder="",folders=[],folderMode="create",moveDocument=null;
   const masterBase = "/api/method/abenext_connect.intelligence.master_lookup.";
-  let batchFinished=false,stopBatchOCR=false;
-  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-auto-ocr", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
+  let batchFinished=false,stopBatchOCR=false,autoOCRRetries=0;
+  const companyNames=new Map();
+  const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
     "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-refresh", "statement-history", "statement-account", "statement-register"];
   function controls() {
@@ -128,7 +129,7 @@
     if(el("review-new-party").open)el("review-new-party").close();
     if(pageUrl) URL.revokeObjectURL(pageUrl);
     pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; ocrState="";
-    active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;
+    active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;autoOCRRetries=0;
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null; el("doc-preview").replaceChildren();
@@ -139,6 +140,7 @@
   }
   async function companies() {
     const rows = await rpc("list_configurations", {}, false, "/api/method/abenext_connect.finance.setup_api.");
+    companyNames.clear();for(const row of rows)companyNames.set(row.name,[row.business_name,row.company_hint]);
     el("doc-company").replaceChildren(new Option("Select a saved configuration", ""),
       ...rows.map(row => new Option(row.business_name + " · " + row.company_hint, row.name)));
     if(rows.length===1){el("doc-company").value=rows[0].name;await refresh();}
@@ -259,7 +261,7 @@
     const hints=[];
     for(const k of kinds){
       const printed=partySearchName(k);
-      if(!printed)continue;
+      if(printed.length<2)continue;
       const data=await rpc("search",{name,snapshot,kind:k,query:printed},false,masterBase);
       if(active?.name!==name||el("master-snapshot").value!==snapshot||!picker.isConnected)return;
       const exact=data.matches.filter(r=>r.exact);
@@ -269,7 +271,7 @@
         // select an exact candidate after an operator selects the type.
         if(kind===k&&partySearchName(k,true)===printed){
           const select=picker.querySelector("select");
-          if(!select.value&&active.revision===0&&active.status==="Draft"){
+          if(!select.value&&active.revision===0&&active.status==="Draft"&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot){
             if(!Array.from(select.options).some(o=>o.value===exact[0].list_id))select.append(new Option(exact[0].name,exact[0].list_id));
             const wasAutomatic=appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot;
             select.value=exact[0].list_id;dirty=true;
@@ -492,7 +494,7 @@
     const holder=el("doc-preview");
     holder.textContent=doc.media_type==="application/pdf"?"PDF preview is available after screened OCR.":"Loading original image…";
     el("doc-status").textContent="Private document opened.";
-    try { await refreshOCR(); } catch(error) { el("ocr-status").textContent=error.message; }
+    try { await refreshOCR(true); } catch(error) { el("ocr-status").textContent=error.message; }
     try {
       const response=await window.ConnectUI.request(base+"original?"+new URLSearchParams({name:doc.name}),{credentials:"same-origin",cache:"no-store"});
       if(!response.ok)throw Error("Original download unavailable.");
@@ -782,7 +784,7 @@
     choice.replaceChildren(...Array.from(company.options,o=>new Option(o.textContent,o.value)));
     choice.value=company.value;
     if(!choice.value&&choice.options.length===2)choice.selectedIndex=1;
-    batchFinished=false;stopBatchOCR=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;el("doc-auto-ocr").checked=false;
+    batchFinished=false;stopBatchOCR=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;
     el("doc-upload-cancel").textContent="Cancel";el("doc-upload-stop").hidden=true;
     el("doc-upload-status").textContent="";
     uploadDestination();controls();
@@ -792,7 +794,7 @@
   for(const id of ["doc-upload-dismiss","doc-upload-cancel"])el(id).addEventListener("click",()=>{if(!busy)uploadDialog.close();});
   uploadDialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
   uploadDialog.addEventListener("close",()=>{
-    el("doc-file").value="";el("doc-consent").checked=false;el("doc-auto-ocr").checked=false;el("doc-upload-status").textContent="";
+    el("doc-file").value="";el("doc-consent").checked=false;el("doc-upload-status").textContent="";
     batchFinished=false;el("doc-upload-queue").replaceChildren();el("doc-upload-progress").hidden=true;el("doc-upload-stop").hidden=true;
     controls();
   });
@@ -831,7 +833,6 @@
     const files=Array.from(el("doc-file").files),configuration=el("doc-upload-company").value;
     if(!configuration)throw Error("Select a QuickBooks configuration.");
     if(!files.length||files.length>10||!el("doc-consent").checked)throw Error("Select up to 10 authorized files.");
-    const auto=el("doc-auto-ocr").checked;
     const folder=configuration===el("doc-company").value?currentFolder:"";
     const progress=el("doc-upload-progress"),states=Array.from(el("doc-upload-queue").children);
     const mark=(index,message,state)=>{const node=states[index]?.lastElementChild;if(node){node.textContent=message;node.dataset.state=state;}};
@@ -852,7 +853,7 @@
     reset();el("doc-company").value=configuration;currentFolder=folder;
     // Refresh once after all uploads, even when one fails.
     try{await refresh();}catch(error){el("doc-status").textContent="Files may be saved; refresh the list to confirm.";}
-    if(auto&&fresh.length){
+    if(fresh.length){
       progress.max=fresh.length;progress.value=0;
       el("doc-upload-stop").hidden=false;el("doc-upload-stop").disabled=false;
       let unavailable=false;
@@ -885,7 +886,7 @@
       el("doc-upload-stop").hidden=true;
       try{await refresh();}catch(error){el("doc-status").textContent="Refresh files to see current OCR status.";}
     }
-    const message=uploaded+" uploaded · "+existing+" already existed · "+failed+" failed"+(auto?" · "+ocrReady+" OCR ready · "+ocrOther+" OCR not completed":"");
+    const message=uploaded+" uploaded · "+existing+" already existed · "+failed+" failed"+" · "+ocrReady+" OCR ready · "+ocrOther+" OCR not completed";
     el("doc-upload-status").textContent=message;el("doc-status").textContent=message;
     controls();
   }));
@@ -976,7 +977,7 @@
     if(!rows&&fields)el("review-notice").textContent+=" No reliable item rows found; check the printed table. Missing values were not guessed.";
     appliedResult=ocrResult;appliedSnapshot=JSON.stringify(payload());dirty=true;controls();
   }
-  async function refreshOCR() {
+  async function refreshOCR(autoStart=false) {
     clearTimeout(ocrTimer);
     if (!active) return;
     const name=active.name;
@@ -991,6 +992,20 @@
     // Auto-load only a new empty, editable draft, never overwrite saved or dirty data.
     const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
       &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;
+    if(autoStart&&pristine&&workerEnabled&&ocrState==="Not run"){
+      try{
+        await rpc("start",{name,expected_revision:active.revision,language:"eng",mode:"full",confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase);
+        return refreshOCR();
+      }catch(error){
+        if(error.message==="Another OCR test is active."&&autoOCRRetries++<60){
+          el("ocr-status").textContent="Waiting for the current OCR job to finish…";
+          ocrState="Waiting";
+          const retry=()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(retry,1500);return;}perform(()=>refreshOCR(true));};
+          ocrTimer=setTimeout(retry,5000);
+        }else el("ocr-status").textContent="Automatic OCR not started · "+error.message;
+        controls();return;
+      }
+    }
     const unchangedSuggestion=active.revision===0&&active.status==="Draft"&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot&&JSON.stringify(ocrResult)!==JSON.stringify(appliedResult);
     if(ocrResult&&(pristine||unchangedSuggestion)){
       applyOCR();
@@ -1027,9 +1042,33 @@
     controls();
     if(el("master-snapshot").value)await populateMasterOptions();
   }
+  function normalizedPartyName(value){return String(value||"").normalize("NFC").replace(/[\u2018\u2019\u0092]/g,"\x27").trim().toLowerCase().replace(/\s+/g," ");}
+  async function autoResolveInvoiceDirection(){
+    if(!active||active.revision!==0||active.status!=="Draft"||el("accounting-type").value!=="Invoice (direction unverified)"||appliedSnapshot===null||JSON.stringify(payload())!==appliedSnapshot)return;
+    const customer=partySearchName("Customer",true),vendor=partySearchName("Vendor",true);
+    if(customer.length<2||vendor.length<2)return;
+    const own=new Set((companyNames.get(active.configuration)||[]).map(normalizedPartyName).filter(Boolean));
+    const customerIsOwn=own.has(normalizedPartyName(customer)),vendorIsOwn=own.has(normalizedPartyName(vendor));
+    if(customerIsOwn===vendorIsOwn)return; // No direction guess from a master name alone.
+    const kind=customerIsOwn?"Vendor":"Customer",printed=customerIsOwn?vendor:customer;
+    const name=active.name,snapshot=el("master-snapshot").value,before=JSON.stringify(payload());
+    const result=await rpc("search",{name,snapshot,kind,query:printed},false,masterBase);
+    if(active?.name!==name||el("master-snapshot").value!==snapshot||JSON.stringify(payload())!==before)return;
+    const exact=result.matches.filter(r=>r.exact);
+    if(exact.length!==1||result.more)return;
+    const old=payload(),next=customerIsOwn?"Vendor Bill":"Sales Invoice";
+    old.values.Party=exact[0].list_id;
+    render(next,old.values,old.rows);
+    const select=el("accounting-fields").querySelector("[data-party-picker] select");
+    select.replaceChildren(new Option("Select "+kind.toLowerCase(),""),new Option(exact[0].name,exact[0].list_id));select.value=exact[0].list_id;
+    appliedSnapshot=JSON.stringify(payload());dirty=true;
+    el("review-notice").textContent+=" · "+kind+" matched automatically: "+exact[0].name+". Verify company direction and party before saving.";
+  }
   async function populateMasterOptions(){
     if(!active||!el("master-snapshot").value)return;
     const snapshot=el("master-snapshot").value,name=active.name;
+    await autoResolveInvoiceDirection();
+    if(active?.name!==name||el("master-snapshot").value!==snapshot)return;
     const groups=new Map();
     for(const picker of el("accounting-review").querySelectorAll("[data-master-picker]")){
       const kind=picker.dataset.masterPicker;if(!kind)continue;

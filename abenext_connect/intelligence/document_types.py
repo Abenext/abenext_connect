@@ -277,7 +277,7 @@ def invoice_review_notes(text):
     # Distinguish an explicitly labelled recipient from a supplier. Never
     # infer the issuer from a logo or an unrelated name elsewhere on a page.
     role_aliases = {"Printed customer": ("bill to", "billed to", "billing to", "customer name", "customer", "student", "sold to", "issued to"),
-                    "Printed vendor": ("vendor name", "vendor", "supplier name", "supplier")}
+                    "Printed vendor": ("vendor name", "vendor", "supplier name", "supplier", "seller name", "seller", "invoice from")}
     lines = text.replace("\r", "").split("\n")
     for role, aliases in role_aliases.items():
         names = set()
