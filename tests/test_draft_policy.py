@@ -136,3 +136,21 @@ class DraftTests(unittest.TestCase):
         self.assertFalse(is_initial_ocr_saved("Ready for review", 1, "a"*64, encoded))
         self.assertFalse(is_initial_ocr_saved("Draft", 1, "b"*64, encoded))
         self.assertFalse(is_initial_ocr_saved("Draft", 1, "a"*64, "{}"))
+
+
+    def test_invoice_readiness_requires_explicit_review(self):
+        from abenext_connect.intelligence.draft_policy import invoice_ready_issues, require_invoice_ready
+        draft = empty_review("Invoice (direction unverified)")
+        self.assertIn("Confirm Sales Invoice or Vendor Bill", invoice_ready_issues(draft))
+        self.assertIn("Confirm Tax", invoice_ready_issues(draft))
+        with self.assertRaises(ValueError):
+            require_invoice_ready(draft)
+        draft = empty_review("Sales Invoice")
+        draft["fields"].update({"Party":"C1","Reference":"0001","Date":"2026-10-05","Currency":"USD","Total":"10.00","Tax":"0.00"})
+        draft["rows"] = [dict.fromkeys(CATALOG["Sales Invoice"][1], "")]
+        draft["rows"][0]["Description"] = "Service"
+        require_invoice_ready(draft)
+        draft["fields"]["Tax"] = ""
+        with self.assertRaises(ValueError):
+            require_invoice_ready(draft)
+        require_invoice_ready(empty_review("Bank Statement"))

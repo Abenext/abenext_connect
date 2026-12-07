@@ -51,3 +51,13 @@ class ApprovalPolicyTests(unittest.TestCase):
         self.assertNotEqual(original,a.freeze(p,"cfg",2,"a"*64,"snapshot",{"mode":"Balance validation"}))
         self.assertNotEqual(original,a.freeze(p,"cfg",1,"a"*64,"snapshot",{"mode":"Changed"}))
         self.assertFalse(a.independent("requester","requester","reviewer"))
+
+
+    def test_reference_only_is_not_confirmed_duplicate(self):
+        fields = {"Party":"", "Reference":" 0032154 "}
+        self.assertEqual(a.invoice_reference("Invoice (direction unverified)", fields), "0032154")
+        self.assertEqual(a.invoice_reference("Sales Invoice", fields), "0032154")
+        self.assertIsNone(a.invoice_identity("Invoice (direction unverified)", fields))
+        self.assertIsNone(a.invoice_reference("Bank Statement", fields))
+        self.assertIsNone(a.invoice_reference("Vendor Bill", {"Reference":" "}))
+        self.assertNotEqual(a.invoice_reference("Sales Invoice", fields), a.invoice_reference("Sales Invoice", {"Reference":"32154"}))

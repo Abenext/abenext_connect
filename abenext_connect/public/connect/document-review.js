@@ -76,6 +76,9 @@
     el("approval-submit").disabled = busy || !active || dirty || ocrPending || screeningRejected || active.status !== "Ready for review";
     if(ocrPending){for(const id of ["doc-save","doc-ready"])el(id).disabled=true;}
     if(screeningRejected)el("doc-ready").disabled=true;
+    const issues=active&&active.catalog[el("accounting-type").value]?invoiceIssues(payload()):[];
+    el("invoice-readiness").textContent=issues.length?"Needs Review · "+issues.join(" · "):"";
+    if(issues.length){el("doc-ready").disabled=true;el("approval-submit").disabled=true;}
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
     el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
     el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
@@ -525,6 +528,7 @@
       if(doc.media_type!=="application/pdf")holder.textContent=error.message;
     }
     try { await refreshMasters(); } catch(error) { el("master-status").textContent=error.message; }
+    try { await refreshInvoiceDuplicates(); } catch(error) { el("approval-status").textContent="Local duplicate check unavailable."; }
     try { await rpc("remember",{configuration:doc.configuration,name:doc.name},true,historyBase); } catch(error) { console.warn("Recent file preference could not be saved."); }
   }
   function requestPage(page=1) {
@@ -932,19 +936,40 @@
     const rows=Array.from(el("accounting-rows").children,row=>Object.fromEntries(schema.columns.map(column=>[column,rowValue(row,column)])));
     return {kind,values,rows};
   }
+  function invoiceIssues(draft){
+    if(!["Sales Invoice","Vendor Bill","Invoice (direction unverified)"].includes(draft.kind))return [];
+    const issues=[];
+    if(draft.kind==="Invoice (direction unverified)")issues.push("Confirm Sales Invoice or Vendor Bill");
+    for(const field of ["Party","Reference","Date","Currency","Tax","Total"])if(!draft.values[field]?.trim())issues.push("Confirm "+field);
+    if(!draft.rows.some(row=>Object.values(row).some(value=>value.trim())))issues.push("Enter invoice lines");
+    return issues;
+  }
   function duplicateMessage(result){
-    if(!result.checked)return "Duplicate check needs a confirmed party and invoice number.";
-    return (result.count?result.count+" possible duplicate(s): "+result.matches.map(r=>r.filename+" ("+r.status+")").join(", "):"No matching local draft found.")+(result.more?" Checked latest 200 drafts only.":"")+" Live QuickBooks transactions not checked.";
+    const parts=[];
+    if(result.checked)parts.push(result.count?result.count+" possible same-party duplicate(s): "+result.matches.map(r=>r.filename+" ("+r.status+")").join(", "):"No matching local same-party draft found.");
+    else parts.push("Exact duplicate check needs confirmed direction, party and invoice number.");
+    if(result.reference_checked)parts.push(result.reference_count?result.reference_count+" reference-only candidate(s): "+result.reference_matches.map(r=>r.filename+" ("+r.status+")").join(", ")+". Verify party and direction.":"No other matching reference found in scanned drafts.");
+    if(result.more)parts.push("Checked latest 200 invoice drafts only.");
+    parts.push("Live QuickBooks transactions not checked.");
+    return parts.join(" ");
+  }
+  async function refreshInvoiceDuplicates(){
+    if(!active)return;
+    const draft=payload(),name=active.name,before=JSON.stringify(draft);
+    if(!["Sales Invoice","Vendor Bill","Invoice (direction unverified)"].includes(draft.kind)||!draft.values.Reference.trim())return;
+    const result=await rpc("check_duplicates",{name,kind:draft.kind,values:draft.values},true,approvalBase);
+    if(active?.name===name&&JSON.stringify(payload())===before)el("approval-status").textContent=duplicateMessage(result);
   }
   async function save(ready) {
     if (!active) return;
     if(["Waiting","Waiting for OCR","Queued","Processing"].includes(ocrState))throw Error("Wait for automatic OCR to finish before saving or submitting.");
     if(ready&&ocrState==="Screening rejected")throw Error("Screening rejected this original. It cannot be submitted for approval.");
     const draft=payload();
+    if(ready&&invoiceIssues(draft).length)throw Error("Invoice needs review: "+invoiceIssues(draft).join("; ")+".");
     if(ready&&["Sales Invoice","Vendor Bill"].includes(draft.kind)){
       const result=await rpc("check_duplicates",{name:active.name,kind:draft.kind,values:draft.values},true,approvalBase);
       el("approval-status").textContent=duplicateMessage(result);
-      if(result.count&&!await window.ConnectUI.confirm(duplicateMessage(result)+" Continue marking ready?"))return;
+      if((result.count||result.reference_count)&&!await window.ConnectUI.confirm(duplicateMessage(result)+" Continue marking ready?"))return;
     }
     const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...draft,ready},true);
     active=doc; dirty=false; ocrResult=null; initialOCRSaved=false; appliedSnapshot=null; appliedResult=null; el("review-state").textContent=doc.status;
@@ -1025,6 +1050,7 @@
       el("review-notice").textContent="OCR suggestions saved automatically as a draft. Verify all values and "+(counts?.skipped||0)+" skipped rows before approval."+(hints.length?" Confirm printed values: "+hints.join(" · "):"");
       el("doc-save-status").textContent="OCR draft saved · Revision "+active.revision+". No transaction posted.";
       if(el("master-snapshot").value)await populateMasterOptions();
+      try{await refreshInvoiceDuplicates();}catch(error){el("approval-status").textContent="Local duplicate check unavailable.";}
     }else if(ocrResult&&(pristine||unchangedSuggestion)){
       applyOCR();
       if(el("master-snapshot").value)await populateMasterOptions();

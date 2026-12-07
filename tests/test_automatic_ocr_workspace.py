@@ -79,3 +79,16 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('rpc("open_document",{name})', script)
         self.assertIn("initialMappingDraft()", script)
         self.assertIn("Your local edits are unchanged", script)
+
+
+    def test_invoice_needs_review_and_reference_only_candidates(self):
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        html = (ROOT / "www/connect-document-review.html").read_text()
+        draft = (ROOT / "intelligence/draft_api.py").read_text()
+        approval = (ROOT / "intelligence/approval_api.py").read_text()
+        self.assertIn('id="invoice-readiness"', html)
+        self.assertIn("policy.require_invoice_ready, payload", draft)
+        self.assertIn("policy.require_invoice_ready(payload)", approval)
+        self.assertIn("reference_matches", approval)
+        self.assertIn("await refreshInvoiceDuplicates()", script)
+        self.assertIn("reference-only candidate(s)", script)

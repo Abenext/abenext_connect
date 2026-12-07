@@ -183,6 +183,8 @@ def save(name, expected_revision, kind, values, rows, ready=False):
         if str(frappe.db.get_value(probe.DOCTYPE, doc.configuration, "modified")) != doc.configuration_revision:
             frappe.throw("Company configuration changed. Upload a new scoped draft.", frappe.ValidationError)
         _validate(policy.require_ocr_review_state, doc.ocr_status, ready)
+        if ready:
+            _validate(policy.require_invoice_ready, payload)
         if ready and not (any(payload["fields"].values()) or payload["rows"]):
             frappe.throw("Enter review data before marking ready.", frappe.ValidationError)
         from .history_api import record

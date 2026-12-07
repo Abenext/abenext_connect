@@ -112,6 +112,7 @@ def _snapshot(doc, name):
 
 def _validation(doc,snapshot):
     payload=json.loads(doc.review_payload)
+    policy.require_invoice_ready(payload)
     cfg=frappe.get_doc(probe.DOCTYPE,doc.configuration)
     if cfg.provider=="Online":
         if payload["kind"] in ("Sales Invoice","Vendor Bill"):
@@ -132,23 +133,30 @@ def _validation(doc,snapshot):
 
 def _draft_duplicates(doc, kind, fields):
     identity = rules.invoice_identity(kind, fields)
-    if identity is None:
-        return {"matches": [], "checked": False, "more": False}
+    reference = rules.invoice_reference(kind, fields)
+    if reference is None:
+        return {"matches": [], "checked": False, "count": 0, "more": False,
+                "reference_checked": False, "reference_matches": [], "reference_count": 0}
     rows = frappe.get_all(drafts.DOCTYPE, filters={
         "configuration": doc.configuration, "configuration_revision": doc.configuration_revision,
-        "document_type": kind, "name": ["!=", doc.name],
-        "library_recycled_at": ["is", "not set"]},
+        "document_type": ["in", ["Sales Invoice", "Vendor Bill", "Invoice (direction unverified)"]],
+        "name": ["!=", doc.name], "library_recycled_at": ["is", "not set"]},
         fields=["name","original_name","library_name","review_status","review_payload"],
         order_by="modified desc, name asc",limit_page_length=201)
-    matches=[]
+    matches, references = [], []
     for row in rows[:200]:
         try:
             payload=json.loads(row.review_payload or "{}")
-            if rules.invoice_identity(payload.get("kind"), payload.get("fields") or {}) == identity:
-                matches.append({"name":row.name,"filename":row.library_name or row.original_name,"status":row.review_status})
+            other_kind, other_fields = payload.get("kind"), payload.get("fields") or {}
+            entry = {"name":row.name,"filename":row.library_name or row.original_name,"status":row.review_status}
+            if identity is not None and rules.invoice_identity(other_kind, other_fields) == identity:
+                matches.append(entry)
+            elif rules.invoice_reference(other_kind, other_fields) == reference:
+                references.append(entry)
         except (TypeError, ValueError, AttributeError):
             continue
-    return {"matches":matches[:20],"count":len(matches),"checked":True,"more":len(rows)>200}
+    return {"matches":matches[:20],"count":len(matches),"checked":identity is not None,"more":len(rows)>200,
+            "reference_checked":True,"reference_matches":references[:20],"reference_count":len(references)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -223,8 +231,10 @@ def submit(name, expected_revision, snapshot=""):
         possible = _draft_duplicates(doc,payload["kind"],payload["fields"])
         if possible["matches"]:
             validation["warnings"].append("Other saved drafts share this party and invoice reference. Verify before approval.")
+        if possible["reference_matches"]:
+            validation["warnings"].append("Other invoice drafts share the reference; party or direction differs or is unconfirmed. Investigate potential duplicates.")
         if possible["more"]:
-            validation["warnings"].append("Local draft duplicate scan limited to latest 200 matching-type documents.")
+            validation["warnings"].append("Local draft duplicate scan limited to latest 200 invoice drafts.")
         duplicate = validation["duplicate_key"]
         if duplicate and frappe.db.exists(REVIEW,{"duplicate_key":duplicate,"status":["in",["Pending Approval","Approved for review"]]}):
             frappe.throw("A local review with this company, party and reference already exists.",frappe.ValidationError)

@@ -184,3 +184,26 @@ def is_initial_ocr_saved(status, revision, source_digest, encoded):
                 and data.get("screening") == "No threat reported by local scanner")
     except (TypeError, ValueError, AttributeError):
         return False
+
+
+def invoice_ready_issues(payload):
+    """Drafts may be incomplete; invoice approval requires explicit inputs."""
+    kind = payload["kind"]
+    if kind not in ("Sales Invoice", "Vendor Bill", "Invoice (direction unverified)"):
+        return []
+    fields = payload["fields"]
+    issues = []
+    if kind == "Invoice (direction unverified)":
+        issues.append("Confirm Sales Invoice or Vendor Bill")
+    for key in ("Party", "Reference", "Date", "Currency", "Tax", "Total"):
+        if not fields.get(key, "").strip():
+            issues.append("Confirm " + key)
+    if not payload["rows"]:
+        issues.append("Enter invoice lines")
+    return issues
+
+
+def require_invoice_ready(payload):
+    issues = invoice_ready_issues(payload)
+    if issues:
+        raise ValueError("Invoice needs review: " + "; ".join(issues) + ".")

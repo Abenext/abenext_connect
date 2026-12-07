@@ -120,3 +120,14 @@ def verify_frozen_decision(current, submitted, configuration, revision, source_d
             or freeze(submitted, configuration, revision, source_digest, snapshot, validation) != expected_digest):
         raise ValueError("Frozen review evidence changed.")
     return True
+
+
+def invoice_reference(kind, fields):
+    """Reference-only candidates are not confirmed duplicates or party matches."""
+    import unicodedata
+    if kind not in ("Sales Invoice", "Vendor Bill", "Invoice (direction unverified)") or not isinstance(fields, dict):
+        return None
+    reference = fields.get("Reference")
+    if not isinstance(reference, str):
+        return None
+    return unicodedata.normalize("NFC", reference).strip().casefold() or None
