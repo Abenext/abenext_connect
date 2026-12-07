@@ -589,3 +589,18 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 @media(max-width:560px){
   #review-app .review-qc-metrics,#review-app .review-qc-mode #accounting-review .qb-transaction-header .accounting-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Document-specific printed summary; separate from editable accounting inputs. */
+#review-app #printed-review-fields[hidden]{display:none!important}
+#review-app .review-printed-fields{margin:12px 0;background:#fff;border:1px solid #d5e0ef;border-radius:6px;overflow:hidden}
+#review-app .review-printed-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;background:#f3f6fa;border-bottom:1px solid #d5e0ef}
+#review-app .review-printed-heading h3{margin:0;font-size:13px}
+#review-app .review-printed-heading span,#review-app .review-printed-fields p{font-size:11px;color:#667085}
+#review-app .review-printed-fields p{margin:8px 12px}
+#review-app .review-printed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+#review-app .review-printed-grid>div{padding:9px 12px;border-bottom:1px solid #eef1f5;display:grid;gap:4px;overflow-wrap:anywhere}
+#review-app .review-printed-grid span{font-size:11px;color:#667085}
+#review-app .review-printed-grid strong{font-size:13px;font-weight:550}
+#review-app .review-printed-grid .printed-conflict strong{color:#9a4c16}
+@media(max-width:1100px){#review-app .review-printed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -292,9 +292,10 @@ output.write_text(encoded,encoding="utf-8")
 
 def _sheet_text(rows):
     """Convert typed cells to explicit table columns, preserving empty cells."""
-    from .document_types import ALIASES, INVOICE_ALIASES, CATALOG, INVOICE_KINDS
+    from .document_types import ALIASES, INVOICE_ALIASES, CATALOG, INVOICE_KINDS, PRINTED_FIELDS, INVOICE_PRINTED_FIELDS
     from .statement_rows import _header, SUPPORTED, ALIASES as ROW_ALIASES
     labels = {alias.casefold() for aliases in (*ALIASES.values(), *INVOICE_ALIASES.values()) for alias in aliases}
+    labels.update(alias.casefold() for group in (*PRINTED_FIELDS.values(), INVOICE_PRINTED_FIELDS) for aliases in group.values() for alias in aliases)
     labels.update(("seller", "seller name", "invoice from", "vendor", "supplier", "bill to", "billed to", "customer name"))
     lines = []
     width = 0

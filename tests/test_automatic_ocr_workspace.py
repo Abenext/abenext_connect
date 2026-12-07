@@ -186,3 +186,16 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn("rec.statement",body)
         self.assertNotIn("frappe.db.commit",body)
         self.assertNotIn(".insert(",body)
+
+
+    def test_document_specific_printed_summary_does_not_change_payload(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        review=(ROOT/"intelligence/review.py").read_text()
+        self.assertIn('id="printed-review-fields"',html)
+        self.assertIn('OCR evidence · Review only',html)
+        self.assertIn('"Credit Card Statement":{title:"Credit Card Statement"',script)
+        self.assertIn('renderPrintedFields()',script)
+        self.assertIn('"printed_fields": printed_review_fields(normalized, kind)',review)
+        payload=script.split("function payload()",1)[1].split("function invoiceIssues",1)[0]
+        self.assertNotIn("printed_fields",payload)

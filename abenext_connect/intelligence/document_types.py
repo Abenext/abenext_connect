@@ -483,3 +483,100 @@ def review_fields(text, kind):
                 if field not in values:
                     values[field] = value
     return values
+
+
+# Additional source evidence is deliberately separate from the immutable
+# accounting payload. A printed amount is not a posting instruction.
+PRINTED_FIELDS = {
+    "Bank Statement": {
+        "Account holder": ("account holder", "account name", "customer name"),
+        "Branch": ("branch", "branch name"),
+        "Total deposits": ("total deposits", "deposits and other additions", "total credits", "total money in"),
+        "Total withdrawals": ("total withdrawals", "withdrawals and other subtractions", "total debits", "total money out"),
+        "Checks": ("checks", "checks paid", "total checks", "cheques paid"),
+        "Service charges": ("service fees", "total service fees", "service charges", "bank charges"),
+        "Interest": ("interest earned", "interest paid", "interest credited"),
+    },
+    "Credit Card Statement": {
+        "Cardholder": ("cardholder", "cardholder name", "card member name", "account holder"),
+        "Purchases": ("purchases", "total purchases", "purchases and adjustments"),
+        "Payments and credits": ("payments and credits", "payments and other credits", "total payments and credits"),
+        "Payments": ("payments", "total payments"),
+        "Credits": ("credits", "total credits", "refunds"),
+        "Cash advances": ("cash advances", "total cash advances"),
+        "Fees": ("fees charged", "total fees", "fees"),
+        "Interest": ("interest charged", "total interest", "interest charge"),
+        "Minimum payment": ("minimum payment due", "minimum payment", "minimum amount due"),
+        "Payment due date": ("payment due date", "due date"),
+        "Credit limit": ("credit limit", "credit line"),
+        "Available credit": ("available credit", "available credit limit"),
+    },
+    "Deposit Slip": {
+        "Bank": ("bank name", "bank", "financial institution"),
+        "Branch": ("branch", "branch name"),
+        "Account holder": ("account holder", "account name", "depositor name", "deposited by"),
+        "Cash": ("cash", "cash total", "total cash"),
+        "Cheques": ("cheques", "checks", "total cheques", "total checks", "cheque total"),
+        "Less cash received": ("less cash received", "less cash", "cash back"),
+    },
+}
+INVOICE_PRINTED_FIELDS = {
+    "Payment terms": ("payment terms", "terms"),
+    "Purchase order": ("purchase order", "purchase order number", "po number", "po no", "po #", "p.o. number"),
+    "Billing address": ("billing address", "bill to address"),
+    "Shipping address": ("shipping address", "ship to address"),
+    "Supplier address": ("supplier address", "vendor address", "seller address"),
+    "Discount": ("discount", "total discount", "discount amount"),
+    "Shipping": ("shipping", "shipping charges", "freight", "delivery charges"),
+    "Amount paid": ("amount paid", "total paid", "payments received"),
+    "Balance due": ("balance due", "amount due", "total due"),
+}
+PRINTED_AMOUNT_FIELDS = {"Total deposits", "Total withdrawals", "Checks", "Service charges",
+    "Interest", "Purchases", "Payments and credits", "Payments", "Credits", "Cash advances",
+    "Fees", "Minimum payment", "Credit limit", "Available credit", "Cash", "Cheques",
+    "Less cash received", "Discount", "Shipping", "Amount paid", "Balance due"}
+
+
+def printed_review_fields(text, kind):
+    """Read explicitly labelled supplemental values; preserve conflicts.
+
+    Use one-line labels or separate fixed-width cells. Do not infer amounts
+    from a filename, a logo, an unlabeled number or an unrelated table row.
+    The first page is the summary for statements; invoices may span pages.
+    """
+    aliases = INVOICE_PRINTED_FIELDS if kind in INVOICE_KINDS else PRINTED_FIELDS.get(kind, {})
+    if not aliases:
+        return {}
+    source = text.split("\f", 1)[0] if kind in ("Bank Statement", "Credit Card Statement") else text
+    result = {}
+    for field, names in aliases.items():
+        values = set()
+        for line in source.splitlines():
+            cells = _layout_cells(line)
+            for index, (_, cell) in enumerate(cells):
+                for name in names:
+                    match = re.fullmatch(re.escape(name) + r"\s*:\s*(.{1,160})", cell, re.I)
+                    value = match[1].strip() if match else ""
+                    if cell.rstrip(":").strip().casefold() == name and index+1 < len(cells):
+                        value = cells[index+1][1]
+                    # Dated BOA summary labels are already handled by the
+                    # core header parser. Printed totals remain separate.
+                    if not value or len(value)>160 or any(ord(ch)<32 or ord(ch)==127 for ch in value):
+                        continue
+                    if field in PRINTED_AMOUNT_FIELDS:
+                        # Accept a printed minus sign or currency symbol, but
+                        # do not interpret its sign convention or currency.
+                        if not re.fullmatch(_MONEY_TOKEN, value):
+                            continue
+                    elif field == "Payment due date":
+                        if not (_invoice_candidate("Due Date", value) or re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}",value)):
+                            continue
+                    elif field in ("Account holder", "Cardholder", "Bank", "Branch"):
+                        if not _party_value(value):
+                            continue
+                    values.add(value)
+        if values:
+            result[field] = sorted(values)[:5]
+    if kind in INVOICE_KINDS and re.search(r"(?i)\bdue on receipt\b",text):
+        result.setdefault("Payment terms", ["Due on Receipt"])
+    return result

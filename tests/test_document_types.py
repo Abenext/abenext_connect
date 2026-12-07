@@ -148,3 +148,34 @@ class DocumentTypesTests(unittest.TestCase):
         result = review_fields(text, "Bank Statement")
         for field in ("Opening Balance", "Closing Balance", "Account Last Four", "Currency"):
             self.assertNotIn(field, result)
+
+
+    def test_supplemental_printed_statement_fields(self):
+        from abenext_connect.intelligence.document_types import printed_review_fields
+        text="Bank Statement\nAccount holder: Example Company\nDeposits and other additions  $6,215.00\nService fees  -$45.00\fService fees: 999.00"
+        fields=printed_review_fields(text,"Bank Statement")
+        self.assertEqual(fields["Account holder"],["Example Company"])
+        self.assertEqual(fields["Total deposits"],["$6,215.00"])
+        self.assertEqual(fields["Service charges"],["-$45.00"])
+        self.assertNotIn("Currency",fields)
+
+    def test_card_and_invoice_printed_evidence(self):
+        from abenext_connect.intelligence.document_types import printed_review_fields
+        fields=printed_review_fields("Credit Card Statement\nMinimum payment due: $25.00\nPayment due date: 10/05/2026\nInterest charged: $4.00","Credit Card Statement")
+        self.assertEqual(fields["Payment due date"],["10/05/2026"])
+        self.assertEqual(fields["Minimum payment"],["$25.00"])
+        self.assertEqual(fields["Interest"],["$4.00"])
+        fields=printed_review_fields("Invoice\nTerms: Net 30\nPO Number: PO-14\nDiscount: 10.00\nDiscount: 20.00\nAmount paid: 0.00","Vendor Bill")
+        self.assertEqual(fields["Payment terms"],["Net 30"])
+        self.assertEqual(fields["Purchase order"],["PO-14"])
+        self.assertEqual(fields["Discount"],["10.00","20.00"])
+        self.assertEqual(fields["Amount paid"],["0.00"])
+
+    def test_deposit_breakdown_is_evidence_not_posting(self):
+        from abenext_connect.intelligence.review import review_text
+        result=review_text("Deposit Slip\nDeposit total: 100.00\nBank name: Example Bank\nCash: 20.00\nTotal checks: 80.00",selected_kind="Deposit Slip")
+        self.assertEqual(result["printed_fields"]["Cash"],["20.00"])
+        self.assertEqual(result["printed_fields"]["Cheques"],["80.00"])
+        self.assertEqual(result["field_candidates"]["Total"],"100.00")
+        self.assertNotIn("Cash",result["field_candidates"])
+        self.assertFalse(result["posting_enabled"])

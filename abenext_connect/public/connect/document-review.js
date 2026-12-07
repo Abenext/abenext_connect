@@ -234,6 +234,7 @@
   function reset() {
     openMasterPicker?.close();
     sourceMouseInside=false;setQCMode(false);setSourceOpen(false);el("doc-source-status").textContent="";
+    el("printed-review-fields").hidden=true;el("printed-review-grid").replaceChildren();
     qcFingerprint="";qcBalanceFingerprint="";qcBalanceMessage="";el("doc-source-zoom").value="100";el("doc-preview").style.removeProperty("--review-source-zoom");
     for(const check of el("qc-checklist").querySelectorAll("input"))check.checked=false;
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
@@ -532,6 +533,8 @@
   window.addEventListener("resize",()=>openMasterPicker?.place());
   window.addEventListener("scroll",event=>{if(openMasterPicker&&!openMasterPicker.box.contains(event.target))openMasterPicker.close();},true);
   const transactionLayouts={
+    "Bank Statement":{title:"Bank Statement",lines:"Bank transactions",theme:"bank"},
+    "Credit Card Statement":{title:"Credit Card Statement",lines:"Card charges / payments",theme:"card"},
     "Sales Invoice":{title:"Create Invoice",party:"Customer / Job",reference:"Invoice #",date:"Invoice date",lines:"Invoice items",theme:"invoice"},
     "Invoice (direction unverified)":{title:"Invoice review",party:"Party",reference:"Invoice #",date:"Invoice date",lines:"Invoice items",theme:"invoice"},
     "Vendor Bill":{title:"Enter Bills",party:"Vendor",reference:"Ref. no.",date:"Bill date",due:"Bill due",lines:"Expenses / Items",theme:"bill"},
@@ -544,11 +547,13 @@
   function transactionLayout(kind){return transactionLayouts[kind]||{title:kind,lines:"Transaction / statement rows",theme:"generic"};}
   function displayField(field,kind){
     const l=transactionLayout(kind);
+    if(l.theme==="card")return ({"Institution":"Card issuer","Account Last Four":"Card last four","Opening Balance":"Previous balance","Closing Balance":"New balance"})[field]||field;
+    if(l.theme==="bank")return ({"Institution":"Bank name","Account Last Four":"Account last four","Period Start":"Statement from","Period End":"Statement to"})[field]||field;
     return ({"Party":l.party,"Reference":l.reference,"Date":l.date,"Due Date":l.due,"Total":l.theme==="bill"?"Amount due":l.theme==="deposit"?"Deposit total":l.theme==="check"?"Check amount":"Total"})[field]||field;
   }
   function orderedFields(schema,kind){
     const theme=transactionLayout(kind).theme;
-    const preferred=["invoice","bill"].includes(theme)?["Party","Date","Reference","Due Date","Currency","Subtotal","Tax","Total"]:["check","deposit"].includes(theme)?["QuickBooks Account","Date","Reference","Party","Payment Method","Currency","Total"]:[];
+    const preferred=["invoice","bill"].includes(theme)?["Party","Date","Reference","Due Date","Currency","Subtotal","Tax","Total"]:["check","deposit"].includes(theme)?["QuickBooks Account","Date","Reference","Party","Payment Method","Currency","Total"]:["bank","card"].includes(theme)?["Institution","Account Last Four","Currency","Period Start","Period End","Opening Balance","Closing Balance"]:[];
     return [...preferred.filter(f=>schema.fields.includes(f)),...schema.fields.filter(f=>!preferred.includes(f))];
   }
   function orderedColumns(schema,kind){
@@ -566,6 +571,23 @@
   function rowValue(row,column){
     const cell=Array.from(row.cells).find(td=>td.dataset.column===column);
     return (cell?.querySelector("[data-review-value]")||cell?.querySelector("input"))?.value||"";
+  }
+  function renderPrintedFields(){
+    const panel=el("printed-review-fields"),grid=el("printed-review-grid");
+    grid.replaceChildren();
+    const kind=el("accounting-type").value;
+    const evidence=ocrResult?.suggested_type===kind?ocrResult:appliedResult?.suggested_type===kind?appliedResult:null;
+    const invoiceKinds=["Sales Invoice","Vendor Bill","Invoice (direction unverified)","Utility Bill","Sales Receipt","Credit Note","Debit Note"];
+    const source=invoiceKinds.includes(kind)&&invoiceKinds.includes(ocrResult?.suggested_type)?ocrResult:evidence;
+    const groups=source?.printed_fields||{};
+    for(const [field,values] of Object.entries(groups)){
+      if(!Array.isArray(values)||!values.length)continue;
+      const item=document.createElement("div"),label=document.createElement("span"),value=document.createElement("strong");
+      label.textContent=field;value.textContent=values.join(" / ");
+      if(values.length>1){item.className="printed-conflict";value.title="Conflicting printed values; verify the original.";}
+      item.append(label,value);grid.append(item);
+    }
+    panel.hidden=!grid.children.length;
   }
   function updateLineView(){
     if(!active)return;
@@ -603,6 +625,7 @@
     el("qb-lines-empty").textContent=theme==="bill"&&lineView!=="all"?"No lines in this view. Add a row or select All lines.":"No lines yet. Add a row to continue.";
     el("accounting-add-row").textContent=theme==="bill"&&lineView!=="all"?"+ Add "+(lineView==="expenses"?"expense":"item"):"+ Add row";
     const totals=el("qb-review-totals");totals.replaceChildren();
+    renderPrintedFields();
     const schema=active.catalog[kind];
     for(const field of ["Subtotal","Tax","Total"]){
       if(!schema.fields.includes(field))continue;
@@ -649,7 +672,7 @@
     el("accounting-review").dataset.transactionLayout=layout.theme;
     el("qb-form-title").textContent=layout.title;
     el("qb-lines-title").textContent=layout.lines;
-    el("qb-lines-help").textContent=layout.theme==="bill"?"Expenses use account mappings; Items use item mappings. All lines are retained when switching tabs. Account-based posting is not yet supported.":layout.theme==="check"||layout.theme==="deposit"?"Review account mappings and amounts against the source. This is a draft, not a bank transaction.":layout.theme==="generic"?"Review suggested rows and enter missing values. Match existing transactions before posting.":"Confirm item, quantity, rate and amount against the original."; 
+    el("qb-lines-help").textContent=layout.theme==="bill"?"Expenses use account mappings; Items use item mappings. All lines are retained when switching tabs. Account-based posting is not yet supported.":layout.theme==="check"||layout.theme==="deposit"?"Review account mappings and amounts against the source. This is a draft, not a bank transaction.":["generic","bank","card"].includes(layout.theme)?"Review suggested rows and enter missing values. Match existing transactions before posting.":"Confirm item, quantity, rate and amount against the original."; 
     el("accounting-fields").replaceChildren(...orderedFields(schema,kind).map(field => {
       const i=schema.fields.indexOf(field),label = document.createElement("label");label.dataset.field=field;
       if(field==="Party"&&schema.columns.includes("QuickBooks Item/Account")){
@@ -1168,7 +1191,7 @@
     const rows=ocrResult.row_candidates?.rows?.length||0;
     el("review-notice").textContent=(fields||rows ? fields+" fields and "+rows+" rows suggested. Verify against the original and save manually." : "Document classified, but no reliable field values were extracted. Review the original or rerun OCR.")+(hints.length?" Confirm printed values: "+hints.join(" · "):"");
     if(!rows&&fields)el("review-notice").textContent+=" No reliable item rows found; check the printed table. Missing values were not guessed.";
-    appliedResult=ocrResult;appliedSnapshot=JSON.stringify(payload());dirty=true;controls();
+    appliedResult=ocrResult;appliedSnapshot=JSON.stringify(payload());dirty=true;renderPrintedFields();controls();
   }
   async function refreshOCR(autoStart=false) {
     clearTimeout(ocrTimer);
@@ -1247,6 +1270,7 @@
       const poll=()=>{if(active?.name!==name)return;if(busy){ocrTimer=setTimeout(poll,1500);return;}perform(refreshOCR);};
       ocrTimer=setTimeout(poll,3000);
     }
+    renderPrintedFields();
     controls();
   }
   el("worksheet-load").addEventListener("click",()=>perform(async()=>{
