@@ -179,3 +179,81 @@ def check_online(name, expected_revision, snapshot, account, confirmation):
         row.insert(ignore_permissions=True,set_name=key)
         frappe.db.commit()
         return _view(row)
+
+
+def desktop_target(name, revision, snapshot, account, cfg, path, *, authorize=False):
+    """Scope an authorized comparison to one unchanged saved statement."""
+    from . import snapshot_api as snapshots
+    from datetime import date
+    if not probe._valid(name,64) or not probe._valid(snapshot,64):
+        raise ValueError("Select a saved statement and snapshot.")
+    if type(revision) is not int:
+        raise ValueError("Exact draft revision required.")
+    doc=drafts._doc(name) if authorize else frappe.get_doc(drafts.DOCTYPE,name)
+    policy.require_revision(int(doc.review_revision or 0),revision)
+    if doc.get("library_recycled_at") or doc.configuration!=cfg.name or doc.configuration_revision!=str(cfg.modified) or cfg.provider!="Desktop":
+        raise ValueError("Statement belongs to another company or revision.")
+    summary=_summary(doc)
+    if summary["kind"]!="Bank Statement" or not summary["balanced"]:
+        raise ValueError("Save a balanced Bank Statement first.")
+    if (date.fromisoformat(summary["period_end"])-date.fromisoformat(summary["period_start"])).days>92:
+        raise ValueError("Desktop bank capture supports up to 93 days.")
+    records=approvals._snapshot(doc,snapshot)
+    matches=[row for row in records if row["kind"]=="Account" and row["active"] is True and row["account_type"]=="Bank" and row["list_id"]==account]
+    if len(matches)!=1:
+        raise ValueError("Select an exact active bank account.")
+    snap=frappe.get_doc(snapshots.DOCTYPE,snapshot)
+    expected=snapshots._scope({"configuration":cfg.name,"expected_path":path,"expected":cfg.company_hint,"import_state":{"kinds":list(json.loads(snap.counts_json))}})
+    if expected!=snap.scope_key:
+        raise ValueError("Company file must match the selected master snapshot.")
+    return {"draft":name,"revision":revision,"snapshot":snapshot,"snapshot_digest":snap.content_digest,
+            "account":account,"currency":summary["currency"],"start":summary["period_start"],"end":summary["period_end"],
+            "source_digest":doc.content_digest,"review_digest":rules.fingerprint(json.loads(doc.review_payload))}
+
+
+def validate_desktop_session(state):
+    target=state["bank_check"]
+    cfg=frappe.get_doc(probe.DOCTYPE,state["configuration"])
+    if str(cfg.modified)!=state["configuration_modified"]:
+        raise ValueError("Configuration changed.")
+    current=desktop_target(target["draft"],target["revision"],target["snapshot"],target["account"],cfg,state["expected_path"])
+    if current!=target:
+        raise ValueError("Statement or snapshot changed.")
+    return current
+
+
+@frappe.whitelist(methods=["POST"])
+def finish_desktop(name, username, confirmation):
+    """Persist comparison only after authenticated administrator confirms."""
+    drafts._guard()
+    if confirmation!="AUTHORIZED_DESKTOP_BANK_COMPARISON":
+        frappe.throw("Confirm read-only Desktop comparison.",frappe.ValidationError)
+    with probe._lock():
+        doc=drafts._doc(name)
+        state=probe._read(username)
+        if not state or state.get("mode")!="bank_check" or state.get("status")!="Bank check complete" or not state.get("company_verified") or state["bank_check"]["draft"]!=doc.name or state.get("bank_index")!=2:
+            frappe.throw("Complete the authorized Desktop bank capture first.",frappe.ValidationError)
+        target=drafts._validate(validate_desktop_session,state)
+        summary=_summary(doc)
+        register=state["bank_rows"]
+        scope={k:target[k] for k in ("snapshot","snapshot_digest","account","currency","start","end")}
+        scope["provider"]="Desktop"
+        result={"balance":{k:v for k,v in summary.items() if k!="movements"},
+                "comparison":rec.compare(summary,register),
+                "evidence":"Live Desktop Check and Deposit candidates only; not a complete register. Missing/different currency and nonpositive amounts excluded.",
+                "desktop_scope":scope,"excluded_currency":state["bank_excluded_currency"],"excluded_zero":state["bank_excluded_zero"]}
+        encoded=json.dumps(result,ensure_ascii=False)
+        if len(encoded.encode())>1024*1024:
+            frappe.throw("Comparison exceeds size limit.",frappe.ValidationError)
+        checksum=rules.fingerprint(scope,register,state["bank_excluded_currency"],state["bank_excluded_zero"])
+        frozen=rules.freeze(json.loads(doc.review_payload),doc.configuration,target["revision"],doc.content_digest,target["snapshot"],scope)
+        key=rules.fingerprint(doc.name,frozen,target["account"],checksum)
+        if frappe.db.exists(DOCTYPE,key):
+            return _view(frappe.get_doc(DOCTYPE,key))
+        row=frappe.get_doc({"doctype":DOCTYPE,"name":key,"draft":doc.name,"configuration":doc.configuration,
+            "draft_revision":target["revision"],"snapshot":target["snapshot"],"account_id":target["account"],
+            "register_digest":checksum,"review_digest":frozen,"checked_at":now_datetime(),"checked_by":frappe.session.user,
+            "result_json":encoded})
+        row.insert(ignore_permissions=True,set_name=key)
+        frappe.db.commit()
+        return _view(row)

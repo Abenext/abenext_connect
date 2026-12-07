@@ -63,3 +63,32 @@ class DesktopProbeTests(unittest.TestCase):
     def test_dtd_rejected(self):
         with self.assertRaises(ValueError):
             p.safe_xml(b'<!DOCTYPE x [<!ENTITY y "z">]><x/>')
+
+
+    def test_bounded_desktop_bank_queries(self):
+        for entity in p.BANK_ENTITIES:
+            xml=p.bank_query(entity,self.ref,"2026-03-01","2026-03-31")
+            request=ET.fromstring(xml)[0][0]
+            self.assertEqual(request.tag,entity+"QueryRq")
+            self.assertEqual(request.findtext("MaxReturned"),"100")
+            self.assertEqual(request.findtext("TxnDateRangeFilter/FromTxnDate"),"2026-03-01")
+            self.assertEqual(p.require_query_only(xml),xml)
+        for entity,start,end in (("Invoice","2026-03-01","2026-03-31"),("Check","2026-01-01","2026-05-01")):
+            with self.assertRaises(ValueError):
+                p.bank_query(entity,self.ref,start,end)
+
+    def test_desktop_bank_response_scopes_direction_and_currency(self):
+        for entity,account_tag,amount_tag,amount in (("Check","AccountRef","Amount","-10.00"),("Deposit","DepositToAccountRef","DepositTotal","10.00")):
+            record=f'<{entity}Ret><TxnID>80000-1</TxnID><TxnDate>2026-03-01</TxnDate><{account_tag}><ListID>80000-A</ListID></{account_tag}><CurrencyRef><FullName>US Dollar</FullName></CurrencyRef><{amount_tag}>10.00</{amount_tag}></{entity}Ret>'
+            xml=f'<QBXML><QBXMLMsgsRs><{entity}QueryRs requestID="{self.ref}" statusCode="0">{record}</{entity}QueryRs></QBXMLMsgsRs></QBXML>'
+            def parse(value):
+                return p.bank_response(value,entity,self.ref,"80000-A","USD","2026-03-01","2026-03-31")
+            self.assertEqual(parse(xml)["rows"][0]["amount"],amount)
+            self.assertEqual(parse(xml.replace("80000-A","80000-B"))["rows"],[])
+            self.assertEqual(parse(xml.replace("US Dollar","Canadian Dollar"))["excluded_currency"],1)
+            self.assertEqual(parse(xml.replace("<FullName>US Dollar</FullName>",""))["excluded_currency"],1)
+            self.assertEqual(parse(xml.replace(">10.00<",">0.00<"))["excluded_zero"],1)
+            with self.assertRaises(ValueError):
+                parse(xml.replace('statusCode="0"','statusCode="0" iteratorRemainingCount="1"'))
+            with self.assertRaises(ValueError):
+                parse(xml.replace(self.ref,"b"*32))

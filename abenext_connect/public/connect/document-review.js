@@ -13,6 +13,8 @@
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
+  const desktopBankBase="/api/method/abenext_connect.finance.desktop_probe.";
+  let desktopBankSession=null;
   const approvalBase = "/api/method/abenext_connect.intelligence.approval_api.";
   const folderBase="/api/method/abenext_connect.intelligence.folder_api.";
   const libraryBase="/api/method/abenext_connect.intelligence.library_api.";
@@ -169,6 +171,9 @@
     if(issues.length){el("doc-ready").disabled=true;el("approval-submit").disabled=true;}
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
     el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
+    el("statement-desktop-tools").hidden=!active||companyProviders.get(active.configuration)!=="Desktop"||el("accounting-type").value!=="Bank Statement";
+    el("statement-desktop-start").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
+    el("statement-desktop-finish").disabled=busy||!active||dirty||!desktopBankSession||desktopBankSession.name!==active.name;
     el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
     for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
     el("statement-compare").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
@@ -233,6 +238,7 @@
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     openMasterPicker?.close();
+    desktopBankSession=null;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;el("statement-desktop-status").textContent="";
     sourceMouseInside=false;setQCMode(false);setSourceOpen(false);el("doc-source-status").textContent="";
     el("printed-review-fields").hidden=true;el("printed-review-grid").replaceChildren();
     qcFingerprint="";qcBalanceFingerprint="";qcBalanceMessage="";el("doc-source-zoom").value="100";el("doc-preview").style.removeProperty("--review-source-zoom");
@@ -1524,6 +1530,29 @@
     if(!await window.ConnectUI.confirm("Compare this saved statement with the selected Online bank account? Purchase and Deposit candidates only; no posting."))return;
     const row=await rpc("check_online",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value.trim(),confirmation:"AUTHORIZED_ONLINE_BANK_COMPARISON"},true,statementBase);
     renderComparison(row.result);await refreshStatementHistory(row.name);
+  }));
+  el("statement-desktop-start").addEventListener("click",()=>perform(async()=>{
+    if(!active||dirty||!el("master-snapshot").value||!el("statement-account").value)return;
+    const path=el("statement-desktop-path").value.trim();
+    if(!path)throw Error("Enter the exact Windows company file path used for the selected snapshot.");
+    if(!await window.ConnectUI.confirm("Authorize a temporary read-only Desktop Check and Deposit query for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
+    const data=await rpc("prepare",{name:active.configuration,company_file:path,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value},true,desktopBankBase);
+    desktopBankSession={name:active.name,revision:active.revision,configuration:active.configuration,username:data.username};
+    el("statement-desktop-password").value=data.password;el("statement-desktop-credentials").hidden=false;
+    const url=URL.createObjectURL(new Blob([data.qwc],{type:"application/xml"})),link=document.createElement("a");
+    link.href=url;link.download="abenext-bank-comparison.qwc";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    el("statement-desktop-status").textContent="Open this QWC in QuickBooks Web Connector, enter the temporary password, run Update Selected, then check capture.";
+  }));
+  el("statement-desktop-finish").addEventListener("click",()=>perform(async()=>{
+    const session=desktopBankSession;
+    if(!session||!active||active.name!==session.name||active.revision!==session.revision||dirty)return;
+    const status=await rpc("status",{name:session.configuration,username:session.username},false,desktopBankBase);
+    el("statement-desktop-status").textContent=status.status+(status.error?" · "+status.error:"");
+    if(status.status!=="Bank check complete")return;
+    const row=await rpc("finish_desktop",{name:active.name,username:session.username,confirmation:"AUTHORIZED_DESKTOP_BANK_COMPARISON"},true,statementBase);
+    renderComparison(row.result);await refreshStatementHistory(row.name);
+    el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;desktopBankSession=null;
+    el("statement-desktop-status").textContent="Comparison saved. Excluded currency: "+row.result.excluded_currency+" · Excluded nonpositive movements: "+row.result.excluded_zero+". No transaction posted.";
   }));
   el("statement-refresh").addEventListener("click",()=>perform(()=>refreshStatementHistory()));
   el("statement-history").addEventListener("change",()=>perform(async()=>{

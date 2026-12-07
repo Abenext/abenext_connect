@@ -100,7 +100,7 @@ def window_status():
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare(name, company_file=None, confirmation=None, mode='preview', review=None):
+def prepare(name, company_file=None, confirmation=None, mode='preview', review=None, draft=None, revision=None, snapshot=None, account=None):
     _admin()
     if confirmation != CONFIRMATION:
         frappe.throw("Confirm the read-only diagnostic scope first.", frappe.ValidationError)
@@ -112,8 +112,13 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         expected_path = preview.canonical_file(company_file)
     except ValueError as exc:
         frappe.throw(str(exc), frappe.ValidationError)
-    if mode not in ("preview", "snapshot", "transaction_check", "master_check"):
+    if mode not in ("preview", "snapshot", "transaction_check", "master_check", "bank_check"):
         frappe.throw("Invalid test mode.", frappe.ValidationError)
+    bank_check=None
+    if mode=="bank_check":
+        from . import statement_check_api
+        try:bank_check=statement_check_api.desktop_target(draft,revision,snapshot,account,doc,expected_path,authorize=True)
+        except ValueError as exc:frappe.throw(str(exc),frappe.ValidationError)
     master_check = None
     if mode == "master_check":
         from . import master_preflight_api
@@ -142,7 +147,8 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
                        "Abenext Connect diagnostic " + doc.name[:12], registration_write=True)
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
-             "mode": mode, "import_state": import_state, "transaction_check": transaction_check, "master_check":master_check,
+             "mode": mode, "import_state": import_state, "transaction_check": transaction_check, "master_check":master_check,"bank_check":bank_check,
+             "bank_index":0,"bank_rows":[],"bank_excluded_currency":0,"bank_excluded_zero":0,
              "expected_path": expected_path, "kinds": kinds, "preview": [],
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
@@ -153,6 +159,8 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
             frappe.throw("Disable the scheduled test before starting a manual test.", frappe.ValidationError)
         if _active() and ((_read(_active()) or {}).get("persistent_registration") or (_read(_active()) or {}).get("mode")=="desktop_test_write"):
             frappe.throw("Persistent Desktop session is active.",frappe.ValidationError)
+        if mode=="bank_check" and _active():
+            frappe.throw("Close the active Desktop session before starting a bank comparison.",frappe.ValidationError)
         _clear_active()
         _write(username, state)
         _cache().set_value(ACTIVE, username, expires_in_sec=TTL)
@@ -182,7 +190,7 @@ def status(name, username):
     return {"status": state["status"],
             "progress": progress, "company_verified": bool(state.get("company_verified")),
             "expires_in": max(0, int(state["expires"] - time.time())),
-            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete"),
+            "connection_verified": state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete"),
             "snapshot": importer.summary(state["import_state"]) if state["status"] == "Snapshot complete" else None,
             "master_result": state.get("master_result") if state["status"]=="Master preflight complete" else None,
             "transaction_result": state.get("transaction_result") if state["status"] == "Transaction check complete" else None,
@@ -237,7 +245,7 @@ def _callback(operation, params):
         if operation == "getLastError":
             return state["error"] or "No diagnostic error."
         if operation == "closeConnection":
-            if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Failed"):
+            if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete", "Failed"):
                 state.update(status="Failed", error="Session closed before company verification.")
             if state.get("scheduled"):
                 desktop_schedule.finish(user, state)
@@ -246,7 +254,7 @@ def _callback(operation, params):
             _cache().delete_value(_key("ticket", ticket))
             return "Diagnostic closed"
         if operation == "connectionError":
-            if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete"):
+            if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete"):
                 return "done"
             state.update(status="Failed", error="QuickBooks could not open the connection.")
             _write(user, state)
@@ -280,7 +288,7 @@ def _callback(operation, params):
                     params["response"], state["ref"], state["expected"])
             except (ValueError, UnicodeError):
                 matched = False
-            state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check","master_check":"Ready for master check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
+            state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check","master_check":"Ready for master check","bank_check":"Ready for bank check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
                          company_verified=matched,
                          error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
             _write(user, state)
@@ -302,6 +310,37 @@ def _callback(operation, params):
                 state.update(status="Failed",error="Master preflight failed; no provider write sent.")
                 _write(user,state);return -1
             _write(user,state);return progress
+        if operation=="sendRequestXML" and state["status"]=="Ready for bank check":
+            from . import statement_check_api as checks
+            try:
+                if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"])<13:
+                    raise ValueError("Verified company and QBXML 13 required")
+                target=checks.validate_desktop_session(state)
+                entity=protocol.BANK_ENTITIES[state["bank_index"]]
+                ref=secrets.token_hex(16)
+                xml=protocol.bank_query(entity,ref,target["start"],target["end"])
+            except Exception:
+                state.update(status="Failed",error="Bank capture unavailable or draft changed.")
+                _write(user,state);return ""
+            state.update(status="Reading bank check",ref=ref)
+            _write(user,state);return xml
+        if operation=="receiveResponseXML" and state["status"]=="Reading bank check":
+            from . import statement_check_api as checks
+            try:
+                if params["hresult"].strip().lower() not in ("","0","0x00000000"):
+                    raise ValueError("Provider error")
+                target=checks.validate_desktop_session(state)
+                entity=protocol.BANK_ENTITIES[state["bank_index"]]
+                result=protocol.bank_response(params["response"],entity,state["ref"],target["account"],target["currency"],target["start"],target["end"])
+                state["bank_rows"].extend(result["rows"])
+                state["bank_excluded_currency"]+=result["excluded_currency"]
+                state["bank_excluded_zero"]+=result["excluded_zero"]
+                state["bank_index"]+=1
+                state["status"]="Bank check complete" if state["bank_index"]==len(protocol.BANK_ENTITIES) else "Ready for bank check"
+            except Exception:
+                state.update(status="Failed",error="Bank capture failed or response limit reached. No provider write sent.",bank_rows=[])
+                _write(user,state);return -1
+            _write(user,state);return 100 if state["status"]=="Bank check complete" else 55
         if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
             from . import transaction_check_api as checks
             from . import transaction_lookup as lookup

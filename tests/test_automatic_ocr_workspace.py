@@ -199,3 +199,19 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('"printed_fields": printed_review_fields(normalized, kind)',review)
         payload=script.split("function payload()",1)[1].split("function invoiceIssues",1)[0]
         self.assertNotIn("printed_fields",payload)
+
+
+    def test_desktop_bank_capture_is_bounded_read_only(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        probe=(ROOT/"finance/desktop_probe.py").read_text()
+        api=(ROOT/"finance/statement_check_api.py").read_text()
+        self.assertIn('id="statement-desktop-start"',html)
+        self.assertIn('mode:"bank_check"',script)
+        self.assertIn('rpc("finish_desktop"',script)
+        self.assertIn('protocol.bank_query(entity,ref,target["start"],target["end"])',probe)
+        self.assertIn('checks.validate_desktop_session(state)',probe)
+        self.assertIn('state["bank_index"]==len(protocol.BANK_ENTITIES)',probe)
+        self.assertIn('if expected!=snap.scope_key:',api)
+        self.assertIn('drafts._guard()',api.split("def finish_desktop(",1)[1])
+        self.assertIn('rec.compare(summary,register)',api.split("def finish_desktop(",1)[1])

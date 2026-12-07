@@ -165,3 +165,74 @@ def site_origin(configured, site):
             or url.path or url.query or url.fragment or any(c.isspace() for c in origin)):
         raise ValueError("Configure the site's canonical HTTPS host_name")
     return origin
+
+
+# Historical bank candidates; not a complete bank register.
+BANK_ENTITIES=("Check","Deposit")
+BANK_LIMIT=100
+
+
+def bank_query(entity, ref, start, end):
+    from datetime import date
+    if entity not in BANK_ENTITIES or not re.fullmatch(r"[a-f0-9]{32}",ref):
+        raise ValueError("Invalid bank query")
+    first,last=date.fromisoformat(start),date.fromisoformat(end)
+    if first.isoformat()!=start or last.isoformat()!=end or not 0<=(last-first).days<=92:
+        raise ValueError("Choose a period up to 93 days")
+    root=ET.Element("QBXML")
+    block=ET.SubElement(root,"QBXMLMsgsRq",onError="stopOnError")
+    req=ET.SubElement(block,entity+"QueryRq",requestID=ref)
+    ET.SubElement(req,"MaxReturned").text=str(BANK_LIMIT)
+    period=ET.SubElement(req,"TxnDateRangeFilter")
+    ET.SubElement(period,"FromTxnDate").text=start
+    ET.SubElement(period,"ToTxnDate").text=end
+    fields=("TxnID","TxnDate","CurrencyRef","Memo")
+    fields+=("AccountRef","RefNumber","Amount") if entity=="Check" else ("DepositToAccountRef","DepositTotal")
+    for field in fields:
+        ET.SubElement(req,"IncludeRetElement").text=field
+    return require_query_only('<?xml version="1.0"?>\n<?qbxml version="13.0"?>\n'+ET.tostring(root,encoding="unicode"))
+
+
+def bank_response(xml, entity, ref, account, currency, start, end):
+    from .statement_reconcile import money, iso
+    bank_query(entity,ref,start,end)
+    if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",account) or not re.fullmatch(r"[A-Z]{3}",currency):
+        raise ValueError("Exact account and currency required")
+    root=safe_xml(xml)
+    if root.tag!="QBXML" or len(root)!=1 or root[0].tag!="QBXMLMsgsRs" or len(root[0])!=1:
+        raise ValueError("Invalid bank response")
+    rs=root[0][0]
+    if rs.tag!=entity+"QueryRs" or rs.get("requestID")!=ref or rs.get("iteratorRemainingCount","0")!="0" or len(rs)>=BANK_LIMIT:
+        raise ValueError("Incomplete or mismatched bank response")
+    if rs.get("statusCode")=="500" and not len(rs):
+        return {"rows":[],"excluded_currency":0,"excluded_zero":0}
+    if rs.get("statusCode")!="0":
+        raise ValueError("Bank query failed")
+    names={"USD":"US Dollar","CAD":"Canadian Dollar","GBP":"British Pound","EUR":"Euro","AUD":"Australian Dollar","PKR":"Pakistan Rupee"}
+    rows,seen=[],set()
+    excluded_currency=excluded_zero=0
+    for item in rs:
+        if item.tag!=entity+"Ret":
+            raise ValueError("Unexpected bank record")
+        txn=item.findtext("TxnID") or ""
+        when=iso(item.findtext("TxnDate") or "")
+        acct=item.findtext(("AccountRef" if entity=="Check" else "DepositToAccountRef")+"/ListID") or ""
+        if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",txn) or txn in seen or not start<=when<=end or not re.fullmatch(r"[A-Za-z0-9-]{5,90}",acct):
+            raise ValueError("Invalid bank record identity")
+        seen.add(txn)
+        if acct!=account:
+            continue
+        ccy=item.findtext("CurrencyRef/FullName") or ""
+        if ccy not in (currency,names.get(currency,currency)):
+            excluded_currency+=1
+            continue
+        value=money(item.findtext("Amount" if entity=="Check" else "DepositTotal") or "",signed=True)
+        if value<=0:
+            excluded_zero+=1
+            continue
+        reference=item.findtext("RefNumber") or ""
+        description=item.findtext("Memo") or ""
+        if len(reference)>140 or len(description)>256 or any(ord(ch)<32 or ord(ch)==127 for ch in reference+description):
+            raise ValueError("Invalid bank reference or memo")
+        rows.append({"txn_id":entity+":"+txn,"date":when,"reference":reference,"description":description,"amount":str(-value if entity=="Check" else value)})
+    return {"rows":rows,"excluded_currency":excluded_currency,"excluded_zero":excluded_zero}
