@@ -553,3 +553,39 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app.connect-breadcrumb-workspace #doc-detail-bar{justify-content:flex-end;padding:0;margin:0 0 8px}
 #review-app.connect-breadcrumb-workspace #doc-status:empty{display:none}
 .connect-top-breadcrumb .connect-crumb-link[aria-disabled=true]{opacity:.55;cursor:wait;text-decoration:none}
+
+
+/* QC keeps the screened original visible while editing accounting data.
+   Normal hover mode remains collapsed, so there is no accidental approval. */
+#review-app #doc-workspace.review-qc-mode{grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:12px}
+#review-app .review-qc-mode #doc-source-panel{align-self:start;position:sticky;top:88px;z-index:8;max-height:calc(100vh - 104px);overflow:auto;overscroll-behavior:contain}
+#review-app .review-qc-mode .review-source-content{position:static;width:100%;max-height:none;overflow:visible;box-shadow:none;border:0;padding:4px 0 0}
+#review-app .review-qc-mode .review-source-toggle{cursor:default}
+#review-app .review-qc-mode .review-source-toggle svg{display:none}
+#review-app .review-source-tools{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 8px}
+#review-app .review-source-tools label{font-size:12px;margin:0}
+#review-app .review-source-tools select{width:auto;min-width:90px;margin:0}
+#review-app #doc-preview{overflow:auto;overscroll-behavior:contain}
+#review-app #doc-preview img{width:var(--review-source-zoom,100%);max-width:none;height:auto}
+#review-app #doc-preview .doc-actions{position:sticky;top:0;left:0;z-index:1;justify-content:center;align-items:center;background:white;padding:5px;margin:0}
+#review-app #qc-summary[hidden]{display:none!important}
+#review-app .review-qc-summary{background:#f7f9fc;border:1px solid #d5e0ef;border-radius:7px;padding:12px;margin:10px 0 16px}
+#review-app .review-qc-title{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#review-app #qc-check-progress,#review-app .review-qc-footnote{font-size:11px;color:#667085}
+#review-app .review-qc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+#review-app .review-qc-metrics>div{background:#fff;border:1px solid #e2e7ef;border-radius:5px;padding:8px;display:grid;gap:4px}
+#review-app .review-qc-metrics span{font-size:11px;color:#667085}
+#review-app .review-qc-metrics strong{font-size:19px;font-variant-numeric:tabular-nums}
+#review-app .review-qc-summary p{font-size:12px;margin:7px 0;overflow-wrap:anywhere}
+#review-app .review-qc-checklist{display:grid;gap:6px;margin:8px 0}
+#review-app .review-qc-checklist label{display:flex;align-items:center;gap:8px;margin:0;font-size:12px}
+#review-app .review-qc-checklist input[type=checkbox]{width:16px;height:16px;min-height:16px;flex:none;margin:0}
+#review-app .review-qc-balance button[hidden]{display:none!important}
+#review-app .review-qc-mode #accounting-review .qb-transaction-header .accounting-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1100px){
+  #review-app #doc-workspace.review-qc-mode{grid-template-columns:minmax(0,1fr)}
+  #review-app .review-qc-mode #doc-source-panel{position:relative;top:auto;max-height:65vh}
+}
+@media(max-width:560px){
+  #review-app .review-qc-metrics,#review-app .review-qc-mode #accounting-review .qb-transaction-header .accounting-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

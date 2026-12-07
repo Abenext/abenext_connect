@@ -30,23 +30,75 @@
   // Hover opens the original without resizing the accounting form. Touch and
   // keyboard users can toggle the same panel. Leaving it closes mouse previews.
   const sourcePanel=el("doc-source-panel"),sourceToggle=el("doc-source-toggle"),sourceContent=el("doc-source-content");
-  let sourceMouseInside=false;
+  let sourceMouseInside=false,qcMode=false,qcFingerprint="",qcBalanceFingerprint="",qcBalanceMessage="";
   function setSourceOpen(open){
+    open=qcMode||open;
     sourceContent.hidden=!open;
     sourceToggle.setAttribute("aria-expanded",String(open));
   }
+  function setQCMode(enabled){
+    qcMode=!!enabled;
+    el("doc-workspace").classList.toggle("review-qc-mode",qcMode);
+    el("doc-qc-toggle").setAttribute("aria-pressed",String(qcMode));
+    el("doc-qc-toggle").textContent=qcMode?"Exit QC":"QC Review";
+    el("qc-summary").hidden=!qcMode;
+    setSourceOpen(qcMode);
+    if(qcMode&&active)updateQC();
+  }
+  el("doc-qc-toggle").addEventListener("click",()=>{if(active)setQCMode(!qcMode);});
+  el("doc-source-zoom").addEventListener("change",()=>{
+    const zoom=el("doc-source-zoom").value;
+    if(["100","125","150","200"].includes(zoom))el("doc-preview").style.setProperty("--review-source-zoom",zoom+"%");
+  });
+  function updateQC(){
+    if(!qcMode||!active||!active.catalog[el("accounting-type").value])return;
+    const draft=payload(),fingerprint=JSON.stringify(draft);
+    const rows=draft.rows.filter(row=>Object.values(row).some(value=>value.trim()));
+    const statement=["Bank Statement","Credit Card Statement"].includes(draft.kind);
+    const required=statement?["Institution","Account Last Four","Period Start","Period End","Currency","Opening Balance","Closing Balance"]:["Sales Invoice","Vendor Bill","Invoice (direction unverified)"].includes(draft.kind)?["Party","Reference","Date","Currency","Tax","Total"]:[];
+    const missing=required.filter(field=>!draft.values[field]?.trim());
+    const unmapped=rows.filter(row=>Object.hasOwn(row,"QuickBooks Account")&&!row["QuickBooks Account"]&&!row["QuickBooks Item/Account"]).length;
+    if(fingerprint!==qcFingerprint){
+      qcFingerprint=fingerprint;
+      for(const check of el("qc-checklist").querySelectorAll("input"))check.checked=false;
+    }
+    el("qc-row-count").textContent=String(rows.length);
+    el("qc-mapping-count").textContent=String(unmapped);
+    el("qc-field-count").textContent=required.length?String(missing.length):"—";
+    el("qc-missing-fields").textContent=missing.length?"Confirm: "+missing.join(", "):required.length?"Required header fields present; compare with original.":"Verify header fields against original.";
+    el("qc-ocr-count").textContent=ocrResult?.row_candidates?String(ocrResult.row_candidates.skipped):"—";
+    el("qc-check-balance").hidden=!statement;
+    el("qc-check-balance").disabled=busy||!statement;
+    el("qc-balance-result").textContent=qcBalanceFingerprint===fingerprint?qcBalanceMessage:statement?"Check current statement amounts and closing balance.":"";
+    const checks=Array.from(el("qc-checklist").querySelectorAll("input"));
+    el("qc-check-progress").textContent=checks.filter(check=>check.checked).length+"/"+checks.length+" manual checks · current session only";
+  }
+  el("qc-checklist").addEventListener("change",updateQC);
+  el("qc-check-balance").addEventListener("click",()=>perform(async()=>{
+    if(!active||!qcMode)return;
+    const draft=payload(),name=active.name,fingerprint=JSON.stringify(draft);
+    if(!["Bank Statement","Credit Card Statement"].includes(draft.kind))return;
+    let message;
+    try{
+      const result=await rpc("preview_balance",{name,...draft},true,statementBase);
+      message=(result.balanced?"Arithmetic balanced":"Balance mismatch")+" · Opening "+result.opening+" · Increases "+result.increases+" · Decreases "+result.decreases+" · Calculated closing "+result.calculated_closing+" · Difference "+result.difference+" "+result.currency;
+      if(result.running_balance_issues.length)message+=" · Running balance issues: "+result.running_balance_issues.join(", ");
+    }catch(error){message="Balance check unavailable. Verify dates, currency, movement columns and opening/closing balances. "+error.message;}
+    if(active?.name===name&&JSON.stringify(payload())===fingerprint){qcBalanceFingerprint=fingerprint;qcBalanceMessage=message;updateQC();}
+  }));
   sourcePanel.addEventListener("pointerenter",event=>{
     if(event.pointerType==="mouse"&&active){sourceMouseInside=true;setSourceOpen(true);}
   });
   sourcePanel.addEventListener("pointerleave",event=>{
     if(event.pointerType==="mouse"){
       sourceMouseInside=false;
-      if(sourceContent.contains(document.activeElement))sourceToggle.focus({preventScroll:true});
+      if(!qcMode&&sourceContent.contains(document.activeElement))sourceToggle.focus({preventScroll:true});
       setSourceOpen(false);
     }
   });
   sourceToggle.addEventListener("click",event=>{
     if(!active)return;
+    if(qcMode)return;
     if(sourceMouseInside&&event.detail>0){setSourceOpen(true);return;}
     setSourceOpen(sourceContent.hidden);
   });
@@ -54,7 +106,7 @@
     if(!sourceMouseInside&&!sourcePanel.contains(event.relatedTarget))setSourceOpen(false);
   });
   sourcePanel.addEventListener("keydown",event=>{
-    if(event.key==="Escape"&&!sourceContent.hidden){event.preventDefault();sourceToggle.focus({preventScroll:true});setSourceOpen(false);}
+    if(event.key==="Escape"&&!sourceContent.hidden&&!qcMode){event.preventDefault();sourceToggle.focus({preventScroll:true});setSourceOpen(false);}
   });
   document.addEventListener("pointerdown",event=>{
     if(!sourceContent.hidden&&!sourcePanel.contains(event.target))setSourceOpen(false);
@@ -121,6 +173,8 @@
     for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
     el("statement-compare").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
     el("statement-account").disabled=busy||!active||!el("master-snapshot").value;
+    el("doc-qc-toggle").disabled=!active;
+    updateQC();
   }
   async function rpc(method, data = {}, post = false, endpoint = base) {
     const options = {method: post ? "POST" : "GET", credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}};
@@ -179,7 +233,9 @@
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     openMasterPicker?.close();
-    sourceMouseInside=false;setSourceOpen(false);el("doc-source-status").textContent="";
+    sourceMouseInside=false;setQCMode(false);setSourceOpen(false);el("doc-source-status").textContent="";
+    qcFingerprint="";qcBalanceFingerprint="";qcBalanceMessage="";el("doc-source-zoom").value="100";el("doc-preview").style.removeProperty("--review-source-zoom");
+    for(const check of el("qc-checklist").querySelectorAll("input"))check.checked=false;
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
     if(el("review-new-party").open)el("review-new-party").close();
@@ -678,7 +734,7 @@
         previous.type=next.type="button";previous.textContent="Previous";next.textContent="Next";
         previous.disabled=page<=1;next.disabled=page>=pageCount;label.textContent="Page "+page+" of "+pageCount;
         previous.addEventListener("click",()=>requestPage(page-1));next.addEventListener("click",()=>requestPage(page+1));
-        nav.append(previous,label,next);holder.replaceChildren(img,nav);
+        nav.append(previous,label,next);holder.replaceChildren(nav,img);
       }catch(error){
         if(generation!==previewGeneration||active?.name!==name)return;
         previewTimer=null;previewPending=false;holder.textContent=error.message;

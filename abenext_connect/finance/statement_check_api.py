@@ -23,6 +23,14 @@ def balance(name):
     return drafts._validate(_summary,doc)
 
 
+@frappe.whitelist(methods=["POST"])
+def preview_balance(name, kind, values, rows):
+    """Quality-control arithmetic on current form values; never save or post."""
+    drafts._doc(name)
+    payload=drafts._validate(policy.normalize_review,kind,values,rows)
+    return drafts._validate(rec.statement,payload)
+
+
 def _view(doc):
     return {"name":doc.name,"revision":doc.draft_revision,"checked_at":str(doc.checked_at),
             "account_id":doc.account_id,"register_digest":doc.register_digest,
