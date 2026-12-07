@@ -63,3 +63,69 @@ class FullOCRTests(unittest.TestCase):
             review_text("x"*(MAX_TEXT_CHARS+1))
         with self.assertRaises(ValueError):
             review_text("x"*(MAX_FULL_TEXT_CHARS+1), full_document=True)
+
+
+    def test_spreadsheet_cells_preserve_empty_debit_credit(self):
+        import json
+        calls=[]
+        def runner(program,args,directory):
+            calls.append(program)
+            if program=="python3":
+                self.assertEqual(args[0],"-I")
+                Path(args[-1]).write_text(json.dumps([{"name":"Statement","warnings":[],"rows":[
+                    ["Bank Statement"],["Institution","Example Bank"],["Currency","USD"],
+                    ["Opening Balance","100.00"],["Closing Balance","105.00"],
+                    ["Date","Description","Withdrawal","Deposit","Balance"],
+                    ["2026-03-01","Receipt","","10.00","110.00"],
+                    ["2026-03-02","Fee","5.00","","105.00"]
+                ]}]))
+        result=extract_full(b"PK\x03\x04sample",language="eng",runner=runner,spreadsheet_format=".xlsx")
+        self.assertEqual(calls,["clamscan","python3"])
+        self.assertTrue(result["all_pages_readable"])
+        self.assertEqual(result["review"]["suggested_type"],"Bank Statement")
+        self.assertEqual(result["review"]["field_candidates"]["Opening Balance"],"100.00")
+        rows=result["review"]["row_candidates"]["rows"]
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]["Deposit"],"10.00")
+        self.assertEqual(rows[1]["Withdrawal"],"5.00")
+
+    def test_multi_sheet_never_combines_accounting_data(self):
+        import json
+        def runner(program,args,directory):
+            if program=="python3":
+                sheets=[{"name":name,"warnings":[],"rows":[["Invoice"],["Invoice No",ref],["Total","10.00"],["Bill To","Example Customer"]]} for name,ref in (("First","001"),("Second","002"))]
+                Path(args[-1]).write_text(json.dumps(sheets))
+        result=extract_full(b"PK\x03\x04sample",language="eng",runner=runner,spreadsheet_format=".xlsx")
+        self.assertFalse(result["all_pages_readable"])
+        self.assertEqual(len(result["sheet_reviews"]),2)
+        self.assertEqual(result["review"]["suggested_type"],"Other Documents")
+        self.assertEqual(result["sheet_reviews"][0]["review"]["field_candidates"]["Reference"],"001")
+
+    def test_csv_reader_real_cells(self):
+        import subprocess
+        import sys
+        def runner(program,args,directory):
+            if program=="python3":
+                # Exercise the fixed reader on a synthetic CSV, not on a private
+                # upload. Production uses the resource-limited sandbox.
+                subprocess.run([sys.executable,*args],check=True,timeout=10)
+        raw=b"Bank Statement\nInstitution,Example Bank\nCurrency,USD\nOpening Balance,100.00\nClosing Balance,105.00\nDate,Description,Withdrawal,Deposit,Balance\n2026-03-01,Receipt,,10.00,110.00\n2026-03-02,Fee,5.00,,105.00\n"
+        result=extract_full(raw,language="eng",runner=runner,spreadsheet_format=".csv")
+        self.assertEqual(result["review"]["suggested_type"],"Bank Statement")
+        self.assertEqual(len(result["review"]["row_candidates"]["rows"]),2)
+
+    def test_spreadsheet_scanner_rejection_prevents_reader(self):
+        def runner(program,args,directory):
+            self.assertEqual(program,"clamscan")
+            raise ScreeningRejected("Rejected")
+        with self.assertRaises(ScreeningRejected):
+            extract_full(b"PK\x03\x04sample",language="eng",runner=runner,spreadsheet_format=".xlsx")
+
+    def test_incomplete_formula_cache_cannot_autosave(self):
+        import json
+        def runner(program,args,directory):
+            if program=="python3":
+                Path(args[-1]).write_text(json.dumps([{"name":"Invoice","warnings":["Missing cached result"],"incomplete":True,"rows":[["Invoice"],["Invoice No","123"],["Bill To","Customer"],["Total","10.00"]]}]))
+        result=extract_full(b"PK\x03\x04sample",language="eng",runner=runner,spreadsheet_format=".xlsx")
+        self.assertFalse(result["all_pages_readable"])
+        self.assertIn("Spreadsheet review",result["review"]["field_review_notes"])

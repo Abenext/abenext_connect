@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import time
 
-PROGRAMS = {"pdftotext", "pdftoppm", "tesseract", "pdfinfo", "clamscan"}
+PROGRAMS = {"pdftotext", "pdftoppm", "tesseract", "pdfinfo", "clamscan", "python3"}
 
 
 class ScreeningRejected(RuntimeError):
@@ -30,6 +30,15 @@ def sandbox_runner(program, args, directory):
     root = Path(directory).resolve()
     if not root.is_dir() or not root.name.startswith("connect-ocr-"):
         raise RuntimeError("Invalid isolated OCR directory")
+    # Only the fixed application-owned spreadsheet reader is admitted.
+    # The worker writes this script to its fresh private temporary directory;
+    # no uploaded bytes are ever executed as code.
+    if program == "python3":
+        if (len(args) != 4 or args[0] != "-I"
+                or args[1] != str(root/"spreadsheet_reader.py")
+                or args[2] not in [str(root/("source"+ext)) for ext in (".xlsx",".xls",".csv")]
+                or args[3] != str(root/"sheets.json")):
+            raise RuntimeError("Invalid isolated spreadsheet reader invocation")
     translated = []
     for arg in args:
         if arg.startswith(str(root) + "/"):

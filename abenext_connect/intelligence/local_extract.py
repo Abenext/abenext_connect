@@ -66,14 +66,14 @@ def extract_preview(data, *, language="eng", runner=None):
                     continue
                 prefix = root / f"page-{index}"
                 run("pdftoppm", ["-f", str(index), "-l", str(index), "-scale-to", "1600", "-singlefile", "-png", str(source), str(prefix)], directory)
-                run("tesseract", [str(prefix)+".png", str(prefix), "-l", language], directory)
+                run("tesseract", [str(prefix)+".png", str(prefix), "-l", language, "-c", "preserve_interword_spaces=1"], directory)
                 text_pages.append(_read_text(prefix.with_suffix(".txt")))
                 ocr_used = True
             text = "\n".join(text_pages)[:MAX_TEXT_CHARS]
             mode = "PDF text + local OCR" if ocr_used else "PDF text"
         else:
             out = root/"recognized"
-            run("tesseract", [str(source), str(out), "-l", language], directory)
+            run("tesseract", [str(source), str(out), "-l", language, "-c", "preserve_interword_spaces=1"], directory)
             text = _read_text(out.with_suffix(".txt"))
             mode = "Local OCR"
         return {"mode": mode, "preview_only": True, "pdf_page_limit": PAGES if pdf else None,

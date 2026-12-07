@@ -161,10 +161,13 @@ def run_job(draft_name, token, revision, language, mode="preview"):
         frappe.db.commit()
     try:
         _, mime, raw, digest = storage.read_original(doc)
+        spreadsheet_format = policy.SPREADSHEET_MIME.get(mime)
+        if spreadsheet_format:
+            mode = "full"  # Spreadsheet previews also read all bounded sheets.
         if mode=="full":
             if frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
                 raise ValueError("Full processing disabled")
-            result=extract_full(raw,language=language,runner=sandbox_runner)
+            result=extract_full(raw,language=language,runner=sandbox_runner,spreadsheet_format=spreadsheet_format)
         elif mode=="preview":
             if frappe.conf.get("abenext_connect_full_ocr_verified") is not True:
                 raise ValueError("Scanner not verified")
@@ -180,6 +183,8 @@ def run_job(draft_name, token, revision, language, mode="preview"):
                    "source_digest": digest, "review": review,"screening":"No threat reported by local scanner"}
         if mode=="full":
             payload.update({k:result[k] for k in ("page_count","processed_pages","pages","screening","all_pages_readable")})
+            if "sheet_reviews" in result:
+                payload["sheet_reviews"] = result["sheet_reviews"]
         encoded = json.dumps(payload, ensure_ascii=False)
         if len(encoded.encode()) > policy.MAX_PAYLOAD:
             raise ValueError("OCR result exceeds limit")

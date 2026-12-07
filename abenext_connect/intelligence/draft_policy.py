@@ -12,7 +12,10 @@ MAX_FILE = 5 * 1024 * 1024
 MAX_ROWS = 200
 MAX_PAYLOAD = 512 * 1024
 MIME_TYPES = {".pdf": "application/pdf", ".png": "image/png",
-              ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+              ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              ".xls": "application/vnd.ms-excel", ".csv": "text/csv"}
+SPREADSHEET_MIME = {MIME_TYPES[ext]: ext for ext in (".xlsx", ".xls", ".csv")}
 DEFAULT_KIND = "Other Documents"
 
 
@@ -20,7 +23,7 @@ def validate_original(filename, encoded):
     filename = safe_name(filename)
     suffix = PurePath(filename).suffix.lower()
     if suffix not in MIME_TYPES:
-        raise ValueError("Only PDF, PNG and JPEG are supported")
+        raise ValueError("Supported files: PDF, JPG, JPEG, PNG, XLSX, XLS and CSV")
     if not isinstance(encoded, str) or len(encoded) > ((MAX_FILE + 2) // 3) * 4:
         raise ValueError("Maximum original size is 5 MiB")
     try:
@@ -30,8 +33,16 @@ def validate_original(filename, encoded):
     if not raw or len(raw) > MAX_FILE:
         raise ValueError("Maximum original size is 5 MiB")
     signatures = {".pdf": b"%PDF-", ".png": b"\x89PNG\r\n\x1a\n",
-                  ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff"}
-    if not raw.startswith(signatures[suffix]):
+                  ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff",
+                  ".xlsx": b"PK\x03\x04", ".xls": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"}
+    if suffix == ".csv":
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeError as exc:
+            raise ValueError("CSV must use UTF-8 encoding") from exc
+        if not text.strip() or any(ord(c) < 32 and c not in "\t\r\n" for c in text):
+            raise ValueError("CSV contains invalid text")
+    elif not raw.startswith(signatures[suffix]):
         raise ValueError("Filename and document signature do not match")
     return filename, MIME_TYPES[suffix], raw, hashlib.sha256(raw).hexdigest()
 

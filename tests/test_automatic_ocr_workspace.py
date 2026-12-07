@@ -92,3 +92,17 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn("reference_matches", approval)
         self.assertIn("await refreshInvoiceDuplicates()", script)
         self.assertIn("reference-only candidate(s)", script)
+
+
+    def test_spreadsheet_upload_and_manual_worksheet_selection(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        worker=(ROOT/"intelligence/ocr_jobs.py").read_text()
+        sandbox=(ROOT/"intelligence/ocr_sandbox.py").read_text()
+        self.assertIn('.xlsx,.xls,.csv',html)
+        self.assertIn('id="worksheet-select"',html)
+        self.assertIn('id="worksheet-load"',html)
+        self.assertIn("spreadsheet_format=spreadsheet_format",worker)
+        self.assertIn('program == "python3"',sandbox)
+        self.assertIn("sheetReviews.length>1",script)
+        self.assertIn("No combined worksheet suggestion",script)

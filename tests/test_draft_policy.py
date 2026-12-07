@@ -154,3 +154,14 @@ class DraftTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             require_invoice_ready(draft)
         require_invoice_ready(empty_review("Bank Statement"))
+
+
+    def test_spreadsheet_upload_formats(self):
+        for filename,raw,mime in (
+            ("Statement.xlsx",b"PK\x03\x04sample","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("Statement.xls",b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1sample","application/vnd.ms-excel"),
+            ("Statement.csv",b"Date,Description,Amount\n2026-03-01,Fee,10","text/csv")):
+            self.assertEqual(validate_original(filename,base64.b64encode(raw).decode())[1],mime)
+        for filename,raw in (("Fake.xlsx",b"%PDF-1.7"),("Fake.xls",b"PK\x03\x04"),("Fake.csv",b"\x00bad"),("Macro.xlsm",b"PK\x03\x04")):
+            with self.assertRaises(ValueError):
+                validate_original(filename,base64.b64encode(raw).decode())

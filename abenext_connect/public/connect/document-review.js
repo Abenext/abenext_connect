@@ -6,7 +6,9 @@
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
   let ocrState = "", ocrTimer = null, previewTimer = null, previewPending = false, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null, appliedSnapshot = null;
-  let initialOCRSaved = false;
+  let initialOCRSaved = false, sheetReviews=[];
+  function spreadsheetDocument(){return !!active&&["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-excel","text/csv"].includes(active.media_type);}
+  function imageDocument(doc){return ["image/jpeg","image/png"].includes(doc.media_type);}
   function initialMappingDraft(){return !!active&&active.status==="Draft"&&(active.revision===0||(active.revision===1&&initialOCRSaved));}
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
@@ -46,6 +48,7 @@
     for (const input of el("accounting-review").querySelectorAll("input, td button, [data-master-picker] select, [data-master-picker] button")) input.disabled = busy;
     el("ocr-run").disabled = busy || !active || !workerEnabled || ["Waiting for OCR","Queued","Processing"].includes(ocrState);
     el("ocr-check").disabled = busy || !active;
+    el("worksheet-load").disabled=busy||!active||["Pending Approval","Approved for review"].includes(active.status);
     el("ocr-apply").disabled = busy || !active || !ocrResult;
     el("mapping-suggest").disabled = busy || !active || dirty || !el("master-snapshot").value;
     el("ai-readiness").disabled = busy || !active;
@@ -154,6 +157,7 @@
     el("doc-library").hidden=false;el("doc-detail-bar").hidden=true;
     el("doc-workspace").hidden = true; el("review-text").value = "";el("review-use-type").checked=false;
     el("review-notice").textContent = ""; el("review-classification").textContent = "";
+    sheetReviews=[];el("worksheet-review").hidden=true;el("worksheet-select").replaceChildren();
     el("doc-save-status").textContent = ""; el("approval-status").textContent = ""; el("statement-summary").textContent=""; el("statement-results").replaceChildren(); el("statement-register").value=""; el("statement-account").replaceChildren(new Option("Select account",""));el("statement-account-status").textContent=""; el("statement-history").replaceChildren(new Option("Select comparison",""));
   }
   async function companies() {
@@ -510,7 +514,7 @@
     // Status and field suggestions must remain available even if the original
     // download response or native browser viewer is unavailable.
     const holder=el("doc-preview");
-    holder.textContent=doc.media_type==="application/pdf"?"PDF preview is available after screened OCR.":"Loading original image…";
+    holder.textContent=doc.media_type==="application/pdf"?"PDF preview is available after screened OCR.":imageDocument(doc)?"Loading original image…":"Spreadsheet original · Download to view all cells. Extracted accounting data appears below.";
     el("doc-status").textContent="Private document opened.";
     try { await refreshOCR(true); } catch(error) { el("ocr-status").textContent=error.message; }
     try {
@@ -519,7 +523,7 @@
       const blob=await response.blob();
       if(blob.type.split(";")[0]!==doc.media_type || blob.size!==Number(doc.size))throw Error("Original download response could not be verified.");
       originalBlob=blob;
-      if(doc.media_type!=="application/pdf"){
+      if(imageDocument(doc)){
         previewUrl=URL.createObjectURL(blob);
         const img=document.createElement("img");img.alt="Original document";img.src=previewUrl;holder.replaceChildren(img);
       }
@@ -830,7 +834,7 @@
     try{el("doc-file").files=files;prepareUploadQueue();}
     catch(error){el("doc-upload-status").textContent="Use Choose File in this browser.";}
   });
-  function validUploadFile(file){return /\.(pdf|png|jpe?g)$/i.test(file.name)&&file.size>0&&file.size<=5*1024*1024;}
+  function validUploadFile(file){return /\.(pdf|png|jpe?g|xlsx|xls|csv)$/i.test(file.name)&&file.size>0&&file.size<=5*1024*1024;}
   function prepareUploadQueue(){
     batchFinished=false;el("doc-upload-cancel").textContent="Cancel";el("doc-upload-progress").hidden=true;
     const queue=el("doc-upload-queue");queue.replaceChildren();
@@ -1004,6 +1008,16 @@
     workerEnabled=data.worker_enabled===true&&data.full_enabled===true;
     ocrState=data.status;
     ocrResult=data.result?.review || null;
+    sheetReviews=Array.isArray(data.result?.sheet_reviews)?data.result.sheet_reviews:[];
+    const multi=sheetReviews.length>1;
+    const sheetSelect=el("worksheet-select"),chosen=sheetSelect.value;
+    el("worksheet-review").hidden=!multi;
+    if(multi){
+      sheetSelect.replaceChildren(new Option("Select worksheet",""),...sheetReviews.map((s,i)=>new Option(s.sheet,String(i))));
+      if(sheetReviews[Number(chosen)]&&chosen!=="")sheetSelect.value=chosen;
+      ocrResult=null; // No combined worksheet suggestion.
+      el("review-notice").textContent="Multiple worksheets read separately. Select a worksheet to load its suggestions. For multiple accounting documents, upload each sheet separately.";
+    }
     const autoRevision=data.result?.auto_saved_revision;
     initialOCRSaved=autoRevision===1&&data.result?.revision===1;
     // A background save advances the revision. Reload only an untouched
@@ -1024,7 +1038,7 @@
     }
     const counts=ocrResult?.row_candidates;
     const extractedCount=Object.values(ocrResult?.field_candidates||{}).filter(Boolean).length;
-    el("ocr-status").textContent=(data.status==="Suggestions ready"&&ocrResult?"Suggestions ready · "+extractedCount+" fields":data.status)+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
+    el("ocr-status").textContent=(data.status==="Suggestions ready"&&ocrResult?"Suggestions ready · "+extractedCount+" fields":data.status)+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+(spreadsheetDocument()?" worksheets processed · ":" pages processed · ")+(data.result.all_pages_readable?"All content readable":"Manual review required")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
     // Auto-load only a new empty, editable draft, never overwrite saved or dirty data.
     const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
       &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;
@@ -1062,10 +1076,19 @@
     }
     controls();
   }
+  el("worksheet-load").addEventListener("click",()=>perform(async()=>{
+    if(!active||["Pending Approval","Approved for review"].includes(active.status))return;
+    const value=el("worksheet-select").value;
+    if(value===""||!sheetReviews[Number(value)])return;
+    if(!await window.ConnectUI.confirm("Load this worksheet as editable suggestions? This replaces current form fields, not the original workbook."))return;
+    ocrResult=sheetReviews[Number(value)].review;
+    applyOCR();
+    if(el("master-snapshot").value)await populateMasterOptions();
+  }));
   el("ocr-run").addEventListener("click",()=>perform(async()=>{
     if (!active || !workerEnabled) return;
     if (!await window.ConnectUI.confirm("Run screened OCR on this trusted test document?")) return;
-    try { await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,mode:el("ocr-mode").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase); }
+    try { await rpc("start",{name:active.name,expected_revision:active.revision,language:el("ocr-language").value,mode:spreadsheetDocument()?"full":el("ocr-mode").value,confirmation:"TRUSTED_LOCAL_OCR_TEST"},true,ocrBase); }
     catch(error) { await refreshOCR(); if(!["Queued","Processing","Suggestions ready"].includes(ocrState))throw error; return; }
     await refreshOCR();
   }));
