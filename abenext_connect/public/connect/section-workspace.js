@@ -268,7 +268,7 @@
         if(visible(by("customer-details")))return {name:by("customer-detail-title").textContent.trim(),target:by("customer-details"),back:by("customer-back")};
         if(visible(by("customer-create-panel")))return {name:"New Customer",target:by("customer-create-panel"),back:by("customer-cancel")};
       }
-      if(app.id==="review-app"&&visible(by("doc-workspace")))return {name:by("doc-filename")?.textContent.trim()||selection("doc-saved"),target:by("doc-workspace"),back:by("doc-back")};
+      if(app.id==="review-app"&&visible(by("doc-workspace")))return {name:by("doc-detail-name")?.textContent.trim()||by("doc-filename")?.textContent.trim()||selection("doc-saved"),target:by("doc-workspace"),back:by("doc-back")};
       if(app.id==="approval-app"&&visible(by("approval-detail")))return {name:selection("approval-list"),target:by("approval-detail")};
       if(app.id==="master-app"&&visible(by("master-create-panel")))return {name:"New master proposal",target:by("master-create-panel"),back:by("master-new")};
       if(app.id==="master-app"){
@@ -294,9 +294,11 @@
       const ctx=context(),name=ctx.name||"",key=JSON.stringify([name,ctx.page,ctx.target?.id,!!ctx.back,!!ctx.back?.disabled]);
       if(key===previous)return;previous=key;
       const base=make("a",ctx.page||pages[app.id],"connect-crumb-link");base.href=location.pathname+(ctx.page?location.hash:"");
+      if(ctx.back?.disabled)base.setAttribute("aria-disabled","true");
+      if(ctx.back)base.title="Return to list";
       base.addEventListener("click",event=>{
         event.preventDefault();const current=context();
-        if(current.back){if(!current.back.disabled){current.back.click();requestAnimationFrame(()=>section.scrollIntoView({block:"start",behavior:"auto"}));}}
+        if(current.back){if(!current.back.disabled){current.back.click();}}
         else if(current.target&&app.id==="review-app"){focusForm(by("doc-saved")?.closest("article")||section);}
         else if(current.target&&app.id==="approval-app"){focusForm(by("approval-list")?.closest("article")||section);}
         else if(current.target&&app.id==="communications-app"){focusForm(current.target);}

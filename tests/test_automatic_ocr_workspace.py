@@ -119,7 +119,8 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('sourceMouseInside=false;setSourceOpen(false)',script)
         self.assertIn('sourceToggle.addEventListener("click"',script)
         self.assertIn('.review-source-content[hidden]{display:none!important}',css)
-        self.assertIn('#review-app #doc-workspace{grid-template-columns:minmax(0,1fr);gap:10px}',css)
+        self.assertIn('#review-app #doc-workspace{grid-template-columns:minmax(0,188px) minmax(0,1fr);gap:12px;align-items:start}',css)
+        self.assertIn('#review-app #doc-source-panel{position:sticky;top:88px',css)
 
 
     def test_compact_master_picker_preserves_ids_and_optional_columns(self):
@@ -146,3 +147,19 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn("counter_account_candidate?.name",script)
         self.assertIn("Description,CounterAccountListID",html)
         self.assertIn("transaction_candidates(clean, records, cfg.provider)",lookup)
+
+
+    def test_breadcrumb_only_return_to_list_and_preserves_handlers(self):
+        css=(ROOT/"public/connect/desk-theme.css").read_text()
+        shell=(ROOT/"public/connect/section-workspace.js").read_text()
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        self.assertIn(".connect-breadcrumb-workspace :is(#doc-back,#customer-back,#customer-cancel,#comm-create-back,#comm-channel-back,.connect-master-detail-back)",css)
+        self.assertIn("#doc-detail-name{display:none!important}",css)
+        self.assertIn('back:by("doc-back")',shell)
+        self.assertIn('current.back.click()',shell)
+        self.assertIn('base.setAttribute("aria-disabled","true")',shell)
+        self.assertIn('el("doc-back").addEventListener("click",()=>perform(async()=>{\n    if(!await discard())return;',script)
+        self.assertIn('id="doc-activity"',html)
+        self.assertIn('id="doc-version-back"',html)
+        self.assertIn('id="doc-upload-cancel"',html)

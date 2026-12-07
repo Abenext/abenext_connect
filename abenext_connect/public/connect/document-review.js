@@ -625,12 +625,12 @@
     el("doc-library").hidden=true;el("doc-detail-bar").hidden=false;
     el("doc-detail-name").textContent=doc.original_name;
     el("doc-workspace").hidden = false;
-    el("doc-detail-bar").scrollIntoView({block:"start",behavior:"auto"});
+    el("doc-workspace").scrollIntoView({block:"start",behavior:"auto"});
     // Status and field suggestions must remain available even if the original
     // download response or native browser viewer is unavailable.
     const holder=el("doc-preview");
     holder.textContent=doc.media_type==="application/pdf"?"PDF preview is available after screened OCR.":imageDocument(doc)?"Loading original image…":"Spreadsheet original · Download to view all cells. Extracted accounting data appears below.";
-    el("doc-status").textContent="Private document opened.";
+    el("doc-status").textContent="";
     try { await refreshOCR(true); } catch(error) { el("ocr-status").textContent=error.message; }
     try {
       const response=await window.ConnectUI.request(base+"original?"+new URLSearchParams({name:doc.name}),{credentials:"same-origin",cache:"no-store"});
