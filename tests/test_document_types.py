@@ -126,3 +126,25 @@ class DocumentTypesTests(unittest.TestCase):
         notes = invoice_review_notes("INVOICE\nInvoice from: Example Supply LLC\nCustomer: Example Buyer Inc\nTotal: 680")
         self.assertEqual(notes["Printed vendor"], ["Example Supply LLC"])
         self.assertNotIn("Party", review_fields("Seller: Example Supply LLC\nTotal: 680", "Vendor Bill"))
+
+    def test_boa_dated_summary_fields(self):
+        text = ("Bank of America, N.A.\n"
+                "for March 1, 2026 to March 31, 2026        Account number: 1234 5678 1859\n"
+                "Beginning balance on March 1, 2026    $4,000.00    # of deposits/credits: 2\n"
+                "Ending balance on March 31, 2026      $25.00       # of items: 8\n")
+        self.assertEqual(review_fields(text, "Bank Statement"), {
+            "Institution": "Bank of America, N.A.", "Account Last Four": "1859",
+            "Period Start": "2026-03-01", "Period End": "2026-03-31",
+            "Opening Balance": "4000.00", "Closing Balance": "25.00",
+        })
+
+    def test_boa_summary_conflict_and_no_currency_guess(self):
+        text = ("Bank of America, N.A.\n"
+                "for March 1, 2026 to March 31, 2026\n"
+                "Beginning balance on March 1, 2026    $100.00    # of deposits: 1\n"
+                "Opening Balance: 200.00\n"
+                "Ending balance on March 30, 2026     $25.00\n"
+                "Account number: XXXX 1234\nAccount number: XXXX 5678\n")
+        result = review_fields(text, "Bank Statement")
+        for field in ("Opening Balance", "Closing Balance", "Account Last Four", "Currency"):
+            self.assertNotIn(field, result)

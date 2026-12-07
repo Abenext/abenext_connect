@@ -134,3 +134,24 @@ class StatementRows(unittest.TestCase):
                 "12/31/25  Receipt A  25.00\n01/01/26  Receipt B  50.00\n")
         result = suggest_rows(text, "Bank Statement")
         self.assertEqual([r["Date"] for r in result["rows"]], ["2025-12-31", "2026-01-01"])
+
+    def test_section_embedded_description_date(self):
+        text = ("for March 1, 2026 to March 31, 2026\n"
+                "Service fees\nDate  Description  Amount\n"
+                "03/31/26  Monthly account fee -  02/28/2026  -5.00\n")
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual(result["skipped"], 0)
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(result["rows"][0]["Date"], "2026-03-31")
+        self.assertEqual(result["rows"][0]["Description"], "Monthly account fee - 02/28/2026")
+        self.assertEqual(result["rows"][0]["Withdrawal"], "5.00")
+
+    def test_section_rejects_unverified_extra_cells(self):
+        text = ("for March 1, 2026 to March 31, 2026\n"
+                "Service fees\nDate  Description  Amount\n"
+                "03/31/26  Fee -  20.00  -5.00\n"
+                "03/31/26  Fee -  02/30/2026  -5.00\n"
+                "03/31/26  Fee -  02/28/2026  5.00\n")
+        result = suggest_rows(text, "Bank Statement")
+        self.assertEqual(result["rows"], [])
+        self.assertEqual(result["skipped"], 3)

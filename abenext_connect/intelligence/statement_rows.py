@@ -194,6 +194,14 @@ def _section_title(line):
 
 
 def _section_bank_row(cells, direction, period):
+    # Poppler may split a description ending in an embedded original
+    # transaction date into a separate cell. It is description evidence,
+    # not a new posting date or another amount. Only accept that shape.
+    if (len(cells) == 4 and cells[1].endswith("-")
+            and re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", cells[2])):
+        from .document_types import numeric_date
+        numeric_date(cells[2], "mdy")
+        cells = [cells[0], cells[1] + " " + cells[2], cells[3]]
     if len(cells) != 3:
         raise ValueError("Incomplete section transaction")
     # This signed statement layout prints negative debits and positive

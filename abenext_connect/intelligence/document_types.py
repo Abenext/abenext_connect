@@ -382,6 +382,43 @@ def _general_candidate(field, value):
     return _candidate(field, value)
 
 
+def _boa_summary_candidates(text):
+    """Recognize the printed Bank of America first-page summary only.
+
+    Keep all values as review candidates. Never derive a currency code
+    from a dollar symbol or an account number from a file name.
+    """
+    first = text.split("\f", 1)[0]
+    if not re.search(r"(?im)^[ \t]*Bank of America,[ \t]*N\.A\.[ \t]*$", first):
+        return {}
+    evidence = {"Institution": ["Bank of America, N.A."],
+                "Opening Balance": [], "Closing Balance": [],
+                "Account Last Four": []}
+    period = statement_period(text)
+    for line in first.splitlines():
+        cells = _layout_cells(line)
+        if len(cells) >= 2:
+            label = cells[0][1]
+            match = re.fullmatch(r"(?i)(Beginning|Ending) balance on (.+)", label)
+            if match:
+                field = "Opening Balance" if match[1].casefold() == "beginning" else "Closing Balance"
+                boundary = _invoice_candidate("Date", match[2])
+                if not period or boundary != period[1 if field == "Opening Balance" else 2]:
+                    # Conflicting or unverified dated summary is not evidence.
+                    evidence[field].append("")
+                else:
+                    evidence[field].append(cells[1][1])
+        # Account label may share a line with the printed statement period.
+        # Accept only a bounded, complete account number cell, retain last four.
+        account = re.search(r"(?i)(?:^|[ \t]{2,})account[ \t]+number[ \t]*:[ \t]*"
+                            r"([0-9xX*•-]+(?:[ \t][0-9xX*•-]+)*)(?=[ \t]{2,}|[ \t]*$)", line)
+        if account:
+            compact = re.sub(r"[ \t-]", "", account[1])
+            if re.fullmatch(r"(?:[0-9xX*•]{2,26})[0-9]{4}", compact):
+                evidence["Account Last Four"].append(compact[-4:])
+    return evidence
+
+
 def review_fields(text, kind):
     if kind not in CATALOG:
         raise ValueError("Unsupported document review type")
@@ -396,8 +433,9 @@ def review_fields(text, kind):
         # amounts. Arithmetic disagreements need an explicit review.
         return values
     values = {}
+    bank_summary = _boa_summary_candidates(text) if kind == "Bank Statement" else {}
     for field in CATALOG[kind][0]:
-        candidates = []
+        candidates = list(bank_summary.get(field, ()))
         for alias in ALIASES.get(field, ()):
             candidates.extend(re.findall(
                 r"(?im)^[ \t]*" + re.escape(alias) + r"[ \t]*:[ \t]*([^\r\n]{1,100})$", text
@@ -437,7 +475,7 @@ def review_fields(text, kind):
                 value=distinct.pop()
                 if field in values and values[field]!=value:
                     del values[field]
-                elif field not in values:
+                elif field not in values and not bank_summary.get(field):
                     values[field]=value
         period = statement_period(text)
         if period:
