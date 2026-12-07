@@ -91,3 +91,17 @@ class StatementTests(unittest.TestCase):
         self.assertNotIn("counter_account_candidate",result["rows"][0])
         rows[0]["reference"]=""
         self.assertEqual(r.compare(s,rows)["rows"][0]["status"],"Unique description candidate")
+
+
+    def test_legacy_movements_without_description(self):
+        summary={"period_start":"2026-12-01","period_end":"2026-12-31",
+                 "movements":[{"date":"2026-12-01","amount":"30.00","reference":""}]}
+        register=[{"txn_id":"80000-1","date":"2026-12-01","amount":"30.00",
+                   "reference":"","description":"Receipt"}]
+        self.assertEqual(r.compare(summary,register)["rows"][0]["status"],"Date/amount candidate")
+        summary["movements"][0]["description"]=None
+        register[0]["description"]=None
+        self.assertEqual(r.compare(summary,register)["rows"][0]["status"],"Date/amount candidate")
+        summary["movements"][0]["reference"]="A"
+        register[0]["reference"]="A"
+        self.assertEqual(r.compare(summary,register)["rows"][0]["status"],"Unique reference candidate")

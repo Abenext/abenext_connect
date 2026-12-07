@@ -139,9 +139,11 @@ def compare(summary, register, counter_accounts=None):
         matches=[r for r in register if r["date"]==row["date"] and r["amount"]==row["amount"]]
         ref=row["reference"].strip().casefold()
         exact=[r for r in matches if ref and r["reference"].strip().casefold()==ref]
-        desc=" ".join(row["description"].casefold().split())
+        # Legacy register comparisons may omit the optional description.
+        # Missing text cannot establish a description match.
+        desc=" ".join((row.get("description") or "").casefold().split())
         # A description match never overrides two conflicting printed references.
-        described=[r for r in matches if desc and desc==" ".join(r.get("description","").casefold().split())
+        described=[r for r in matches if desc and desc==" ".join((r.get("description") or "").casefold().split())
                    and not (ref and r["reference"].strip() and r["reference"].strip().casefold()!=ref)]
         candidates=exact or described or matches
         status=("Unique reference candidate" if len(exact)==1 else "Ambiguous" if len(candidates)>1
