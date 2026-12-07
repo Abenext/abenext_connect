@@ -94,6 +94,7 @@
       for(const node of picker.querySelectorAll("input,button"))node.disabled=disabled;
       const select=picker.querySelector("select");
       select.disabled=disabled||!el("master-snapshot").value||!picker.dataset.masterPicker;
+      picker.syncMaster?.();
     }
     el("review-refresh-masters").disabled=busy||!active;
     for(const id of ["review-choose-sale","review-choose-bill"])el(id).disabled=busy||!!locked||!active;
@@ -177,6 +178,7 @@
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
+    openMasterPicker?.close();
     sourceMouseInside=false;setSourceOpen(false);el("doc-source-status").textContent="";
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
@@ -357,43 +359,110 @@
     picker.querySelector(".connect-review-picker-hint").textContent=(hints.length?hints.join(" · "):"No unique exact match. Search or add a party.")+(!kind?" · Choose Sales Invoice or Vendor Bill above.":"");
     controls();
   }
+  let openMasterPicker=null,masterPickerSequence=0;
   function masterPicker(kind, field, value="", id=""){
     const box=document.createElement("div");box.dataset.masterPicker=kind;
-    box.className="connect-review-master-picker";
+    box.className="connect-review-master-picker compact-master-picker";
     if(field==="Party")box.dataset.partyPicker="1";
-    const query=document.createElement("input");query.type="search";query.maxLength=140;query.autocomplete="off";
-    query.placeholder=kind?"Search "+kind.toLowerCase():"Choose invoice or bill first";
-    query.setAttribute("aria-label","Search "+field);
     const select=document.createElement("select");select.dataset.reviewValue="1";
     if(id)select.id=id;select.setAttribute("aria-label",field);
+    select.classList.add("desk-link-native");select.tabIndex=-1;select.setAttribute("aria-hidden","true");
     const placeholder=()=>new Option(kind?"Select "+kind.toLowerCase():"Confirm transaction direction","");
-    const prior=()=>new Option("Previously selected ID: "+value,value);
-    select.append(placeholder());if(value)select.append(prior());select.value=value;
-    const load=document.createElement("button");load.type="button";load.textContent="Find";
+    select.append(placeholder());if(value)select.append(new Option("Previously selected ID: "+value,value));select.value=value;
+    const wrap=document.createElement("div");wrap.className="desk-link-field";
+    const input=document.createElement("input");input.type="search";input.maxLength=140;input.autocomplete="off";input.spellcheck=false;
+    input.className="desk-link-input";input.id=id?id+"-link":"review-master-"+(++masterPickerSequence);
+    input.setAttribute("role","combobox");input.setAttribute("aria-label",field);input.setAttribute("aria-autocomplete","list");input.setAttribute("aria-expanded","false");
+    const arrow=document.createElement("span");arrow.className="desk-link-arrow";arrow.setAttribute("aria-hidden","true");
+    const list=document.createElement("div");list.className="desk-link-options review-master-options";list.id=input.id+"-options";list.setAttribute("role","listbox");list.hidden=true;input.setAttribute("aria-controls",list.id);
     const hint=document.createElement("small");hint.className="connect-review-picker-hint";
-    if(field==="Party"&&printedParty()){hint.textContent="Printed party: "+printedParty();query.value=partySearchName(kind||"Customer");}
-    else if(!kind)hint.textContent="Select Sales Invoice or Vendor Bill to choose the correct master.";
-    const search=()=>perform(async()=>{
-      if(!active)return;
-      if(!kind)throw Error("Choose Sales Invoice or Vendor Bill in Document type first.");
-      if(!el("master-snapshot").value)throw Error("No saved QuickBooks master snapshot selected. Use Refresh masters or capture masters for this company first.");
-      const snapshot=el("master-snapshot").value,name=active.name,selected=select.value;
-      const data=await rpc("search",{name,snapshot,kind,query:query.value.trim()},false,masterBase);
-      if(!box.isConnected||active?.name!==name||el("master-snapshot").value!==snapshot)return;
-      select.replaceChildren(placeholder(),...data.matches.map(r=>new Option(r.name+(r.subtype?" · "+r.subtype:""),r.list_id)));
-      if(selected&&!Array.from(select.options).some(o=>o.value===selected))select.append(new Option("Previously selected ID: "+selected,selected));
-      select.value=selected;hint.textContent=(field==="Party"&&printedParty()?"Printed party: "+printedParty()+" · ":"")+data.matches.length+" matches"+(data.more?" · refine search":"")+" · saved snapshot";
+    if(field==="Party"&&printedParty())hint.textContent="Printed party: "+printedParty();
+    else if(!kind)hint.textContent="Confirm Sales Invoice or Vendor Bill first.";
+    let timer=null,generation=0,highlight=-1,options=[];
+    const selectedText=()=>select.value?(select.selectedOptions[0]?.textContent||""):"";
+    function sync(){
+      input.disabled=select.disabled||!kind;
+      input.placeholder=select.options[0]?.textContent||"Select "+kind.toLowerCase();
+      if(input.disabled)close();
+      if(list.hidden)input.value=selectedText();
+      input.title=selectedText();
+    }
+    box.syncMaster=sync;
+    function close(){
+      clearTimeout(timer);generation++;list.hidden=true;input.setAttribute("aria-expanded","false");
+      input.removeAttribute("aria-activedescendant");input.value=selectedText();highlight=-1;
+      if(openMasterPicker?.box===box)openMasterPicker=null;
+    }
+    function choose(option){
+      if(select.disabled||!option)return;
+      if(!Array.from(select.options).some(o=>o.value===option.value))select.append(new Option(option.text,option.value));
+      select.value=option.value;close();sync();
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    function showOptions(items,message=""){
+      options=items;highlight=-1;input.removeAttribute("aria-activedescendant");list.replaceChildren();
+      items.forEach((option,index)=>{
+        const row=document.createElement("div");row.className="desk-link-option";row.id=list.id+"-"+index;row.setAttribute("role","option");row.setAttribute("aria-selected",String(option.value===select.value));row.textContent=option.text;
+        row.addEventListener("pointerdown",event=>event.preventDefault());row.addEventListener("click",()=>choose(option));list.append(row);
+      });
+      if(message){const note=document.createElement("div");note.className="desk-link-empty";note.textContent=message;list.append(note);}
+    }
+    function place(){
+      const rect=input.getBoundingClientRect(),width=Math.min(Math.max(rect.width,220),window.innerWidth-16);
+      list.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-width-8))+"px";
+      list.style.width=width+"px";
+      const below=window.innerHeight-rect.bottom;
+      list.style.maxHeight=Math.max(90,Math.min(240,below>150?below-8:rect.top-8))+"px";
+      list.style.top=below>150?rect.bottom+3+"px":"auto";
+      list.style.bottom=below>150?"auto":window.innerHeight-rect.top+3+"px";
+    }
+    function open(){
+      if(input.disabled||!active)return;
+      if(openMasterPicker?.box!==box)openMasterPicker?.close();
+      openMasterPicker={box,close,place};list.hidden=false;input.setAttribute("aria-expanded","true");
+      place();showOptions(Array.from(select.options).map(o=>({value:o.value,text:o.textContent})),kind?"Type to search saved masters":"");
+    }
+    async function search(query,serial){
+      const name=active?.name,snapshot=el("master-snapshot").value;
+      if(!name||!snapshot||!kind||list.hidden)return;
+      if(query.length===1){showOptions([], "Type at least 2 characters");return;}
+      try{
+        const data=await rpc("search",{name,snapshot,kind,query},false,masterBase);
+        if(serial!==generation||list.hidden||!box.isConnected||active?.name!==name||el("master-snapshot").value!==snapshot)return;
+        const items=data.matches.map(r=>({value:r.list_id,text:r.name+(r.subtype?" · "+r.subtype:"")}));
+        if(!query)items.unshift({value:"",text:placeholder().textContent});
+        showOptions(items,data.more?"Type to narrow results":items.some(o=>o.value)?"":"No matching master");
+      }catch(error){if(serial===generation&&!list.hidden)showOptions([],"Master lookup unavailable");}
+    }
+    input.addEventListener("focus",()=>{open();input.select();});
+    input.addEventListener("click",()=>{if(list.hidden)open();});
+    input.addEventListener("input",()=>{
+      if(list.hidden)open();
+      const query=input.value.trim(),serial=++generation;clearTimeout(timer);
+      showOptions([],query.length===1?"Type at least 2 characters":"Searching…");
+      timer=setTimeout(()=>search(query,serial),220);
     });
-    load.addEventListener("click",search);
-    query.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();search();}});
-    select.addEventListener("change",()=>{dirty=true;updateLineView();controls();});
-    box.append(query,load,select,hint);
+    input.addEventListener("keydown",event=>{
+      if(["ArrowDown","ArrowUp"].includes(event.key)){
+        event.preventDefault();if(list.hidden)open();if(!options.length)return;
+        highlight=highlight<0?(event.key==="ArrowDown"?0:options.length-1):(highlight+(event.key==="ArrowDown"?1:-1)+options.length)%options.length;
+        Array.from(list.querySelectorAll('[role="option"]')).forEach((row,index)=>row.classList.toggle("is-highlighted",index===highlight));
+        const row=list.querySelectorAll('[role="option"]')[highlight];if(row){input.setAttribute("aria-activedescendant",row.id);row.scrollIntoView({block:"nearest"});}
+      }else if(event.key==="Enter"&&!list.hidden){event.preventDefault();if(options[highlight])choose(options[highlight]);else if(options.length===1)choose(options[0]);}
+      else if(event.key==="Escape"||event.key==="Tab")close();
+    });
+    input.addEventListener("blur",close);
+    select.addEventListener("change",()=>{close();sync();dirty=true;updateLineView();controls();});
+    // The hidden select remains the sole persisted value. Never save typed
+    // search text or guess an ID. Existing auto-mapping handlers use it too.
+    new MutationObserver(sync).observe(select,{subtree:true,childList:true,attributes:true,attributeFilter:["disabled","selected","value","label"]});
+    wrap.append(input,arrow,list);box.append(select,wrap,hint);
     if(field==="Party"){
       const evidence=document.createElement("div");evidence.className="review-party-evidence";
       const title=document.createElement("span");title.textContent="Detected on document";
-      const name=document.createElement("strong");name.textContent=partySearchName(kind||"Customer")||printedParty()||"Not detected";
-      evidence.append(title,name);box.prepend(evidence);
-      if(!kind){query.hidden=true;load.hidden=true;select.hidden=true;}
+      const printed=document.createElement("strong");printed.textContent=partySearchName(kind||"Customer")||printedParty()||"Not detected";
+      evidence.append(title,printed);box.prepend(evidence);
+      if(!kind)wrap.hidden=true;
       const buttons=document.createElement("div");buttons.className="review-party-actions";
       for(const k of (kind?[kind]:["Customer","Vendor"])){
         const create=document.createElement("button");create.type="button";create.textContent="+ New "+k;create.className="connect-new-party-action";
@@ -401,8 +470,11 @@
       }
       box.append(buttons);
     }
-    return box;
+    sync();return box;
   }
+  document.addEventListener("pointerdown",event=>{if(openMasterPicker&&!openMasterPicker.box.contains(event.target))openMasterPicker.close();});
+  window.addEventListener("resize",()=>openMasterPicker?.place());
+  window.addEventListener("scroll",event=>{if(openMasterPicker&&!openMasterPicker.box.contains(event.target))openMasterPicker.close();},true);
   const transactionLayouts={
     "Sales Invoice":{title:"Create Invoice",party:"Customer / Job",reference:"Invoice #",date:"Invoice date",lines:"Invoice items",theme:"invoice"},
     "Invoice (direction unverified)":{title:"Invoice review",party:"Party",reference:"Invoice #",date:"Invoice date",lines:"Invoice items",theme:"invoice"},
@@ -412,7 +484,7 @@
     "Cheque":{title:"Write Checks",party:"Pay to the order of",reference:"Check no.",date:"Check date",lines:"Expense allocations",theme:"check"},
     "Deposit Slip":{title:"Make Deposits",party:"Received from",reference:"Reference",date:"Deposit date",lines:"Deposit allocations",theme:"deposit"}
   };
-  let lineView="all";
+  let lineView="all",showExtraColumns=false;
   function transactionLayout(kind){return transactionLayouts[kind]||{title:kind,lines:"Transaction / statement rows",theme:"generic"};}
   function displayField(field,kind){
     const l=transactionLayout(kind);
@@ -456,6 +528,13 @@
         }
       }
     }
+    const optional=["Bank Statement","Credit Card Statement","Loan Statement"].includes(kind)?["Reference","Balance","Match Status"]:["Sales Invoice","Sales Receipt","Invoice (direction unverified)"].includes(kind)?["QuickBooks Account"]:theme==="bill"?(lineView==="expenses"?["QuickBooks Item/Account","Quantity","Rate"]:lineView==="items"?["QuickBooks Account"]:[]):[];
+    const hiddenColumns=optional.filter(column=>!showExtraColumns&&!rows.some(row=>rowValue(row,column).trim()));
+    const toggle=el("qb-extra-columns");
+    toggle.hidden=!optional.some(column=>!rows.some(row=>rowValue(row,column).trim()));
+    toggle.textContent=showExtraColumns?"Hide empty columns":"More columns";
+    toggle.setAttribute("aria-expanded",String(showExtraColumns));
+    for(const row of [el("accounting-head").rows[0],...rows])for(const cell of row.cells)cell.hidden=hiddenColumns.includes(cell.dataset.column);
     let shown=0;
     for(const row of rows){
       const item=rowValue(row,"QuickBooks Item/Account"),account=rowValue(row,"QuickBooks Account");
@@ -477,6 +556,7 @@
     }
     totals.hidden=!totals.children.length;
   }
+  el("qb-extra-columns").addEventListener("click",()=>{showExtraColumns=!showExtraColumns;updateLineView();});
   el("qb-line-tabs").addEventListener("click",event=>{
     const button=event.target.closest("[data-line-view]");
     if(!button||!active||busy)return;lineView=button.dataset.lineView;updateLineView();
@@ -494,10 +574,12 @@
       const input = document.createElement("input");
       input.type = "text"; input.maxLength = 256; input.autocomplete = "off";
       input.setAttribute("aria-label", column); input.value = rowData[column] || "";
+      if(column==="Date")input.classList.add("review-row-date");
+      if(column==="Description"){input.classList.add("review-row-description");input.title=input.value;input.addEventListener("input",()=>input.title=input.value);}
       td.append(input); row.append(td);
     }
     const td = document.createElement("td"), remove = document.createElement("button");
-    remove.type = "button"; remove.textContent = "Remove";
+    remove.type = "button"; remove.textContent = "×";remove.className="review-row-remove";remove.title="Remove row";remove.setAttribute("aria-label","Remove row");
     remove.addEventListener("click", () => { row.remove(); dirty = true;updateLineView();controls(); });
     td.append(remove); row.append(td); body.append(row);
   }
@@ -507,7 +589,7 @@
     el("accounting-type").dataset.current = kind;
     el("review-direction-actions").hidden=kind!=="Invoice (direction unverified)";
     el("accounting-route").textContent = "QuickBooks review: " + schema.quickbooks_review;
-    const layout=transactionLayout(kind);lineView="all";
+    const layout=transactionLayout(kind);lineView="all";showExtraColumns=false;
     el("accounting-review").dataset.transactionLayout=layout.theme;
     el("qb-form-title").textContent=layout.title;
     el("qb-lines-title").textContent=layout.lines;
@@ -1185,19 +1267,20 @@
         select.replaceChildren(new Option("Select "+kind.toLowerCase(),""),...data.matches.map(r=>new Option(r.name+(r.subtype?" · "+r.subtype:""),r.list_id)));
         if(value&&!Array.from(select.options).some(o=>o.value===value)){
           let label="Previously selected ID: "+value;
-          if(picker.dataset.partyPicker&&["Customer","Vendor"].includes(kind)){
+          if(["Customer","Vendor","Account","Item"].includes(kind)){
             try{
               const resolved=await rpc("search",{name,snapshot,kind,query:"",exact_id:value},false,masterBase);
               if(active?.name!==name||el("master-snapshot").value!==snapshot||!picker.isConnected)return;
               const exact=resolved.matches.filter(r=>r.exact&&r.list_id===value);
               if(exact.length===1&&!resolved.more)label=exact[0].name;
-            }catch(error){console.warn("Saved party name could not be resolved.");}
+            }catch(error){console.warn("Saved master name could not be resolved.");}
           }
           select.append(new Option(label,value));
         }
         select.value=value;
         const hint=picker.querySelector(".connect-review-picker-hint");
-        hint.textContent=(select.getAttribute("aria-label")==="Party"&&printedParty()?"Printed party: "+printedParty()+" · ":"")+data.matches.length+" matches"+(data.more?" · search for more":"")+" · saved snapshot";
+        hint.textContent=picker.dataset.partyPicker&&printedParty()?"Printed party: "+printedParty():"";
+        picker.syncMaster?.();
       }
     }
     await suggestPartyOptions();
@@ -1232,7 +1315,7 @@
       if(!Array.from(select.options).some(o=>o.value===match.list_id))select.append(new Option(match.name,match.list_id));
       select.value=match.list_id;count++;
     }
-    if(count){dirty=true;appliedSnapshot=JSON.stringify(payload());el("review-notice").textContent+=" · "+count+" account suggestions from consistent approved history (latest 50 reviews). Verify before saving.";controls();}
+    if(count){dirty=true;appliedSnapshot=JSON.stringify(payload());el("review-notice").textContent+=" · "+count+" account suggestions from approved history or exact bank-fee evidence. Verify before saving.";controls();}
   }
   async function suggestExactItems(){
     if(!initialMappingDraft()||!el("master-snapshot").value||!["Sales Invoice","Vendor Bill"].includes(el("accounting-type").value))return;

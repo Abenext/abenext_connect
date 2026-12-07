@@ -26,3 +26,17 @@ class StatementMappingTests(unittest.TestCase):
             restore_row_positions(matches, original, normalized[:1])
         with self.assertRaises(ValueError):
             restore_row_positions([{"row": 2}], original, normalized)
+
+
+    def test_explicit_bank_fee_unique_expense_suggestion(self):
+        from abenext_connect.intelligence.statement_mapping import explicit_bank_fee
+        row={"Description":"Monthly Maintenance Fee","Withdrawal":"45.00","Deposit":"","QuickBooks Account":""}
+        masters=[{"kind":"Account","active":True,"list_id":"F1","name":"Bank Service Charges","account_type":"Expense"}]
+        self.assertEqual(explicit_bank_fee("Bank Statement",row,masters,"Desktop")["list_id"],"F1")
+        p={"kind":"Bank Statement","fields":{},"rows":[row]}
+        self.assertEqual(suggest_accounts(p,[],masters,"Desktop")[0]["basis"],"Explicit bank fee label")
+        for change in ({"Description":"Wire transfer to vendor"},{"Description":"Fee refund"},{"Withdrawal":"","Deposit":"45.00"},{"Description":"Bank Service Charges refund"}):
+            self.assertIsNone(explicit_bank_fee("Bank Statement",dict(row,**change),masters,"Desktop"))
+        self.assertIsNone(explicit_bank_fee("Credit Card Statement",row,masters,"Desktop"))
+        self.assertIsNone(explicit_bank_fee("Bank Statement",row,masters+[dict(masters[0],list_id="F2")],"Desktop"))
+        self.assertIsNone(explicit_bank_fee("Bank Statement",row,[dict(masters[0],active=False)],"Desktop"))

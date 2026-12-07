@@ -47,8 +47,8 @@ def search(name, snapshot, kind, query="", exact_id=None):
     doc = drafts._doc(name)
     if kind not in KINDS or not isinstance(query, str) or len(query.strip()) > 140 or len(query.strip()) == 1:
         frappe.throw("Choose master type and enter 2–140 characters or leave search blank.", frappe.ValidationError)
-    if exact_id is not None and (kind not in ("Customer","Vendor") or query.strip() or not isinstance(exact_id,str) or not 1<=len(exact_id)<=140 or any(ord(ch)<32 or ord(ch)==127 for ch in exact_id)):
-        frappe.throw("Invalid exact party ID lookup.", frappe.ValidationError)
+    if exact_id is not None and (kind not in KINDS or query.strip() or not isinstance(exact_id,str) or not 1<=len(exact_id)<=140 or any(ord(ch)<32 or ord(ch)==127 for ch in exact_id)):
+        frappe.throw("Invalid exact master ID lookup.", frappe.ValidationError)
     cfg=frappe.get_doc("Abenext Connect QB Configuration",doc.configuration)
     if str(cfg.modified)!=doc.configuration_revision:
         frappe.throw("Company configuration changed.", frappe.ValidationError)

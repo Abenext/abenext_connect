@@ -28,7 +28,7 @@ def row_key(kind, row):
 
 def suggest_accounts(payload, approved, records, provider):
     target = scope(payload)
-    if payload["kind"] not in ("Bank Statement", "Credit Card Statement") or not target or provider not in ("Online", "Desktop"):
+    if payload["kind"] not in ("Bank Statement", "Credit Card Statement") or provider not in ("Online", "Desktop"):
         return []
     ids = defaultdict(list)
     id_key = "id" if provider == "Online" else "list_id"
@@ -37,7 +37,7 @@ def suggest_accounts(payload, approved, records, provider):
             ids[record[id_key]].append(record)
     evidence = defaultdict(lambda: defaultdict(set))
     for name, prior in approved:
-        if scope(prior) != target:
+        if target is None or scope(prior) != target:
             continue
         for row in prior["rows"]:
             key = row_key(prior["kind"], row)
@@ -49,6 +49,11 @@ def suggest_accounts(payload, approved, records, provider):
         if row.get("QuickBooks Account"):
             continue
         found = evidence.get(row_key(payload["kind"], row), {})
+        if not found:
+            fee = explicit_bank_fee(payload["kind"], row, records, provider)
+            if fee:
+                result.append({"row": i, **fee, "approved_examples": 0, "basis": "Explicit bank fee label"})
+            continue
         if len(found) != 1:
             continue
         account, sources = next(iter(found.items()))
@@ -70,3 +75,33 @@ def restore_row_positions(matches, original, normalized_rows):
             raise ValueError("Invalid statement suggestion row")
         result.append({**match, "row": positions[index]})
     return result
+
+
+def explicit_bank_fee(kind, row, records, provider):
+    """Only an unambiguous printed fee and one active matching expense master.
+
+    Transfers, merchant payments, interest, reversals and inferred categories
+    are not automatic mappings. These remain review suggestions, not posting.
+    """
+    import re
+    if kind != "Bank Statement":
+        return None
+    desc = normalized(row.get("Description", ""))
+    if not re.fullmatch(r"(?:monthly (?:maintenance|service) fee|bank (?:service charge|service fee|charges)|service fee|wire transfer fee|incoming wire fee|outgoing wire fee|international wire fee|account maintenance fee|overdraft fee|returned item fee|bank service charges|monthly service charge)(?:[ .-]+)?", desc):
+        return None
+    try:
+        if money(row.get("Withdrawal", ""), optional=True) <= 0 or money(row.get("Deposit", ""), optional=True) != 0:
+            return None
+    except ValueError:
+        return None
+    id_key, type_key = ("id", "type") if provider == "Online" else ("list_id", "account_type")
+    names = {"bank service charges", "bank charges", "bank fees", "bank service fees"}
+    candidates = [record for record in records if record.get("kind") == "Account"
+                  and record.get("active") is True and record.get(type_key) == "Expense"
+                  and normalized(record.get("name", "")) in names and record.get(id_key)]
+    if len(candidates) != 1:
+        return None
+    account = candidates[0]
+    if sum(r.get(id_key)==account[id_key] for r in records if r.get("kind")=="Account" and r.get("active") is True)!=1:
+        return None
+    return {"list_id": account[id_key], "name": account["name"]}

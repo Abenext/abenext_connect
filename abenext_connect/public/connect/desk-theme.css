@@ -521,3 +521,24 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
   #review-app .review-source-content{position:static;width:100%;max-height:65vh;box-shadow:none;border-radius:6px;flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){#review-app .review-source-toggle svg{transition:none}}
+
+
+/* Compact searchable transaction link fields; one visible input per master. */
+#review-app .compact-master-picker{display:block;position:relative;min-width:0}
+#review-app .compact-master-picker .desk-link-field{margin:0}
+#review-app .compact-master-picker input.desk-link-input{width:100%;height:34px;min-height:34px;padding-right:27px;appearance:none}
+#review-app .compact-master-picker .review-master-options{position:fixed;z-index:95;box-sizing:border-box;right:auto;max-height:240px}
+#review-app .compact-master-picker .connect-review-picker-hint:empty{display:none}
+#review-app .compact-master-picker .review-party-actions{margin-top:6px}
+#review-app .qb-transaction-lines th[hidden],#review-app .qb-transaction-lines td[hidden],#review-app #qb-extra-columns[hidden]{display:none!important}
+#review-app .review-line-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#review-app .qb-transaction-lines .accounting-table td{padding:6px 8px;vertical-align:middle}
+#review-app .qb-transaction-lines .accounting-table th{padding:8px;white-space:nowrap}
+#review-app .qb-transaction-lines td[data-column="Date"]{min-width:116px}
+#review-app .qb-transaction-lines td[data-column="Description"]{min-width:230px}
+#review-app .qb-transaction-lines td[data-column="QuickBooks Account"],#review-app .qb-transaction-lines td[data-column="QuickBooks Item/Account"]{min-width:205px}
+#review-app .qb-transaction-lines td[data-column="Withdrawal"],#review-app .qb-transaction-lines td[data-column="Deposit"],#review-app .qb-transaction-lines td[data-column="Charge"],#review-app .qb-transaction-lines td[data-column="Credit/Payment"]{min-width:94px}
+#review-app .qb-transaction-lines input.review-row-date{min-width:106px;font-variant-numeric:tabular-nums}
+#review-app .qb-transaction-lines input.review-row-description{font-weight:500}
+#review-app .qb-transaction-lines button.review-row-remove{min-width:30px;min-height:30px;padding:2px 8px;font-size:18px;line-height:22px;color:#a43542}
+#review-app .qb-transaction-lines .accounting-table td:last-child{width:42px;text-align:center}

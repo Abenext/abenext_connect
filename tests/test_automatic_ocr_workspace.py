@@ -120,3 +120,18 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('sourceToggle.addEventListener("click"',script)
         self.assertIn('.review-source-content[hidden]{display:none!important}',css)
         self.assertIn('#review-app #doc-workspace{grid-template-columns:minmax(0,1fr);gap:10px}',css)
+
+
+    def test_compact_master_picker_preserves_ids_and_optional_columns(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        css=(ROOT/"public/connect/desk-theme.css").read_text()
+        self.assertNotIn('load.textContent="Find"',script)
+        self.assertIn('select.classList.add("desk-link-native")',script)
+        self.assertIn('input.setAttribute("role","combobox")',script)
+        self.assertIn('timer=setTimeout(()=>search(query,serial),220)',script)
+        self.assertIn('select.value=option.value',script)
+        self.assertIn('id="qb-extra-columns"',html)
+        self.assertIn('hiddenColumns.includes(cell.dataset.column)',script)
+        self.assertIn('!rows.some(row=>rowValue(row,column).trim())',script)
+        self.assertIn('td[data-column="Date"]{min-width:116px}',css)
