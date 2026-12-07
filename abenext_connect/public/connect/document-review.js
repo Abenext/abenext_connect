@@ -1039,6 +1039,7 @@
     const counts=ocrResult?.row_candidates;
     const extractedCount=Object.values(ocrResult?.field_candidates||{}).filter(Boolean).length;
     el("ocr-status").textContent=(data.status==="Suggestions ready"&&ocrResult?"Suggestions ready · "+extractedCount+" fields":data.status)+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+(spreadsheetDocument()?" worksheets processed · ":" pages processed · ")+(data.result.all_pages_readable?"All content readable":"Manual review required")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
+    if(data.status==="Failed")el("ocr-status").textContent+=spreadsheetDocument()?" · Check Excel/CSV format, encryption, workbook limits and installed spreadsheet readers.":" · Check file readability, encryption, size/page limits and OCR worker dependencies.";
     // Auto-load only a new empty, editable draft, never overwrite saved or dirty data.
     const pristine=active.revision===0&&active.status==="Draft"&&!dirty&&!appliedResult
       &&!Object.values(active.review.fields||{}).some(Boolean)&&!(active.review.rows||[]).length;

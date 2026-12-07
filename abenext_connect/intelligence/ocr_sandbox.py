@@ -39,6 +39,10 @@ def sandbox_runner(program, args, directory):
                 or args[2] not in [str(root/("source"+ext)) for ext in (".xlsx",".xls",".csv")]
                 or args[3] != str(root/"sheets.json")):
             raise RuntimeError("Invalid isolated spreadsheet reader invocation")
+        from .full_extract import _SPREADSHEET_READER
+        script = root/"spreadsheet_reader.py"
+        if script.is_symlink() or script.stat().st_size != len(_SPREADSHEET_READER.encode("utf-8")) or script.read_text(encoding="utf-8") != _SPREADSHEET_READER:
+            raise RuntimeError("Unexpected isolated spreadsheet reader source")
     translated = []
     for arg in args:
         if arg.startswith(str(root) + "/"):

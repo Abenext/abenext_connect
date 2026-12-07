@@ -31,3 +31,24 @@ licensing with local flags.
 Remaining: Gupshup ingress, Infobip service timestamp, Vonage/Sinch live
 dispatch/status proof, provider runtime tests, Server/Engage maintainer
 approval and implementation, complete staging migration and live acceptance.
+
+
+## Screened Excel and CSV extraction
+
+The document-review worker accepts PDF, JPG/JPEG, PNG, XLSX, XLS and UTF-8 CSV.
+Excel readers run in the same network-isolated bubblewrap/prlimit boundary as
+OCR, using the distribution's `/usr/bin/python3`. On Debian/Ubuntu install
+`python3-openpyxl python3-xlrd python3-defusedxml` using the system package
+manager and verify imports with `/usr/bin/python3 -I`. Do not install a parser
+into an unmounted bench environment and assume the isolated reader can use it.
+
+The existing 5 MiB file, 12 PDF page/worksheet and 200 accounting candidate row
+limits remain. Worksheets also have explicit bounds of 2,000 rows, 40 columns,
+40,000 total cells and 120,000 extracted characters per workbook. Encrypted,
+active-content, unsafe, malformed and over-limit inputs fail closed. XLSX
+formulas are not executed; cached values are only suggestions. Legacy XLS and
+missing formula caches require manual review. Each readable sheet is classified
+independently, never merged into another sheet's accounting totals. For multiple
+accounting documents, upload separate sheets as separate originals. Verify
+actual bank, invoice and credit-card layouts against the original before
+approval. No automatic provider posting.

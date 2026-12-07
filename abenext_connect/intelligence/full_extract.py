@@ -107,7 +107,187 @@ def extract_full(data,*,language,runner,spreadsheet_format=None):
 
 # Executed only by the resource-limited, network-isolated system Python
 # reader. Keeping it in this module avoids adding a new application file.
-_SPREADSHEET_READER = "import csv\nimport datetime\nimport decimal\nimport json\nimport os\nimport re\nimport sys\nimport zipfile\nfrom pathlib import Path\n\nMAX_ROWS = 2000\nMAX_COLUMNS = 40\nMAX_SHEETS = 12\nMAX_CELLS = 40000\nMAX_TEXT = 120000\n\ndef cell_text(value, number_format=\"\"):\n    if value is None:\n        return \"\"\n    if isinstance(value, datetime.datetime):\n        value = value.date().isoformat() if value.time() == datetime.time() else value.isoformat()\n    elif isinstance(value, (datetime.date, datetime.time)):\n        value = value.isoformat()\n    elif isinstance(value, bool):\n        value = \"TRUE\" if value else \"FALSE\"\n    elif isinstance(value, (int, float)):\n        n = decimal.Decimal(str(value))\n        if not n.is_finite() or abs(n) >= decimal.Decimal(\"1e18\"):\n            raise ValueError(\"Unsupported numeric value\")\n        if re.fullmatch(r\"0{2,18}\", number_format or \"\") and n == n.to_integral_value() and n >= 0:\n            value = str(int(n)).zfill(len(number_format))\n        else:\n            value = format(n, \"f\")\n    else:\n        value = str(value)\n    if any(ord(c) < 32 and c not in \"\\t\\r\\n\" for c in value):\n        raise ValueError(\"Invalid cell text\")\n    # Avoid injecting new table rows or delimiters through a cell.\n    value = re.sub(r\"[\\r\\n\\t]+\", \" \", value).strip()\n    if len(value) > 256 or \"|\" in value:\n        raise ValueError(\"Cell exceeds review bounds or contains a table delimiter\")\n    return value\n\ndef collect(name, rows, warnings):\n    result = []\n    for index, row in enumerate(rows, 1):\n        if index > MAX_ROWS or len(row) > MAX_COLUMNS:\n            raise ValueError(\"Worksheet exceeds row or column limit\")\n        values = list(row)\n        while values and not values[-1]:\n            values.pop()\n        result.append(values)\n    while result and not result[-1]:\n        result.pop()\n    return {\"name\":cell_text(name), \"rows\":result, \"warnings\":warnings}\n\ndef read_xlsx(path):\n    # Reject archive bombs, encrypted members and active or linked content\n    # before the spreadsheet library parses workbook XML.\n    with zipfile.ZipFile(path) as archive:\n        infos = archive.infolist()\n        if len(infos)>2000 or len({i.filename for i in infos})!=len(infos) or sum(i.file_size for i in infos)>40*1024*1024:\n            raise ValueError(\"Workbook archive limit\")\n        for item in infos:\n            name = item.filename.lower()\n            if item.flag_bits & 1 or item.file_size>16*1024*1024 or \"..\" in name.split(\"/\") or name.startswith(\"/\") or \"\\\\\" in name:\n                raise ValueError(\"Unsafe workbook archive\")\n            if any(part in name for part in (\"vbaproject\", \"/embeddings/\", \"/externallinks/\", \"/activex/\", \"connections.xml\")):\n                raise ValueError(\"Active or externally linked workbook not supported\")\n            if name.endswith((\".xml\",\".rels\")):\n                raw = archive.read(item)\n                if b\"<!DOCTYPE\" in raw.upper() or b\"<!ENTITY\" in raw.upper():\n                    raise ValueError(\"Unsafe XML\")\n    os.environ[\"OPENPYXL_LXML\"] = \"False\"\n    os.environ[\"OPENPYXL_DEFUSEDXML\"] = \"True\"\n    import defusedxml\n    import openpyxl\n    if not openpyxl.xml.DEFUSEDXML:\n        raise ValueError(\"Safe XML parser unavailable\")\n    cached = openpyxl.load_workbook(path, read_only=True, data_only=True, keep_links=False)\n    source = openpyxl.load_workbook(path, read_only=True, data_only=False, keep_links=False)\n    try:\n        if not 1 <= len(source.worksheets) <= MAX_SHEETS or source.sheetnames != cached.sheetnames:\n            raise ValueError(\"Workbook sheet limit\")\n        sheets = []\n        for sheet, values in zip(source.worksheets, cached.worksheets):\n            # Do not trust a truncated worksheet dimension declaration.\n            sheet.reset_dimensions()\n            values.reset_dimensions()\n            counts = {\"formulas\":0,\"missing\":0}\n            def rows():\n                from itertools import zip_longest\n                for original, stored in zip_longest(sheet.iter_rows(), values.iter_rows()):\n                    if original is None or stored is None or len(original)!=len(stored):\n                        raise ValueError(\"Workbook cell structure changed\")\n                    if len(original)>MAX_COLUMNS:\n                        raise ValueError(\"Worksheet column limit\")\n                    output=[]\n                    for a,b in zip(original,stored):\n                        if a.data_type==\"f\":\n                            counts[\"formulas\"]+=1\n                            if b.value is None or b.data_type==\"e\":\n                                counts[\"missing\"]+=1\n                                output.append(\"\")\n                                continue\n                        if b.data_type==\"e\":\n                            raise ValueError(\"Spreadsheet contains an error cell\")\n                        output.append(cell_text(b.value, getattr(b,\"number_format\",\"\")))\n                    yield output\n            item = collect(sheet.title, rows(), [])\n            if counts[\"formulas\"]:\n                item[\"warnings\"].append(\"Formula results are cached values only; formulas were not recalculated.\")\n            if counts[\"missing\"]:\n                item[\"warnings\"].append(str(counts[\"missing\"])+\" formulas have no usable cached result; verify the original workbook.\")\n                item[\"incomplete\"]=True\n            if sheet.sheet_state!=\"visible\":\n                item[\"warnings\"].append(\"Hidden worksheet; confirm whether it belongs in accounting review.\")\n                item[\"incomplete\"]=True\n            sheets.append(item)\n        return sheets\n    finally:\n        cached.close()\n        source.close()\n\ndef read_xls(path):\n    import xlrd\n    book = xlrd.open_workbook(str(path), on_demand=True, formatting_info=True)\n    try:\n        if not 1 <= book.nsheets <= MAX_SHEETS:\n            raise ValueError(\"Workbook sheet limit\")\n        sheets=[]\n        for i in range(book.nsheets):\n            sheet=book.sheet_by_index(i)\n            if sheet.nrows>MAX_ROWS or sheet.ncols>MAX_COLUMNS:\n                raise ValueError(\"Worksheet exceeds row or column limit\")\n            def rows():\n                for r in range(sheet.nrows):\n                    result=[]\n                    for c in range(sheet.ncols):\n                        cell=sheet.cell(r,c)\n                        if cell.ctype==xlrd.XL_CELL_ERROR:\n                            raise ValueError(\"Spreadsheet contains an error cell\")\n                        value=cell.value\n                        if cell.ctype==xlrd.XL_CELL_DATE:\n                            value=xlrd.xldate_as_datetime(value,book.datemode)\n                        elif cell.ctype==xlrd.XL_CELL_BOOLEAN:\n                            value=bool(value)\n                        elif cell.ctype in (xlrd.XL_CELL_EMPTY,xlrd.XL_CELL_BLANK):\n                            value=None\n                        fmt=\"\"\n                        if cell.ctype==xlrd.XL_CELL_NUMBER:\n                            fmt=book.format_map[book.xf_list[cell.xf_index].format_key].format_str\n                        result.append(cell_text(value,fmt))\n                    yield result\n            item=collect(sheet.name,rows(),[\"Legacy XLS values may be cached formula results. Verify them; formulas were not executed.\"])\n            # Legacy BIFF formula provenance is not reliably exposed by xlrd.\n            # Always require manual review before saving XLS suggestions.\n            item[\"incomplete\"]=True\n            sheets.append(item)\n            book.unload_sheet(i)\n        return sheets\n    finally:\n        book.release_resources()\n\ndef read_csv(path):\n    csv.field_size_limit(4096)\n    with path.open(\"r\",encoding=\"utf-8-sig\",newline=\"\") as stream:\n        return [collect(\"CSV\",([cell_text(c) for c in row] for row in csv.reader(stream,strict=True)),[])]\n\npath=Path(sys.argv[1])\noutput=Path(sys.argv[2])\nsheets={\".xlsx\":read_xlsx,\".xls\":read_xls,\".csv\":read_csv}[path.suffix](path)\nif sum(len(row) for sheet in sheets for row in sheet[\"rows\"])>MAX_CELLS:\n    raise ValueError(\"Workbook cell limit\")\nif sum(len(c) for sheet in sheets for row in sheet[\"rows\"] for c in row)>MAX_TEXT:\n    raise ValueError(\"Workbook text limit\")\nencoded=json.dumps(sheets,ensure_ascii=False)\nif len(encoded.encode())>2*1024*1024:\n    raise ValueError(\"Workbook output limit\")\noutput.write_text(encoded,encoding=\"utf-8\")\n"
+_SPREADSHEET_READER = r'''import csv
+import datetime
+import decimal
+import json
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+MAX_ROWS = 2000
+MAX_COLUMNS = 40
+MAX_SHEETS = 12
+MAX_CELLS = 40000
+MAX_TEXT = 120000
+
+def cell_text(value, number_format=""):
+    if value is None:
+        return ""
+    if isinstance(value, datetime.datetime):
+        value = value.date().isoformat() if value.time() == datetime.time() else value.isoformat()
+    elif isinstance(value, (datetime.date, datetime.time)):
+        value = value.isoformat()
+    elif isinstance(value, bool):
+        value = "TRUE" if value else "FALSE"
+    elif isinstance(value, (int, float)):
+        n = decimal.Decimal(str(value))
+        if not n.is_finite() or abs(n) >= decimal.Decimal("1e18"):
+            raise ValueError("Unsupported numeric value")
+        if re.fullmatch(r"0{2,18}", number_format or "") and n == n.to_integral_value() and n >= 0:
+            value = str(int(n)).zfill(len(number_format))
+        else:
+            value = format(n, "f")
+    else:
+        value = str(value)
+    if any(ord(c) < 32 and c not in "\t\r\n" for c in value):
+        raise ValueError("Invalid cell text")
+    # Avoid injecting new table rows or delimiters through a cell.
+    value = re.sub(r"[\r\n\t]+", " ", value).strip()
+    if len(value) > 256 or "|" in value:
+        raise ValueError("Cell exceeds review bounds or contains a table delimiter")
+    return value
+
+def collect(name, rows, warnings):
+    result = []
+    for index, row in enumerate(rows, 1):
+        if index > MAX_ROWS or len(row) > MAX_COLUMNS:
+            raise ValueError("Worksheet exceeds row or column limit")
+        values = list(row)
+        while values and not values[-1]:
+            values.pop()
+        result.append(values)
+    while result and not result[-1]:
+        result.pop()
+    return {"name":cell_text(name), "rows":result, "warnings":warnings}
+
+def read_xlsx(path):
+    # Reject archive bombs, encrypted members and active or linked content
+    # before the spreadsheet library parses workbook XML.
+    with zipfile.ZipFile(path) as archive:
+        infos = archive.infolist()
+        if len(infos)>2000 or len({i.filename for i in infos})!=len(infos) or sum(i.file_size for i in infos)>40*1024*1024:
+            raise ValueError("Workbook archive limit")
+        for item in infos:
+            name = item.filename.lower()
+            if item.flag_bits & 1 or item.file_size>16*1024*1024 or ".." in name.split("/") or name.startswith("/") or "\\" in name:
+                raise ValueError("Unsafe workbook archive")
+            if any(part in name for part in ("vbaproject", "/embeddings/", "/externallinks/", "/activex/", "connections.xml")):
+                raise ValueError("Active or externally linked workbook not supported")
+            if name.endswith((".xml",".rels")):
+                raw = archive.read(item)
+                if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
+                    raise ValueError("Unsafe XML")
+    os.environ["OPENPYXL_LXML"] = "False"
+    os.environ["OPENPYXL_DEFUSEDXML"] = "True"
+    import defusedxml
+    import openpyxl
+    if not openpyxl.xml.DEFUSEDXML:
+        raise ValueError("Safe XML parser unavailable")
+    cached = openpyxl.load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    source = openpyxl.load_workbook(path, read_only=True, data_only=False, keep_links=False)
+    try:
+        if not 1 <= len(source.worksheets) <= MAX_SHEETS or source.sheetnames != cached.sheetnames:
+            raise ValueError("Workbook sheet limit")
+        sheets = []
+        for sheet, values in zip(source.worksheets, cached.worksheets):
+            # Do not trust a truncated worksheet dimension declaration.
+            sheet.reset_dimensions()
+            values.reset_dimensions()
+            counts = {"formulas":0,"missing":0}
+            def rows():
+                from itertools import zip_longest
+                for original, stored in zip_longest(sheet.iter_rows(), values.iter_rows()):
+                    if original is None or stored is None or len(original)!=len(stored):
+                        raise ValueError("Workbook cell structure changed")
+                    if len(original)>MAX_COLUMNS:
+                        raise ValueError("Worksheet column limit")
+                    output=[]
+                    for a,b in zip(original,stored):
+                        if a.data_type=="f":
+                            counts["formulas"]+=1
+                            if b.value is None or b.data_type=="e":
+                                counts["missing"]+=1
+                                output.append("")
+                                continue
+                        if b.data_type=="e":
+                            raise ValueError("Spreadsheet contains an error cell")
+                        output.append(cell_text(b.value, getattr(b,"number_format","")))
+                    yield output
+            item = collect(sheet.title, rows(), [])
+            if counts["formulas"]:
+                item["warnings"].append("Formula results are cached values only; formulas were not recalculated.")
+            if counts["missing"]:
+                item["warnings"].append(str(counts["missing"])+" formulas have no usable cached result; verify the original workbook.")
+                item["incomplete"]=True
+            if sheet.sheet_state!="visible":
+                item["warnings"].append("Hidden worksheet; confirm whether it belongs in accounting review.")
+                item["incomplete"]=True
+            sheets.append(item)
+        return sheets
+    finally:
+        cached.close()
+        source.close()
+
+def read_xls(path):
+    import xlrd
+    book = xlrd.open_workbook(str(path), on_demand=True, formatting_info=True)
+    try:
+        if not 1 <= book.nsheets <= MAX_SHEETS:
+            raise ValueError("Workbook sheet limit")
+        sheets=[]
+        for i in range(book.nsheets):
+            sheet=book.sheet_by_index(i)
+            if sheet.nrows>MAX_ROWS or sheet.ncols>MAX_COLUMNS:
+                raise ValueError("Worksheet exceeds row or column limit")
+            def rows():
+                for r in range(sheet.nrows):
+                    result=[]
+                    for c in range(sheet.ncols):
+                        cell=sheet.cell(r,c)
+                        if cell.ctype==xlrd.XL_CELL_ERROR:
+                            raise ValueError("Spreadsheet contains an error cell")
+                        value=cell.value
+                        if cell.ctype==xlrd.XL_CELL_DATE:
+                            value=xlrd.xldate_as_datetime(value,book.datemode)
+                        elif cell.ctype==xlrd.XL_CELL_BOOLEAN:
+                            value=bool(value)
+                        elif cell.ctype in (xlrd.XL_CELL_EMPTY,xlrd.XL_CELL_BLANK):
+                            value=None
+                        fmt=""
+                        if cell.ctype==xlrd.XL_CELL_NUMBER:
+                            fmt=book.format_map[book.xf_list[cell.xf_index].format_key].format_str
+                        result.append(cell_text(value,fmt))
+                    yield result
+            item=collect(sheet.name,rows(),["Legacy XLS values may be cached formula results. Verify them; formulas were not executed."])
+            # Legacy BIFF formula provenance is not reliably exposed by xlrd.
+            # Always require manual review before saving XLS suggestions.
+            item["incomplete"]=True
+            sheets.append(item)
+            book.unload_sheet(i)
+        return sheets
+    finally:
+        book.release_resources()
+
+def read_csv(path):
+    csv.field_size_limit(4096)
+    with path.open("r",encoding="utf-8-sig",newline="") as stream:
+        return [collect("CSV",([cell_text(c) for c in row] for row in csv.reader(stream,strict=True)),[])]
+
+path=Path(sys.argv[1])
+output=Path(sys.argv[2])
+sheets={".xlsx":read_xlsx,".xls":read_xls,".csv":read_csv}[path.suffix](path)
+if sum(len(row) for sheet in sheets for row in sheet["rows"])>MAX_CELLS:
+    raise ValueError("Workbook cell limit")
+if sum(len(c) for sheet in sheets for row in sheet["rows"] for c in row)>MAX_TEXT:
+    raise ValueError("Workbook text limit")
+encoded=json.dumps(sheets,ensure_ascii=False)
+if len(encoded.encode())>2*1024*1024:
+    raise ValueError("Workbook output limit")
+output.write_text(encoded,encoding="utf-8")
+'''
 
 
 def _sheet_text(rows):
@@ -155,6 +335,48 @@ def _sheet_text(rows):
     return "\n".join(lines)
 
 
+def _worksheet_review(text, name):
+    """Recognize explicit table formats even when an export omits a page title.
+
+    Header-only guesses are restricted to explicit movement labels. A generic
+    debit/credit ledger is not treated as a bank account without a bank title.
+    """
+    review=review_text(text,full_document=True)
+    if review["suggested_type"]!="Other Documents":
+        return review
+    from .document_types import CATALOG
+    from .statement_rows import _header, _split, ALIASES as ROW_ALIASES
+    title=" ".join(name.casefold().split())
+    kinds=set()
+    for line in text.splitlines():
+        if "|" not in line:
+            continue
+        cells=_split(line)
+        printed={" ".join(c.casefold().split()) for c in cells}
+        for kind, required in (("Bank Statement", {"Date","Description","Withdrawal","Deposit"}),
+                               ("Credit Card Statement", {"Date","Description","Charge","Credit/Payment"}),
+                               ("Invoice (direction unverified)", {"Description","Amount"})):
+            allowed=set(CATALOG[kind][1]) & set(ROW_ALIASES)
+            header=_header(cells,allowed,kind)
+            if not header or not required<=set(header):
+                continue
+            if kind=="Bank Statement":
+                explicit=bool(printed & {"withdrawal","withdrawals","withdrawal amount","money out","paid out"}) and bool(printed & {"deposit","deposits","deposit amount","money in","paid in"})
+                if explicit or title in ("bank statement","bank transactions","checking account statement","savings account statement"):
+                    kinds.add(kind)
+            elif kind=="Credit Card Statement":
+                kinds.add(kind)
+            elif title in ("invoice","sales invoice","purchase invoice","vendor bill","supplier invoice"):
+                kinds.add(kind)
+    if len(kinds)==1:
+        kind=kinds.pop()
+        review=review_text(text,selected_kind=kind,full_document=True)
+        review["type_selected_by_operator"]=False
+        review["classification"]={"category":"Accounting & Bookkeeping","document_type":kind,
+                                  "confidence":"Needs Review","reason":"Explicit worksheet columns; verify statement or invoice identity."}
+    return review
+
+
 def _extract_spreadsheet(data, ext, runner):
     if ext not in (".xlsx",".xls",".csv"):
         raise ValueError("Unsupported spreadsheet format")
@@ -192,7 +414,7 @@ def _extract_spreadsheet(data, ext, runner):
         report.append({"page":index,"method":"Spreadsheet cells","readable":readable,
                        "characters":len(text),"sheet":name,"rows":sum(bool(row) for row in rows)})
         if readable:
-            review=review_text(text,full_document=True)
+            review=_worksheet_review(text,name)
             review.pop("review_catalog",None)
             if warnings:
                 review["field_review_notes"]["Spreadsheet review"]=warnings

@@ -129,3 +129,32 @@ class FullOCRTests(unittest.TestCase):
         result=extract_full(b"PK\x03\x04sample",language="eng",runner=runner,spreadsheet_format=".xlsx")
         self.assertFalse(result["all_pages_readable"])
         self.assertIn("Spreadsheet review",result["review"]["field_review_notes"])
+
+
+    def test_header_only_bank_export_is_not_a_generic_ledger(self):
+        from abenext_connect.intelligence.full_extract import _worksheet_review
+        text="Date | Description | Withdrawal | Deposit | Balance\n2026-03-01 | Deposit from customer | | 20.00 | 120.00"
+        result=_worksheet_review(text,"CSV")
+        self.assertEqual(result["suggested_type"],"Bank Statement")
+        self.assertFalse(result["type_selected_by_operator"])
+        self.assertEqual(len(result["row_candidates"]["rows"]),1)
+        ledger=text.replace("Withdrawal","Debit").replace("Deposit |","Credit |")
+        self.assertEqual(_worksheet_review(ledger,"Ledger")["suggested_type"],"Other Documents")
+
+    def test_scanned_pdf_uses_layout_preserving_image_ocr(self):
+        calls=[]
+        def runner(program,args,directory):
+            calls.append(program)
+            if program=="pdfinfo":
+                (Path(directory)/"pdfinfo.txt").write_text("Pages: 1\nEncrypted: no\n")
+            elif program=="pdftotext":
+                Path(args[-1]).write_text("")
+            elif program=="pdftoppm":
+                Path(args[-1]+".png").write_bytes(b"sample")
+            elif program=="tesseract":
+                self.assertIn("preserve_interword_spaces=1",args)
+                Path(args[1]+".txt").write_text("Invoice\nInvoice No: 001\nBill To: Example Customer\nTotal: 10.00")
+        result=extract_full(b"%PDF-1.7",language="eng",runner=runner)
+        self.assertEqual(calls,["clamscan","pdfinfo","pdftotext","pdftoppm","tesseract"])
+        self.assertEqual(result["pages"][0]["method"],"OCR")
+        self.assertEqual(result["review"]["field_candidates"]["Reference"],"001")
