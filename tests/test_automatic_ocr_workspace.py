@@ -66,3 +66,16 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn("policy.require_ocr_review_state, doc.ocr_status, ready", upload)
         self.assertIn("policy.require_ocr_review_state, doc.ocr_status, True", approvals)
         self.assertIn("ocrPending || screeningRejected", script)
+
+
+    def test_initial_background_save_preserves_revision_and_ui_mapping(self):
+        worker = (ROOT / "intelligence/ocr_jobs.py").read_text()
+        lookup = (ROOT / "intelligence/master_lookup.py").read_text()
+        script = (ROOT / "public/connect/document-review.js").read_text()
+        self.assertIn("policy.initial_ocr_review(", worker)
+        self.assertIn('persisted["auto_saved_revision"] = revision+1', worker)
+        self.assertIn('"review_revision": revision+1', worker)
+        self.assertIn("policy.is_initial_ocr_saved(", lookup)
+        self.assertIn('rpc("open_document",{name})', script)
+        self.assertIn("initialMappingDraft()", script)
+        self.assertIn("Your local edits are unchanged", script)

@@ -135,3 +135,52 @@ def require_ocr_review_state(state, ready=False):
         raise ValueError("Wait for automatic OCR to finish before saving or submitting.")
     if ready and state == "Screening rejected":
         raise ValueError("Screening rejected this original. It cannot be submitted for approval.")
+
+
+def initial_ocr_review(saved, status, revision, recycled, source_digest, evidence):
+    """Build a draft, never an approval, from complete screened OCR of a blank upload."""
+    if (status != "Draft" or type(revision) is not int or revision != 0 or recycled
+            or not isinstance(evidence, dict)):
+        return None
+    try:
+        if json.loads(saved) != empty_review():
+            return None
+        if (evidence.get("revision") != revision or evidence.get("source_digest") != source_digest
+                or evidence.get("screening") != "No threat reported by local scanner"
+                or evidence.get("preview_only") is not False
+                or evidence.get("all_pages_readable") is not True
+                or type(evidence.get("page_count")) is not int
+                or not 1 <= evidence["page_count"] <= 12
+                or evidence.get("processed_pages") != evidence["page_count"]):
+            return None
+        review = evidence["review"]
+        kind = review["suggested_type"]
+        fields, columns, _ = CATALOG[kind]
+        candidates = review["field_candidates"]
+        rows = review["row_candidates"]["rows"]
+        # The OCR pipeline supplies suggestions, not provider IDs.
+        if not isinstance(candidates, dict) or not set(candidates) <= set(fields):
+            return None
+        if candidates.get("Party") or any(row.get(key) for row in rows
+                for key in ("QuickBooks Account", "QuickBooks Item/Account", "Linked Transaction", "Match Status")):
+            return None
+        clean = normalize_review(kind, {key: candidates.get(key, "") for key in fields}, rows)
+        if not any(clean["fields"].values()) and not clean["rows"]:
+            return None
+        return clean
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return None
+
+
+def is_initial_ocr_saved(status, revision, source_digest, encoded):
+    """Only the first automatically populated revision may receive initial mapping suggestions."""
+    if status != "Draft" or type(revision) is not int or revision != 1:
+        return False
+    try:
+        data = json.loads(encoded)
+        return (data.get("auto_saved_revision") == revision and data.get("revision") == revision
+                and data.get("extraction_revision") == 0 and data.get("source_digest") == source_digest
+                and data.get("preview_only") is False
+                and data.get("screening") == "No threat reported by local scanner")
+    except (TypeError, ValueError, AttributeError):
+        return False

@@ -194,7 +194,27 @@ def run_job(draft_name, token, revision, language, mode="preview"):
         current = frappe.get_doc(drafts.DOCTYPE, draft_name)
         if not _fresh(current, token, revision) or current.ocr_status != "Processing" or not _recent(current):
             return
-        _set(current.name, {"ocr_status":status, "ocr_result":encoded, "ocr_token":""})
+        values = {"ocr_status":status, "ocr_result":encoded, "ocr_token":""}
+        # The original job token, configuration and revision are fenced above.
+        # Save only a pristine upload; all reviewed data and approvals stay manual.
+        if status == "Suggestions ready" and mode == "full":
+            initial = policy.initial_ocr_review(current.review_payload, current.review_status,
+                int(current.review_revision or 0), bool(current.get("library_recycled_at")),
+                current.content_digest, payload)
+            if initial is not None:
+                saved = json.dumps(initial, ensure_ascii=False)
+                carried = policy.carry_ocr_evidence(status, encoded, current.content_digest, revision, revision+1)
+                if carried["ocr_result"]:
+                    persisted = json.loads(carried["ocr_result"])
+                    persisted["auto_saved_revision"] = revision+1
+                    retained = json.dumps(persisted, ensure_ascii=False)
+                    if len(retained.encode()) <= policy.MAX_PAYLOAD:
+                        from .history_api import record
+                        record(current, "Review version", "Previous blank upload", current.review_payload, revision)
+                        record(current, "Review version", "Automatically saved unreviewed OCR suggestions", saved, revision+1)
+                        values.update({"document_type": initial["kind"], "review_payload": saved,
+                                       "review_revision": revision+1, "ocr_result": retained})
+        _set(current.name, values)
         frappe.db.commit()
 
 

@@ -124,7 +124,9 @@ def statement_accounts(name, snapshot, kind, values, rows):
     from . import approval_api as approvals, approval_policy as rules, draft_policy as policy
     from .statement_mapping import suggest_accounts, restore_row_positions
     doc = drafts._doc(name)
-    if int(doc.review_revision or 0) != 0 or doc.review_status != "Draft":
+    revision = int(doc.review_revision or 0)
+    if doc.review_status != "Draft" or (revision != 0 and not policy.is_initial_ocr_saved(
+            doc.review_status, revision, doc.content_digest, doc.ocr_result)):
         return {"matches": [], "posting_enabled": False}
     clean = drafts._validate(policy.normalize_review, kind, values, rows)
     if kind not in ("Bank Statement", "Credit Card Statement"):

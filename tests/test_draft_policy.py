@@ -3,6 +3,7 @@ import json
 import unittest
 from abenext_connect.intelligence.draft_policy import (
     validate_original, empty_review, normalize_review, draft_key, require_revision, carry_ocr_evidence, expired_ocr_state, require_ocr_review_state,
+    initial_ocr_review, is_initial_ocr_saved,
 )
 from abenext_connect.intelligence.document_types import CATALOG
 
@@ -98,3 +99,40 @@ class DraftTests(unittest.TestCase):
         require_ocr_review_state("Screening rejected", False)
         with self.assertRaises(ValueError):
             require_ocr_review_state("Screening rejected", True)
+
+
+    def test_initial_ocr_review_saves_only_structured_suggestions(self):
+        row = dict.fromkeys(CATALOG["Bank Statement"][1], "")
+        row.update({"Description": "Receipt", "Date": "2026-03-01", "Deposit": "10.00"})
+        evidence = {"revision": 0, "source_digest": "a"*64, "preview_only": False,
+                    "screening": "No threat reported by local scanner", "all_pages_readable": True,
+                    "page_count": 2, "processed_pages": 2,
+                    "review": {"suggested_type": "Bank Statement", "field_candidates": {"Institution": "Example Bank"},
+                               "row_candidates": {"rows": [row], "skipped": 0}}}
+        blank = json.dumps(empty_review())
+        result = initial_ocr_review(blank, "Draft", 0, False, "a"*64, evidence)
+        self.assertEqual(result["kind"], "Bank Statement")
+        self.assertEqual(result["fields"]["Currency"], "")
+        self.assertEqual(result["rows"], [row])
+        for args in ((blank, "Pending Approval", 0, False, "a"*64, evidence),
+                     (blank, "Draft", 1, False, "a"*64, evidence),
+                     (blank, "Draft", 0, True, "a"*64, evidence),
+                     (blank, "Draft", 0, False, "b"*64, evidence),
+                     (json.dumps(result), "Draft", 0, False, "a"*64, evidence),
+                     (blank, "Draft", 0, False, "a"*64, dict(evidence, preview_only=True)),
+                     (blank, "Draft", 0, False, "a"*64, dict(evidence, all_pages_readable=False)),
+                     (blank, "Draft", 0, False, "a"*64, dict(evidence, processed_pages=1))):
+            self.assertIsNone(initial_ocr_review(*args))
+        row["QuickBooks Account"] = "unverified"
+        self.assertIsNone(initial_ocr_review(blank, "Draft", 0, False, "a"*64, evidence))
+
+    def test_initial_ocr_saved_revision_is_not_a_manual_review(self):
+        evidence = {"revision": 1, "extraction_revision": 0, "auto_saved_revision": 1,
+                    "source_digest": "a"*64, "preview_only": False,
+                    "screening": "No threat reported by local scanner"}
+        encoded = json.dumps(evidence)
+        self.assertTrue(is_initial_ocr_saved("Draft", 1, "a"*64, encoded))
+        self.assertFalse(is_initial_ocr_saved("Draft", 2, "a"*64, encoded))
+        self.assertFalse(is_initial_ocr_saved("Ready for review", 1, "a"*64, encoded))
+        self.assertFalse(is_initial_ocr_saved("Draft", 1, "b"*64, encoded))
+        self.assertFalse(is_initial_ocr_saved("Draft", 1, "a"*64, "{}"))

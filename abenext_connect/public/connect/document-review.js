@@ -6,6 +6,8 @@
   const base = "/api/method/abenext_connect.intelligence.draft_api.";
   let active = null, busy = false, dirty = false, originalBlob = null, previewUrl = null, ocrResult = null, workerEnabled = false;
   let ocrState = "", ocrTimer = null, previewTimer = null, previewPending = false, previewGeneration = 0, pageUrl = null, pageNumber = 1, pageCount = 1, appliedResult = null, appliedSnapshot = null;
+  let initialOCRSaved = false;
+  function initialMappingDraft(){return !!active&&active.status==="Draft"&&(active.revision===0||(active.revision===1&&initialOCRSaved));}
   const ocrBase = "/api/method/abenext_connect.intelligence.ocr_jobs.";
   const assistBase = "/api/method/abenext_connect.intelligence.assist_api.";
   const statementBase = "/api/method/abenext_connect.finance.statement_check_api.";
@@ -141,7 +143,7 @@
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
     if(el("review-new-party").open)el("review-new-party").close();
     if(pageUrl) URL.revokeObjectURL(pageUrl);
-    pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; ocrState="";
+    pageUrl=null; pageNumber=1; pageCount=1; appliedResult=null; appliedSnapshot=null; initialOCRSaved=false; ocrState="";
     active = null; dirty = false; originalBlob = null; ocrResult = null; workerEnabled = false;autoOCRRetries=0;
     el("ocr-status").textContent = "Not run"; el("master-results").replaceChildren(); el("master-status").textContent = ""; el("mapping-results").replaceChildren(); el("mapping-status").textContent="";
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -284,7 +286,7 @@
         // select an exact candidate after an operator selects the type.
         if(kind===k&&partySearchName(k,true)===printed){
           const select=picker.querySelector("select");
-          if(!select.value&&active.revision===0&&active.status==="Draft"&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot){
+          if(!select.value&&initialMappingDraft()&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot){
             if(!Array.from(select.options).some(o=>o.value===exact[0].list_id))select.append(new Option(exact[0].name,exact[0].list_id));
             const wasAutomatic=appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot;
             select.value=exact[0].list_id;dirty=true;
@@ -945,7 +947,7 @@
       if(result.count&&!await window.ConnectUI.confirm(duplicateMessage(result)+" Continue marking ready?"))return;
     }
     const doc=await rpc("save",{name:active.name,expected_revision:active.revision,...draft,ready},true);
-    active=doc; dirty=false; ocrResult=null; appliedSnapshot=null; appliedResult=null; el("review-state").textContent=doc.status;
+    active=doc; dirty=false; ocrResult=null; initialOCRSaved=false; appliedSnapshot=null; appliedResult=null; el("review-state").textContent=doc.status;
     await refreshOCR();
     el("doc-save-status").textContent="Saved revision "+doc.revision+". No transaction posted.";
     await refresh(doc.name);
@@ -977,6 +979,24 @@
     workerEnabled=data.worker_enabled===true&&data.full_enabled===true;
     ocrState=data.status;
     ocrResult=data.result?.review || null;
+    const autoRevision=data.result?.auto_saved_revision;
+    initialOCRSaved=autoRevision===1&&data.result?.revision===1;
+    // A background save advances the revision. Reload only an untouched
+    // browser draft; retain local operator edits and let the revision fence
+    // prevent a stale save.
+    if(initialOCRSaved&&active.revision===0&&active.status==="Draft"){
+      if(dirty&&!(appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot)){
+        el("review-notice").textContent="OCR saved a newer draft. Your local edits are unchanged; reopen before saving.";
+      }else{
+        const latest=await rpc("open_document",{name});
+        if(active?.name!==name)return;
+        if(latest.revision===autoRevision&&latest.status==="Draft"){
+          active=latest;dirty=false;appliedResult=null;appliedSnapshot=null;
+          render(latest.review.kind,latest.review.fields,latest.review.rows);
+          el("review-state").textContent=latest.status;
+        }
+      }
+    }
     const counts=ocrResult?.row_candidates;
     const extractedCount=Object.values(ocrResult?.field_candidates||{}).filter(Boolean).length;
     el("ocr-status").textContent=(data.status==="Suggestions ready"&&ocrResult?"Suggestions ready · "+extractedCount+" fields":data.status)+(data.result?.preview_only===false ? " · "+data.result.processed_pages+"/"+data.result.page_count+" pages processed · "+(data.result.all_pages_readable?"All pages readable":"Manual review: unreadable pages")+" · "+data.result.screening : "")+(counts ? " · "+counts.rows.length+" candidate rows · "+counts.skipped+" skipped" : "")+(workerEnabled ? "" : " · Verified OCR worker disabled");
@@ -998,7 +1018,14 @@
       }
     }
     const unchangedSuggestion=active.revision===0&&active.status==="Draft"&&appliedSnapshot!==null&&JSON.stringify(payload())===appliedSnapshot&&JSON.stringify(ocrResult)!==JSON.stringify(appliedResult);
-    if(ocrResult&&(pristine||unchangedSuggestion)){
+    if(initialOCRSaved&&active.revision===1&&active.status==="Draft"&&!dirty&&!appliedResult&&ocrResult){
+      appliedResult=ocrResult;appliedSnapshot=JSON.stringify(payload());
+      el("review-classification").textContent=ocrResult.classification.category+" · "+ocrResult.classification.reason;
+      const hints=Object.entries(ocrResult.field_review_notes||{}).map(([field,values])=>field+": "+values.join(" / "));
+      el("review-notice").textContent="OCR suggestions saved automatically as a draft. Verify all values and "+(counts?.skipped||0)+" skipped rows before approval."+(hints.length?" Confirm printed values: "+hints.join(" · "):"");
+      el("doc-save-status").textContent="OCR draft saved · Revision "+active.revision+". No transaction posted.";
+      if(el("master-snapshot").value)await populateMasterOptions();
+    }else if(ocrResult&&(pristine||unchangedSuggestion)){
       applyOCR();
       if(el("master-snapshot").value)await populateMasterOptions();
     }
@@ -1035,7 +1062,7 @@
   }
   function normalizedPartyName(value){return String(value||"").normalize("NFC").replace(/[\u2018\u2019\u0092]/g,"\x27").trim().toLowerCase().replace(/\s+/g," ");}
   async function autoResolveInvoiceDirection(){
-    if(!active||active.revision!==0||active.status!=="Draft"||el("accounting-type").value!=="Invoice (direction unverified)"||appliedSnapshot===null||JSON.stringify(payload())!==appliedSnapshot)return;
+    if(!initialMappingDraft()||el("accounting-type").value!=="Invoice (direction unverified)"||appliedSnapshot===null||JSON.stringify(payload())!==appliedSnapshot)return;
     const customer=partySearchName("Customer",true),vendor=partySearchName("Vendor",true);
     if(customer.length<2||vendor.length<2)return;
     const own=new Set((companyNames.get(active.configuration)||[]).map(normalizedPartyName).filter(Boolean));
@@ -1108,7 +1135,7 @@
     controls();
   }
   async function suggestStatementAccounts(){
-    if(!active||active.revision!==0||active.status!=="Draft"||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value))return;
+    if(!initialMappingDraft()||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value))return;
     const before=JSON.stringify(payload()),name=active.name,snapshot=el("master-snapshot").value;
     if(!snapshot||appliedSnapshot===null||before!==appliedSnapshot)return;
     const result=await rpc("statement_accounts",{name,snapshot,...payload()},true,masterBase);
@@ -1124,7 +1151,7 @@
     if(count){dirty=true;appliedSnapshot=JSON.stringify(payload());el("review-notice").textContent+=" · "+count+" account suggestions from consistent approved history (latest 50 reviews). Verify before saving.";controls();}
   }
   async function suggestExactItems(){
-    if(!active||active.revision!==0||active.status!=="Draft"||!el("master-snapshot").value||!["Sales Invoice","Vendor Bill"].includes(el("accounting-type").value))return;
+    if(!initialMappingDraft()||!el("master-snapshot").value||!["Sales Invoice","Vendor Bill"].includes(el("accounting-type").value))return;
     const snapshot=el("master-snapshot").value,name=active.name,kind=el("accounting-type").value;
     const pending=Array.from(el("accounting-rows").rows).map(row=>({row,description:rowValue(row,"Description").trim(),select:row.querySelector('td[data-column="QuickBooks Item/Account"] select')})).filter(r=>r.description.length>0&&r.description.length<=140&&r.select&&!r.select.value&&!rowValue(r.row,"QuickBooks Account"));
     if(!pending.length)return;
