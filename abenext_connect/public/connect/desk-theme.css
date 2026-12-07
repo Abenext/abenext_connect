@@ -542,3 +542,5 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .qb-transaction-lines input.review-row-description{font-weight:500}
 #review-app .qb-transaction-lines button.review-row-remove{min-width:30px;min-height:30px;padding:2px 8px;font-size:18px;line-height:22px;color:#a43542}
 #review-app .qb-transaction-lines .accounting-table td:last-child{width:42px;text-align:center}
+
+#review-app .review-transaction-candidate{display:block;font-size:11px;line-height:1.3;color:#667085;margin-top:3px;font-weight:400;overflow-wrap:anywhere}

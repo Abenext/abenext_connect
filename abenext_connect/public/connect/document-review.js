@@ -1302,11 +1302,21 @@
     controls();
   }
   async function suggestStatementAccounts(){
-    if(!initialMappingDraft()||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value))return;
+    if(!active||!["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value))return;
     const before=JSON.stringify(payload()),name=active.name,snapshot=el("master-snapshot").value;
-    if(!snapshot||appliedSnapshot===null||before!==appliedSnapshot)return;
+    if(!snapshot)return;
+    const allowAutomatic=initialMappingDraft()&&appliedSnapshot!==null&&before===appliedSnapshot;
     const result=await rpc("statement_accounts",{name,snapshot,...payload()},true,masterBase);
     if(active?.name!==name||el("master-snapshot").value!==snapshot||JSON.stringify(payload())!==before)return;
+    for(const candidate of result.transaction_candidates||[]){
+      const row=el("accounting-rows").rows[candidate.row],cell=row?.querySelector('td[data-column="Description"]');
+      if(!cell)continue;
+      cell.querySelector(".review-transaction-candidate")?.remove();
+      const label=document.createElement("small");label.className="review-transaction-candidate";
+      const party=candidate.party_count===1?candidate.party_candidates[0].kind+": "+candidate.party_candidates[0].name:candidate.party_count>1?"Multiple party candidates":"";
+      label.textContent=candidate.transaction_type+(party?" · "+party:"");label.title="Review suggestion only; does not assign an account or confirm a QuickBooks transaction.";cell.append(label);
+    }
+    if(!allowAutomatic)return;
     let count=0;
     for(const match of result.matches){
       const row=el("accounting-rows").rows[match.row];
@@ -1409,8 +1419,8 @@
     showBalance(result.balance);
     const box=el("statement-results"),table=document.createElement("table");table.className="accounting-table";
     const head=document.createElement("tr");
-    for(const label of ["Row","Date","Description","Amount","Candidate status","Register IDs"]){const th=document.createElement("th");th.textContent=label;head.append(th);}table.append(head);
-    for(const row of result.comparison.rows){const tr=document.createElement("tr");for(const value of [row.row,row.date,row.description,row.amount,row.status,row.candidate_ids.join(", ")]){const td=document.createElement("td");td.textContent=value;tr.append(td);}table.append(tr);}
+    for(const label of ["Row","Date","Description","Amount","Candidate status","Register IDs","Account candidate"]){const th=document.createElement("th");th.textContent=label;head.append(th);}table.append(head);
+    for(const row of result.comparison.rows){const tr=document.createElement("tr");for(const value of [row.row,row.date,row.description,row.amount,row.status,row.candidate_ids.join(", "),row.counter_account_candidate?.name||"—"]){const td=document.createElement("td");td.textContent=value;tr.append(td);}table.append(tr);}
     const p=document.createElement("p");p.textContent=result.evidence+" · "+Object.entries(result.comparison.counts).map(([k,v])=>k+": "+v).join(" · ");box.replaceChildren(p,table);
   }
   async function refreshStatementHistory(selected=""){

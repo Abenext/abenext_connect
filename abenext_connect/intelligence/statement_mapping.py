@@ -105,3 +105,58 @@ def explicit_bank_fee(kind, row, records, provider):
     if sum(r.get(id_key)==account[id_key] for r in records if r.get("kind")=="Account" and r.get("active") is True)!=1:
         return None
     return {"list_id": account[id_key], "name": account["name"]}
+
+
+def transaction_candidates(payload, records, provider):
+    """Describe statement evidence, without mapping a party to an account.
+
+    A full exact master name within a description is a review candidate only.
+    A transfer label does not prove that both accounts belong to the company.
+    """
+    import re
+    kind=payload["kind"]
+    if kind not in ("Bank Statement","Credit Card Statement") or provider not in ("Desktop","Online"):
+        return []
+    id_key="id" if provider=="Online" else "list_id"
+    def canonical(value):
+        return normalized(value.replace("\u0092","'").replace("\u2019","'").replace("\u2018","'"))
+    parties=[]
+    for record in records:
+        if record.get("kind") not in ("Customer","Vendor") or record.get("active") is not True or not record.get(id_key):
+            continue
+        try:
+            name=canonical(record["name"])
+        except (ValueError,TypeError,AttributeError):
+            continue
+        # Avoid matching short/common abbreviations inside unrelated words.
+        if len(name)>=6 and sum(ch.isalnum() for ch in name)>=6:
+            parties.append((name,record))
+    result=[]
+    for index,row in enumerate(payload["rows"]):
+        key=row_key(kind,row)
+        if not key:
+            continue
+        desc=canonical(row["Description"])
+        direction=key[1]
+        if explicit_bank_fee(kind,row,records,provider):
+            label="Bank fee"
+        elif re.search(r"\b(?:reversal|refund|chargeback|returned payment)\b",desc):
+            label="Refund / reversal candidate"
+        elif re.search(r"\b(?:online banking transfer|internal transfer|account transfer|transfer (?:from|to)|wire (?:transfer|type)|ach transfer)\b",desc):
+            label="Transfer candidate"
+        elif kind=="Credit Card Statement" and direction=="-" and re.search(r"\b(?:payment|autopay)\b",desc):
+            label="Card payment candidate"
+        elif kind=="Credit Card Statement":
+            label="Card charge" if direction=="+" else "Card credit"
+        else:
+            label="Receipt candidate" if direction=="+" else "Payment candidate"
+        matches=[]
+        for name,record in parties:
+            if re.search(r"(?<!\w)"+re.escape(name)+r"(?!\w)",desc):
+                matches.append({"kind":record["kind"],"name":record["name"],"list_id":record[id_key]})
+        # A named customer/vendor does not determine invoice, bill, expense,
+        # transfer or revenue treatment. Return no inferred posting account.
+        result.append({"row":index,"transaction_type":label,
+                       "party_candidates":matches[:5],"party_count":len(matches),
+                       "review_required":True})
+    return result

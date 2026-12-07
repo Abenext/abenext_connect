@@ -54,3 +54,40 @@ class StatementTests(unittest.TestCase):
         for provider, account in (("Desktop", "2"), ("Online", "3"), ("Other", "2")):
             with self.assertRaises(ValueError):
                 r.parse_register(csv, account, "USD", provider)
+
+
+    def test_section_order_without_running_balances(self):
+        p=sample()
+        for row in p["rows"]:
+            row["Balance"]=""
+        p["rows"].reverse()
+        result=r.statement(p)
+        self.assertTrue(result["balanced"])
+        self.assertEqual(result["movements"][0]["date"],"2026-12-02")
+        p=sample()
+        p["rows"].reverse()
+        with self.assertRaises(ValueError):
+            r.statement(p)
+
+    def test_extended_register_counter_account_is_review_only(self):
+        s=r.statement(sample())
+        csv="TxnID,AccountListID,Date,Currency,Reference,Amount,Description,CounterAccountListID\n80000-1,80000-A,2026-12-01,USD,A,30,Receipt,80000-C\n80000-2,80000-A,2026-12-02,USD,B,-10,Fee,80000-F"
+        rows=r.parse_register(csv,"80000-A","USD")
+        result=r.compare(s,rows,{"80000-C":"Sales receipts"})
+        self.assertEqual(result["rows"][0]["counter_account_candidate"]["name"],"Sales receipts")
+        self.assertNotIn("counter_account_candidate",result["rows"][1])
+        self.assertFalse(result["posting_enabled"])
+        self.assertFalse(result["provider_verified"])
+        s["movements"].append(dict(s["movements"][0],row=3))
+        self.assertNotIn("counter_account_candidate",r.compare(s,rows,{"80000-C":"Sales receipts"})["rows"][0])
+        with self.assertRaises(ValueError):
+            r.parse_register(csv.replace("80000-C","80000-A"),"80000-A","USD")
+
+    def test_description_candidate_never_overrides_conflicting_reference(self):
+        s=r.statement(sample())
+        rows=[{"txn_id":"80000-1","date":"2026-12-01","amount":"30.00","reference":"DIFFERENT","description":"Receipt","counter_account":"80000-C"}]
+        result=r.compare(s,rows,{"80000-C":"Sales receipts"})
+        self.assertEqual(result["rows"][0]["status"],"Reference mismatch candidate")
+        self.assertNotIn("counter_account_candidate",result["rows"][0])
+        rows[0]["reference"]=""
+        self.assertEqual(r.compare(s,rows)["rows"][0]["status"],"Unique description candidate")

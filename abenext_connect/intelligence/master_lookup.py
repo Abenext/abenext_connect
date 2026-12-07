@@ -122,12 +122,11 @@ def exact_items(name, snapshot, descriptions):
 def statement_accounts(name, snapshot, kind, values, rows):
     """Read-only suggestions; require two distinct independently approved drafts."""
     from . import approval_api as approvals, approval_policy as rules, draft_policy as policy
-    from .statement_mapping import suggest_accounts, restore_row_positions
+    from .statement_mapping import suggest_accounts, restore_row_positions, transaction_candidates
     doc = drafts._doc(name)
     revision = int(doc.review_revision or 0)
-    if doc.review_status != "Draft" or (revision != 0 and not policy.is_initial_ocr_saved(
-            doc.review_status, revision, doc.content_digest, doc.ocr_result)):
-        return {"matches": [], "posting_enabled": False}
+    initial = doc.review_status == "Draft" and (revision == 0 or policy.is_initial_ocr_saved(
+            doc.review_status, revision, doc.content_digest, doc.ocr_result))
     clean = drafts._validate(policy.normalize_review, kind, values, rows)
     if kind not in ("Bank Statement", "Credit Card Statement"):
         return {"matches": [], "posting_enabled": False}
@@ -141,6 +140,8 @@ def statement_accounts(name, snapshot, kind, values, rows):
         records = drafts._validate(approvals._snapshot, doc, snapshot)
     if records is None:
         return {"matches": [], "posting_enabled": False}
+    if not initial:
+        return {"matches": [], "transaction_candidates": restore_row_positions(transaction_candidates(clean, records, cfg.provider), rows, clean["rows"]), "posting_enabled": False}
     history = frappe.get_all(approvals.REVIEW, filters={"configuration": doc.configuration,
         "configuration_revision": doc.configuration_revision, "status": "Approved for review",
         "draft": ["!=", doc.name]}, fields=["name","draft","draft_revision","source_digest","snapshot",
@@ -161,4 +162,5 @@ def statement_accounts(name, snapshot, kind, values, rows):
             continue
     matches = suggest_accounts(clean, approved, records, cfg.provider)
     return {"matches": restore_row_positions(matches, rows, clean["rows"]), "posting_enabled": False,
+            "transaction_candidates": restore_row_positions(transaction_candidates(clean, records, cfg.provider), rows, clean["rows"]),
             "history_limit": 50}

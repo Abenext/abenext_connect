@@ -40,3 +40,21 @@ class StatementMappingTests(unittest.TestCase):
         self.assertIsNone(explicit_bank_fee("Credit Card Statement",row,masters,"Desktop"))
         self.assertIsNone(explicit_bank_fee("Bank Statement",row,masters+[dict(masters[0],list_id="F2")],"Desktop"))
         self.assertIsNone(explicit_bank_fee("Bank Statement",row,[dict(masters[0],active=False)],"Desktop"))
+
+
+    def test_transaction_candidates_are_not_account_assignments(self):
+        from abenext_connect.intelligence.statement_mapping import transaction_candidates
+        p={"kind":"Bank Statement","fields":{},"rows":[
+            {"Description":"EXAMPLE SUPPLIER ACH PAYMENT","Withdrawal":"100","Deposit":""},
+            {"Description":"Online Banking transfer from Checking","Withdrawal":"","Deposit":"20"},
+            {"Description":"NOTEXAMPLE SUPPLIERX","Withdrawal":"15","Deposit":""},
+            {"Description":"Example Customer refund","Withdrawal":"5","Deposit":""}]}
+        records=[{"kind":"Vendor","active":True,"list_id":"V1","name":"Example Supplier"},
+                 {"kind":"Customer","active":True,"list_id":"C1","name":"Example Customer"}]
+        result=transaction_candidates(p,records,"Desktop")
+        self.assertEqual(result[0]["party_candidates"][0]["list_id"],"V1")
+        self.assertEqual(result[1]["transaction_type"],"Transfer candidate")
+        self.assertEqual(result[2]["party_count"],0)
+        self.assertEqual(result[3]["transaction_type"],"Refund / reversal candidate")
+        self.assertTrue(all("account" not in row and row["review_required"] for row in result))
+        self.assertEqual(suggest_accounts(p,[],records,"Desktop"),[])

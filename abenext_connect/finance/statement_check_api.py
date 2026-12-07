@@ -77,8 +77,21 @@ def check(name, expected_revision, snapshot, account, register_csv, confirmation
         if not any(row["id"] == account for row in options):
             frappe.throw("Select an exact active account matching the statement type.", frappe.ValidationError)
         register = drafts._validate(rec.parse_register, register_csv, account, summary["currency"], scope["provider"])
+        counter_accounts={}
+        if any(r.get("counter_account") for r in register):
+            if scope["provider"]=="Online":
+                from . import online_snapshot_access
+                _,records=drafts._validate(online_snapshot_access.load,doc,snapshot)
+                id_key="id"
+            else:
+                records=drafts._validate(approvals._snapshot,doc,snapshot)
+                id_key="list_id"
+            from collections import Counter
+            active_accounts=[r for r in records if r["kind"]=="Account" and r["active"] is True]
+            counts=Counter(r[id_key] for r in active_accounts)
+            counter_accounts={r[id_key]:r["name"] for r in active_accounts if counts[r[id_key]]==1 and r[id_key]!=account}
         result={"balance":{k:v for k,v in summary.items() if k!="movements"},
-                "comparison":rec.compare(summary,register),
+                "comparison":rec.compare(summary,register,counter_accounts),
                 "evidence":"User-supplied CSV; not a live provider verification.", "master_scope":scope}
         encoded=json.dumps(result,ensure_ascii=False)
         if len(encoded.encode())>1024*1024:

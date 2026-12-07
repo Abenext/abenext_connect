@@ -135,3 +135,14 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('hiddenColumns.includes(cell.dataset.column)',script)
         self.assertIn('!rows.some(row=>rowValue(row,column).trim())',script)
         self.assertIn('td[data-column="Date"]{min-width:116px}',css)
+
+
+    def test_statement_candidates_and_register_account_review(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        lookup=(ROOT/"intelligence/master_lookup.py").read_text()
+        self.assertIn("result.transaction_candidates",script)
+        self.assertIn("if(!allowAutomatic)return",script)
+        self.assertIn("counter_account_candidate?.name",script)
+        self.assertIn("Description,CounterAccountListID",html)
+        self.assertIn("transaction_candidates(clean, records, cfg.provider)",lookup)
