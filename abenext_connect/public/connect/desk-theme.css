@@ -501,3 +501,23 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .review-ocr-help{font-size:12px;color:#667085;line-height:1.5}
 #review-app #ai-readiness[hidden]{display:none!important}
 #review-app .qb-review-mode{font-size:12px}
+
+
+/* Compact original-document control. The preview is an overlay, so hovering
+   never shifts the accounting form or its transaction columns. */
+#review-app #doc-workspace{grid-template-columns:minmax(0,1fr);gap:10px}
+#review-app #doc-source-panel{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:fit-content;max-width:100%;padding:6px 10px;margin:0;overflow:visible;z-index:5}
+#review-app .review-source-toggle{display:inline-flex;align-items:center;gap:9px;border:0;background:transparent;color:inherit;padding:6px 4px;font-size:14px;font-weight:600;cursor:pointer}
+#review-app .review-source-toggle svg{flex:none;transition:transform .15s ease}
+#review-app .review-source-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+#review-app .review-source-toggle:focus-visible{outline:2px solid #6395c5;outline-offset:2px}
+#review-app .review-source-status{color:var(--muted,#687687);font-size:12px;overflow-wrap:anywhere}
+#review-app .review-source-content{position:absolute;top:100%;left:0;z-index:6;width:min(620px,calc(100vw - 40px));max-height:min(74vh,780px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:#fff;color:#17283c;border:1px solid #d5e0ef;border-radius:0 8px 8px 8px;box-shadow:0 12px 32px #16243b26;padding:16px}
+#review-app .review-source-content[hidden]{display:none!important}
+#review-app .review-source-content #doc-filename{overflow-wrap:anywhere;margin-top:0}
+#review-app .review-source-content .doc-preview{min-height:100px}
+@media(max-width:760px){
+  #review-app #doc-source-panel{display:flex;width:100%;box-sizing:border-box}
+  #review-app .review-source-content{position:static;width:100%;max-height:65vh;box-shadow:none;border-radius:6px;flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){#review-app .review-source-toggle svg{transition:none}}

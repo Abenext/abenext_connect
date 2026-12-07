@@ -3,13 +3,13 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Document review | Abenext Connect</title>
 <link rel="stylesheet" href="/assets/abenext_connect/connect/connect.css?v=unified-forms-1">
-<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=ui-clean-1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=smart-ocr-1"></head>
+<link rel="stylesheet" href="/assets/abenext_connect/connect/section-workspace.css?v=ui-clean-1"><link rel="stylesheet" href="/assets/abenext_connect/connect/desk-theme.css?v=source-hover-2"></head>
 <body><header>{% include 'templates/includes/connect_brand.html' %}<small>Private development · Document review</small></header>
 {% if allowed %}
 <main class="layout" id="review-app" data-csrf="{{ csrf_token | e }}">
 {% set active_page = 'review' %}{% include 'templates/includes/connect_nav.html' %}
 <section><p class="eyebrow">Document intelligence</p><h1>Accounting document workspace</h1>
-<p class="page-intro">Upload an authorized test PDF or image, open the original and review its accounting data. Private test storage only; no automatic posting. Local OCR preview requires a verified, enabled isolated worker.</p>
+<p class="page-intro">Upload an authorized test PDF, image or spreadsheet, open the original and review its accounting data. Private test storage only; no automatic posting. Local OCR preview requires a verified, enabled isolated worker.</p>
 <article class="doc-toolbar review-file-library" id="doc-library">
 <div class="review-library-context">
 <label>QuickBooks configuration<select id="doc-company"><option value="">Select a saved configuration</option></select></label>
@@ -40,7 +40,7 @@
 <div id="doc-drop-zone" class="review-drop-zone"><label for="doc-file">Choose or drop files</label><input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv" multiple><p class="review-upload-help">PDF, JPG, PNG, Excel (XLSX/XLS), CSV · Up to 10 files · 5 MiB each</p></div>
 </div>
 <div id="doc-upload-actions"><label class="review-upload-consent"><input id="doc-consent" type="checkbox"> <span>I am authorized to store and automatically process these trusted test documents using screened local OCR, and have original backups.</span></label>
-<p class="review-upload-help">Smart OCR runs automatically after upload. Keep this window open until processing finishes.</p><div id="doc-upload-queue" class="review-upload-queue" aria-label="File progress"></div><progress id="doc-upload-progress" max="1" value="0" hidden></progress><p id="doc-upload-status" role="status" aria-live="polite"></p>
+<p class="review-upload-help">Smart OCR runs automatically after upload, even after this window closes.</p><div id="doc-upload-queue" class="review-upload-queue" aria-label="File progress"></div><progress id="doc-upload-progress" max="1" value="0" hidden></progress><p id="doc-upload-status" role="status" aria-live="polite"></p>
 <div class="doc-actions review-upload-buttons"><button id="doc-upload-cancel" type="button">Cancel</button><button id="doc-upload" type="button" class="cta">Upload files</button></div></div>
 </dialog><div hidden><button id="doc-refresh" type="button">Refresh list</button><button id="doc-remove" type="button" disabled>Remove test draft</button></div>
 </article>
@@ -53,14 +53,14 @@
 </dialog>
 <div id="doc-detail-bar" class="review-file-detail-bar" hidden><button type="button" id="doc-back">← Back to files</button><span id="doc-detail-name"></span><button type="button" id="doc-activity">History &amp; activity</button></div>
 <div class="doc-workspace" id="doc-workspace" hidden>
-<article class="doc-source"><h2>Original document</h2><p id="doc-filename"></p>
+<article class="doc-source" id="doc-source-panel"><button type="button" id="doc-source-toggle" class="review-source-toggle" aria-expanded="false" aria-controls="doc-source-content"><span>Original document</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><span id="doc-source-status" class="review-source-status" role="status" aria-live="polite"></span><div id="doc-source-content" class="review-source-content" hidden><p id="doc-filename"></p>
 <div id="doc-preview" class="doc-preview"></div><div class="doc-actions"><button id="doc-download" type="button">Download original</button></div>
 <h3>Smart OCR</h3><details class="connect-advanced review-ocr-options"><summary>OCR settings</summary><label for="ocr-mode">Processing mode</label><select id="ocr-mode"><option value="preview">Preview (up to 3 pages)</option><option value="full" selected>Screened full document (up to 12 pages)</option></select><label for="ocr-language">OCR language</label><select id="ocr-language"><option value="eng">English</option><option value="eng+urd">English + Urdu</option></select><div class="doc-actions"><button id="ocr-run" type="button">Retry OCR</button><button id="ocr-check" type="button">Refresh OCR status</button><button id="ocr-apply" type="button" disabled>Reapply suggestions</button></div></details>
 <p id="ocr-status" role="status" aria-live="polite">Not run</p><div id="worksheet-review" hidden><label for="worksheet-select">Workbook worksheets</label><select id="worksheet-select"></select><button type="button" id="worksheet-load">Load worksheet suggestions</button><p>Review one accounting document per draft. Upload separate sheets for separate transactions.</p></div><p class="review-ocr-help">Smart OCR starts automatically for new, unprocessed drafts. Extracted fields and unique party matches fill automatically. Verify before saving. <span>Up to 12 screened PDF pages or worksheets. Excel formulas are never executed; verify cached results.</span></p>
 <details class="connect-advanced"><summary>Manual text extraction (optional)</summary><label for="review-text">Optional manually extracted text</label><textarea id="review-text" maxlength="28000" placeholder="Paste text from the local OCR utility or readable PDF"></textarea>
 <p>Text is used to suggest fields. Raw extracted text is not saved.</p>
 <label><input type="checkbox" id="review-use-type"> Extract using the document type selected in Accounting review instead of automatic classification</label><button type="button" class="cta" id="review-submit">Classify &amp; suggest fields</button>
-</details></article>
+</details></div></article>
 <article id="accounting-review" class="accounting-review">
 <div class="qb-review-heading"><h2 id="qb-form-title">Accounting review</h2><span class="status-label" id="review-state">Draft</span></div><p class="qb-review-mode">Abenext Connect · QuickBooks transaction draft · Not posted</p>
 <p id="review-classification"></p>
@@ -99,6 +99,6 @@
 <div class="doc-actions"><button type="button" id="approval-validate">Validate &amp; check existing transactions</button><button type="button" class="cta" id="approval-submit">Submit for approval</button><a href="/connect-accounting-approvals">Open approval queue</a></div>
 <p id="approval-status" role="status" aria-live="polite"></p><section id="statement-check" hidden><hr><h3>Bank / card statement comparison</h3><p>Check saved statement balances and compare with a trusted register CSV. Online bank comparison checks supported existing transactions. Bank deposits/withdrawals use positive/negative movement; card charges/payments use positive/negative liability movement. No posting.</p><div class="doc-actions"><button type="button" id="statement-balance">Check balances</button></div><label for="statement-account">QuickBooks bank / card account</label><select id="statement-account"><option value="">Select account</option></select><p id="statement-account-status" role="status" aria-live="polite"></p><label for="statement-register">Register CSV — normalized columns: TxnID,AccountListID,Date,Currency,Reference,Amount</label><textarea id="statement-register" rows="5" maxlength="524288" placeholder="Paste normalized register CSV"></textarea><div class="doc-actions"><button type="button" id="statement-compare">Compare CSV register</button><button type="button" id="statement-online" hidden>Compare QuickBooks Online</button><button type="button" id="statement-refresh">Refresh comparison history</button></div><label for="statement-history">Saved comparisons</label><select id="statement-history"><option value="">Select comparison</option></select><p id="statement-summary" role="status" aria-live="polite"></p><div id="statement-results" class="accounting-table-wrap"></div></section>
 </article></div></section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=list-performance-1" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=spreadsheet-ocr-14" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=smart-ocr-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=list-performance-1" defer></script><script src="/assets/abenext_connect/connect/document-review.js?v=source-hover-15" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=smart-ocr-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as site Administrator for this diagnostic.</p><a class="cta" href="/connect-login?next=/connect-document-review">Sign in</a></main>{% endif %}
 <script src="/assets/abenext_connect/connect/section-workspace.js?v=all-lists-2" defer></script></body></html>

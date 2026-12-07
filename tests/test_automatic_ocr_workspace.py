@@ -106,3 +106,17 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('program == "python3"',sandbox)
         self.assertIn("sheetReviews.length>1",script)
         self.assertIn("No combined worksheet suggestion",script)
+
+
+    def test_original_document_hover_panel_defaults_closed(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        css=(ROOT/"public/connect/desk-theme.css").read_text()
+        self.assertIn('aria-expanded="false" aria-controls="doc-source-content"',html)
+        self.assertIn('id="doc-source-content" class="review-source-content" hidden',html)
+        self.assertIn('sourcePanel.addEventListener("pointerenter"',script)
+        self.assertIn('sourcePanel.addEventListener("pointerleave"',script)
+        self.assertIn('sourceMouseInside=false;setSourceOpen(false)',script)
+        self.assertIn('sourceToggle.addEventListener("click"',script)
+        self.assertIn('.review-source-content[hidden]{display:none!important}',css)
+        self.assertIn('#review-app #doc-workspace{grid-template-columns:minmax(0,1fr);gap:10px}',css)

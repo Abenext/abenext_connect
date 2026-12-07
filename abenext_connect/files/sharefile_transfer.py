@@ -24,7 +24,7 @@ def file_metadata(payload, expected, *, allow_other_types=False):
         raise ValueError("Only ordinary ShareFile files are supported")
     filename=safe_name(payload.get("FileName") or payload.get("Name"))
     if not allow_other_types and PurePath(filename).suffix.lower() not in MIME_TYPES:
-        raise ValueError("Only PDF, PNG and JPEG files supported")
+        raise ValueError("Supported accounting imports: PDF, JPG, JPEG, PNG, XLSX, XLS and CSV")
     size=payload.get("FileSizeBytes")
     if type(size) is not int or not 0<size<=MAX_FILE:
         raise ValueError("File exceeds 5 MiB diagnostic limit")

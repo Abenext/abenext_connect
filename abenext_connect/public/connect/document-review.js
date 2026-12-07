@@ -27,6 +27,38 @@
   const actions = ["doc-company", "doc-saved", "doc-file", "doc-consent", "doc-upload", "doc-upload-company", "doc-upload-dismiss", "doc-upload-cancel",
     "doc-refresh", "doc-remove", "doc-download", "review-text", "review-use-type", "review-submit",
     "accounting-type", "accounting-add-row", "doc-save", "doc-ready", "ocr-language", "ocr-mode", "ocr-run", "ocr-check", "ocr-apply", "mapping-suggest", "ai-readiness", "master-snapshot", "master-kind", "master-query", "master-search", "approval-validate", "approval-submit", "statement-balance", "statement-compare", "statement-online", "statement-refresh", "statement-history", "statement-account", "statement-register"];
+  // Hover opens the original without resizing the accounting form. Touch and
+  // keyboard users can toggle the same panel. Leaving it closes mouse previews.
+  const sourcePanel=el("doc-source-panel"),sourceToggle=el("doc-source-toggle"),sourceContent=el("doc-source-content");
+  let sourceMouseInside=false;
+  function setSourceOpen(open){
+    sourceContent.hidden=!open;
+    sourceToggle.setAttribute("aria-expanded",String(open));
+  }
+  sourcePanel.addEventListener("pointerenter",event=>{
+    if(event.pointerType==="mouse"&&active){sourceMouseInside=true;setSourceOpen(true);}
+  });
+  sourcePanel.addEventListener("pointerleave",event=>{
+    if(event.pointerType==="mouse"){
+      sourceMouseInside=false;
+      if(sourceContent.contains(document.activeElement))sourceToggle.focus({preventScroll:true});
+      setSourceOpen(false);
+    }
+  });
+  sourceToggle.addEventListener("click",event=>{
+    if(!active)return;
+    if(sourceMouseInside&&event.detail>0){setSourceOpen(true);return;}
+    setSourceOpen(sourceContent.hidden);
+  });
+  sourcePanel.addEventListener("focusout",event=>{
+    if(!sourceMouseInside&&!sourcePanel.contains(event.relatedTarget))setSourceOpen(false);
+  });
+  sourcePanel.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&!sourceContent.hidden){event.preventDefault();sourceToggle.focus({preventScroll:true});setSourceOpen(false);}
+  });
+  document.addEventListener("pointerdown",event=>{
+    if(!sourceContent.hidden&&!sourcePanel.contains(event.target))setSourceOpen(false);
+  });
   function controls() {
     for (const id of actions) el(id).disabled = busy;
     el("doc-download").disabled = busy || !active || !originalBlob;
@@ -145,6 +177,7 @@
   }
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
+    sourceMouseInside=false;setSourceOpen(false);el("doc-source-status").textContent="";
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
     el("master-snapshot").replaceChildren(new Option("Select snapshot",""));
     if(el("review-new-party").open)el("review-new-party").close();
@@ -1007,6 +1040,7 @@
     if(active?.name!==name)return;
     workerEnabled=data.worker_enabled===true&&data.full_enabled===true;
     ocrState=data.status;
+    el("doc-source-status").textContent="OCR: "+data.status;
     ocrResult=data.result?.review || null;
     sheetReviews=Array.isArray(data.result?.sheet_reviews)?data.result.sheet_reviews:[];
     const multi=sheetReviews.length>1;
