@@ -100,7 +100,7 @@ def window_status():
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare(name, company_file=None, confirmation=None, mode='preview', review=None, draft=None, revision=None, snapshot=None, account=None):
+def prepare(name, company_file=None, confirmation=None, mode='preview', review=None, draft=None, revision=None, snapshot=None, account=None, include_extended=False):
     _admin()
     if confirmation != CONFIRMATION:
         frappe.throw("Confirm the read-only diagnostic scope first.", frappe.ValidationError)
@@ -116,6 +116,8 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         frappe.throw("Invalid test mode.", frappe.ValidationError)
     bank_check=None
     if mode=="bank_check":
+        if type(include_extended) is not bool:
+            frappe.throw("Invalid extended capture option.",frappe.ValidationError)
         from . import statement_check_api
         try:bank_check=statement_check_api.desktop_target(draft,revision,snapshot,account,doc,expected_path,authorize=True)
         except ValueError as exc:frappe.throw(str(exc),frappe.ValidationError)
@@ -148,7 +150,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
              "mode": mode, "import_state": import_state, "transaction_check": transaction_check, "master_check":master_check,"bank_check":bank_check,
-             "bank_entities":list(protocol.BANK_ENTITIES) if bank_check else [],"bank_index":0,"bank_rows":[],"bank_excluded_currency":0,"bank_excluded_zero":0,
+             "bank_protocol":2 if bank_check else 0,"bank_entities":list(protocol.BANK_ENTITIES if include_extended else protocol.BANK_MOVEMENTS) if bank_check else [],"bank_index":0,"bank_rows":[],"bank_excluded_currency":0,"bank_excluded_zero":0,
              "expected_path": expected_path, "kinds": kinds, "preview": [],
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
@@ -316,7 +318,7 @@ def _callback(operation, params):
                 if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"])<13:
                     raise ValueError("Verified company and QBXML 13 required")
                 target=checks.validate_desktop_session(state)
-                entity=protocol.BANK_ENTITIES[state["bank_index"]]
+                entity=state["bank_entities"][state["bank_index"]]
                 ref=secrets.token_hex(16)
                 xml=protocol.bank_query(entity,ref,target["start"],target["end"])
             except Exception:
@@ -330,17 +332,17 @@ def _callback(operation, params):
                 if params["hresult"].strip().lower() not in ("","0","0x00000000"):
                     raise ValueError("Provider error")
                 target=checks.validate_desktop_session(state)
-                entity=protocol.BANK_ENTITIES[state["bank_index"]]
+                entity=state["bank_entities"][state["bank_index"]]
                 result=protocol.bank_response(params["response"],entity,state["ref"],target["account"],target["currency"],target["start"],target["end"])
                 state["bank_rows"].extend(result["rows"])
                 state["bank_excluded_currency"]+=result["excluded_currency"]
                 state["bank_excluded_zero"]+=result["excluded_zero"]
                 state["bank_index"]+=1
-                state["status"]="Bank check complete" if state["bank_index"]==len(protocol.BANK_ENTITIES) else "Ready for bank check"
+                state["status"]="Bank check complete" if state["bank_index"]==len(state["bank_entities"]) else "Ready for bank check"
             except Exception:
                 state.update(status="Failed",error="Bank capture failed or response limit reached. No provider write sent.",bank_rows=[])
                 _write(user,state);return -1
-            _write(user,state);return 100 if state["status"]=="Bank check complete" else 10+80*state["bank_index"]//len(protocol.BANK_ENTITIES)
+            _write(user,state);return 100 if state["status"]=="Bank check complete" else 10+80*state["bank_index"]//len(state["bank_entities"])
         if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
             from . import transaction_check_api as checks
             from . import transaction_lookup as lookup

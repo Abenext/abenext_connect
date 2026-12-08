@@ -195,6 +195,7 @@
     el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
     el("statement-desktop-tools").hidden=!active||companyProviders.get(active.configuration)!=="Desktop"||el("accounting-type").value!=="Bank Statement";
     el("statement-desktop-start").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
+    el("statement-apply-accounts").disabled=busy||!active||dirty||!!locked||!el("statement-history").value||!el("master-snapshot").value||!el("statement-account").value;
     el("statement-desktop-finish").disabled=busy||!active||dirty||!desktopBankSession||desktopBankSession.name!==active.name;
     el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
     for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
@@ -260,7 +261,7 @@
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     openMasterPicker?.close();
-    desktopBankSession=null;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;el("statement-desktop-status").textContent="";
+    desktopBankSession=null;el("statement-desktop-extended").checked=false;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;el("statement-desktop-status").textContent="";
     sourceMouseInside=false;setQCMode(false);setSourceOpen(false);el("doc-source-status").textContent="";
     el("printed-review-fields").hidden=true;el("printed-review-grid").replaceChildren();
     el("qc-discount").value="";el("qc-freight").value="";el("qc-invoice-result").textContent="";
@@ -692,6 +693,7 @@
     td.append(remove); row.append(td); body.append(row);
   }
   function render(kind, values = {}, rows = []) {
+    if(el("accounting-type").dataset.current!==kind){el("qc-discount").value="";el("qc-freight").value="";}
     const schema = active.catalog[kind];
     el("accounting-type").value = kind;
     el("accounting-type").dataset.current = kind;
@@ -1566,8 +1568,9 @@
     if(!active||dirty||!el("master-snapshot").value||!el("statement-account").value)return;
     const path=el("statement-desktop-path").value.trim();
     if(!path)throw Error("Enter the exact Windows company file path used for the selected snapshot.");
-    if(!await window.ConnectUI.confirm("Authorize temporary read-only Desktop bank, payment, transfer and simple journal queries for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
-    const data=await rpc("prepare",{name:active.configuration,company_file:path,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value},true,desktopBankBase);
+    const extended=el("statement-desktop-extended").checked;
+    if(!await window.ConnectUI.confirm("Authorize temporary read-only Desktop bank and payment queries"+(extended?" plus transfers and simple journals":"")+" for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
+    const data=await rpc("prepare",{name:active.configuration,company_file:path,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value,include_extended:extended},true,desktopBankBase);
     desktopBankSession={name:active.name,revision:active.revision,configuration:active.configuration,username:data.username};
     el("statement-desktop-password").value=data.password;el("statement-desktop-credentials").hidden=false;
     const url=URL.createObjectURL(new Blob([data.qwc],{type:"application/xml"})),link=document.createElement("a");
@@ -1584,6 +1587,24 @@
     renderComparison(row.result);await refreshStatementHistory(row.name);
     el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;desktopBankSession=null;
     el("statement-desktop-status").textContent="Comparison saved. Excluded currency: "+row.result.excluded_currency+" · Excluded nonpositive/complex movements: "+row.result.excluded_zero+". No transaction posted.";
+  }));
+  el("statement-apply-accounts").addEventListener("click",()=>perform(async()=>{
+    if(!active||dirty||["Pending Approval","Approved for review"].includes(active.status))return;
+    const name=active.name,revision=active.revision,snapshot=el("master-snapshot").value,account=el("statement-account").value,check_name=el("statement-history").value,before=JSON.stringify(payload());
+    const result=await rpc("desktop_account_candidates",{name,expected_revision:revision,check_name,snapshot,account},true,statementBase);
+    if(!result.matches.length){el("statement-desktop-status").textContent="No exact live counter-account suggestions for blank rows.";return;}
+    if(!await window.ConnectUI.confirm("Apply "+result.matches.length+" exact live counter-account suggestions to blank rows? Review and save the draft manually. No posting."))return;
+    if(active?.name!==name||active.revision!==revision||JSON.stringify(payload())!==before||el("master-snapshot").value!==snapshot||el("statement-account").value!==account||el("statement-history").value!==check_name)return;
+    const rows=Array.from(el("accounting-rows").rows).filter(row=>active.catalog[el("accounting-type").value].columns.some(column=>rowValue(row,column).trim()));
+    let applied=0;
+    for(const match of result.matches){
+      const picker=rows[match.row]?.querySelector('td[data-column="QuickBooks Account"] [data-master-picker]'),select=picker?.querySelector("select");
+      if(!select||select.value)continue;
+      if(!Array.from(select.options).some(option=>option.value===match.list_id))select.append(new Option(match.name,match.list_id));
+      select.value=match.list_id;picker.syncMaster?.();applied++;
+    }
+    if(applied){dirty=true;appliedSnapshot=null;el("review-notice").textContent=applied+" live comparison account candidates applied to blanks. Verify and save before approval.";controls();}
+    el("statement-desktop-status").textContent=applied+" account suggestions applied; not posted.";
   }));
   el("statement-refresh").addEventListener("click",()=>perform(()=>refreshStatementHistory()));
   el("statement-history").addEventListener("change",()=>perform(async()=>{

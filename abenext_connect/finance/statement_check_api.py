@@ -212,7 +212,7 @@ def desktop_target(name, revision, snapshot, account, cfg, path, *, authorize=Fa
 
 
 def validate_desktop_session(state):
-    if state.get("bank_entities")!=list(probe.protocol.BANK_ENTITIES):
+    if state.get("bank_protocol")!=2 or state.get("bank_entities") not in (list(probe.protocol.BANK_MOVEMENTS),list(probe.protocol.BANK_ENTITIES)):
         raise ValueError("Capture protocol changed; start a new comparison.")
     target=state["bank_check"]
     cfg=frappe.get_doc(probe.DOCTYPE,state["configuration"])
@@ -233,14 +233,16 @@ def finish_desktop(name, username, confirmation):
     with probe._lock():
         doc=drafts._doc(name)
         state=probe._read(username)
-        if not state or state.get("mode")!="bank_check" or state.get("status")!="Bank check complete" or not state.get("company_verified") or state["bank_check"]["draft"]!=doc.name or state.get("bank_index")!=len(probe.protocol.BANK_ENTITIES):
+        if not state or state.get("mode")!="bank_check" or state.get("status")!="Bank check complete" or not state.get("company_verified") or state["bank_check"]["draft"]!=doc.name:
             frappe.throw("Complete the authorized Desktop bank capture first.",frappe.ValidationError)
         target=drafts._validate(validate_desktop_session,state)
+        if state.get("bank_index")!=len(state["bank_entities"]):
+            frappe.throw("Complete every selected query first.",frappe.ValidationError)
         summary=_summary(doc)
         register=state["bank_rows"]
         scope={k:target[k] for k in ("snapshot","snapshot_digest","account","currency","start","end")}
         scope["provider"]="Desktop"
-        scope["transaction_types"]=list(probe.protocol.BANK_ENTITIES)
+        scope["transaction_types"]=list(state["bank_entities"])
         from collections import Counter
         records=approvals._snapshot(doc,target["snapshot"])
         active=[r for r in records if r["kind"]=="Account" and r["active"] is True]
@@ -248,7 +250,7 @@ def finish_desktop(name, username, confirmation):
         counters={r["list_id"]:r["name"] for r in active if counts[r["list_id"]]==1 and r["list_id"]!=target["account"]}
         result={"balance":{k:v for k,v in summary.items() if k!="movements"},
                 "comparison":rec.compare(summary,register,counters,counter_basis="Live Desktop simple two-account candidate; unique reference/date/amount"),
-                "evidence":"Live Desktop Check, Deposit, Bill Payment Check, direct Customer Payment, Transfer and simple Journal Entry candidates only; not a complete register. Missing/different currency, non-unit exchange rates, split journals and nonpositive movements excluded.",
+                "evidence":"Live Desktop "+", ".join(scope["transaction_types"])+" candidates only; not a complete register. Missing/different currency, non-unit exchange rates, split journals and nonpositive movements excluded.",
                 "desktop_scope":scope,"excluded_currency":state["bank_excluded_currency"],"excluded_zero":state["bank_excluded_zero"]}
         encoded=json.dumps(result,ensure_ascii=False)
         if len(encoded.encode())>1024*1024:
@@ -265,3 +267,46 @@ def finish_desktop(name, username, confirmation):
         row.insert(ignore_permissions=True,set_name=key)
         frappe.db.commit()
         return _view(row)
+
+
+@frappe.whitelist(methods=["POST"])
+def desktop_account_candidates(name, expected_revision, check_name, snapshot, account):
+    """Return only exact unambiguous live comparison suggestions for blanks."""
+    doc=drafts._doc(name)
+    drafts._validate(policy.require_revision,int(doc.review_revision or 0),expected_revision)
+    if doc.review_status not in ("Draft","Ready for review","Rejected") or not approvals._current(doc.configuration,doc.configuration_revision):
+        frappe.throw("Open an editable current draft.",frappe.ValidationError)
+    check=frappe.get_doc(DOCTYPE,check_name)
+    if check.draft!=doc.name or check.configuration!=doc.configuration or check.draft_revision!=expected_revision or check.snapshot!=snapshot or check.account_id!=account:
+        frappe.throw("Select the same saved comparison, snapshot and account.",frappe.ValidationError)
+    result=json.loads(check.result_json)
+    scope=result.get("desktop_scope",{})
+    if scope.get("provider")!="Desktop" or scope.get("snapshot")!=snapshot or scope.get("account")!=account:
+        frappe.throw("Live Desktop comparison evidence required.",frappe.ValidationError)
+    payload=json.loads(doc.review_payload)
+    if rules.freeze(payload,doc.configuration,expected_revision,doc.content_digest,snapshot,scope)!=check.review_digest:
+        frappe.throw("Comparison revision changed.",frappe.ValidationError)
+    from . import snapshot_api as snapshots
+    snap=frappe.get_doc(snapshots.DOCTYPE,snapshot)
+    if scope.get("snapshot_digest")!=snap.content_digest:
+        frappe.throw("Snapshot changed.",frappe.ValidationError)
+    records=drafts._validate(approvals._snapshot,doc,snapshot)
+    from collections import Counter
+    active=[r for r in records if r["kind"]=="Account" and r["active"] is True]
+    counts=Counter(r["list_id"] for r in active)
+    names={r["list_id"]:r["name"] for r in active if counts[r["list_id"]]==1 and r["list_id"]!=account}
+    summary=drafts._validate(rec.statement,payload)
+    matches=[]
+    for row in result["comparison"]["rows"]:
+        index=row.get("row",0)-1
+        candidate=row.get("counter_account_candidate") or {}
+        identity=candidate.get("id")
+        if (row.get("status")!="Unique reference candidate" or row.get("candidate_count")!=1
+                or not 0<=index<len(payload["rows"]) or payload["rows"][index].get("QuickBooks Account")
+                or identity not in names):
+            continue
+        movement=summary["movements"][index]
+        if any(row.get(key)!=movement[key] for key in ("date","reference","description","amount")):
+            continue
+        matches.append({"row":index,"list_id":identity,"name":names[identity]})
+    return {"matches":matches,"posting_enabled":False}

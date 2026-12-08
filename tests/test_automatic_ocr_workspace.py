@@ -211,7 +211,7 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('rpc("finish_desktop"',script)
         self.assertIn('protocol.bank_query(entity,ref,target["start"],target["end"])',probe)
         self.assertIn('checks.validate_desktop_session(state)',probe)
-        self.assertIn('state["bank_index"]==len(protocol.BANK_ENTITIES)',probe)
+        self.assertIn('state["bank_index"]==len(state["bank_entities"])',probe)
         self.assertIn('if expected!=snap.scope_key:',api)
         self.assertIn('drafts._guard()',api.split("def finish_desktop(",1)[1])
         self.assertIn('rec.compare(summary,register,counters,counter_basis=',api.split("def finish_desktop(",1)[1])
@@ -220,10 +220,10 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
     def test_desktop_bank_capture_version_fences_payment_extension(self):
         probe=(ROOT/"finance/desktop_probe.py").read_text()
         api=(ROOT/"finance/statement_check_api.py").read_text()
-        self.assertIn('"bank_entities":list(protocol.BANK_ENTITIES)',probe)
-        self.assertIn('state.get("bank_entities")!=list(probe.protocol.BANK_ENTITIES)',api)
-        self.assertIn('state.get("bank_index")!=len(probe.protocol.BANK_ENTITIES)',api)
-        self.assertIn('scope["transaction_types"]=list(probe.protocol.BANK_ENTITIES)',api)
+        self.assertIn('"bank_entities":list(protocol.BANK_ENTITIES if include_extended else protocol.BANK_MOVEMENTS)',probe)
+        self.assertIn('state.get("bank_protocol")!=2',api)
+        self.assertIn('state.get("bank_index")!=len(state["bank_entities"])',api)
+        self.assertIn('scope["transaction_types"]=list(state["bank_entities"])',api)
 
 
     def test_frozen_qc_and_review_only_invoice_adjustments(self):
@@ -235,3 +235,15 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('invoice_adjustments:adjustments',script)
         self.assertIn('preview_invoice_arithmetic',script)
         self.assertIn('data.validation.transaction_digest',reviewer)
+
+
+    def test_live_account_suggestions_are_scoped_and_do_not_overwrite(self):
+        api=(ROOT/"finance/statement_check_api.py").read_text()
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        body=api.split("def desktop_account_candidates(",1)[1]
+        self.assertIn("policy.require_revision",body)
+        self.assertIn("!=check.review_digest",body)
+        self.assertIn('row.get("status")!="Unique reference candidate"',body)
+        self.assertIn('payload["rows"][index].get("QuickBooks Account")',body)
+        self.assertIn('if(!select||select.value)continue;',script)
+        self.assertIn('include_extended:extended',script)
