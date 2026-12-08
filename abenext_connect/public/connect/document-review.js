@@ -1566,16 +1566,14 @@
   }));
   el("statement-desktop-start").addEventListener("click",()=>perform(async()=>{
     if(!active||dirty||!el("master-snapshot").value||!el("statement-account").value)return;
-    const path=el("statement-desktop-path").value.trim();
-    if(!path)throw Error("Enter the exact Windows company file path used for the selected snapshot.");
     const extended=el("statement-desktop-extended").checked;
     if(!await window.ConnectUI.confirm("Authorize temporary read-only Desktop bank and payment queries"+(extended?" plus transfers and simple journals":"")+" for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
-    const data=await rpc("prepare",{name:active.configuration,company_file:path,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value,include_extended:extended},true,desktopBankBase);
+    const data=await rpc("prepare",{name:active.configuration,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value,include_extended:extended},true,desktopBankBase);
     desktopBankSession={name:active.name,revision:active.revision,configuration:active.configuration,username:data.username};
     el("statement-desktop-password").value=data.password;el("statement-desktop-credentials").hidden=false;
     const url=URL.createObjectURL(new Blob([data.qwc],{type:"application/xml"})),link=document.createElement("a");
     link.href=url;link.download="abenext-bank-comparison.qwc";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    el("statement-desktop-status").textContent="Open this QWC in QuickBooks Web Connector, enter the temporary password, run Update Selected, then check capture.";
+    el("statement-desktop-status").textContent="Open this QWC in Windows QuickBooks Web Connector, enter the temporary password and run Update Selected. The company file is verified automatically against the saved snapshot.";
   }));
   el("statement-desktop-finish").addEventListener("click",()=>perform(async()=>{
     const session=desktopBankSession;

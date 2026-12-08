@@ -247,3 +247,14 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('payload["rows"][index].get("QuickBooks Account")',body)
         self.assertIn('if(!select||select.value)continue;',script)
         self.assertIn('include_extended:extended',script)
+
+
+    def test_desktop_match_accounts_binds_snapshot_file_automatically(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        probe=(ROOT/"finance/desktop_probe.py").read_text()
+        api=(ROOT/"finance/statement_check_api.py").read_text()
+        self.assertNotIn('id="statement-desktop-path"',html)
+        self.assertIn('>Match Accounts</button>',html)
+        self.assertIn('statement_check_api.validate_desktop_session(candidate)',probe)
+        self.assertIn('elif not (authorize and allow_unbound):',api)

@@ -160,3 +160,34 @@ class WindowTests(unittest.TestCase):
         self.cache.set_value(self.p.ACTIVE, "c" * 32)
         with patch.dict(sys.modules, {"abenext_connect.finance.desktop_registration": types.SimpleNamespace(available=lambda: False, authenticate=lambda *args: None), "abenext_connect.finance.desktop_schedule": types.SimpleNamespace(authenticate=lambda *args: None)}):
             self.assertEqual(self.auth(), ["", "nvu"])
+
+
+    def test_bank_file_binding_rejects_other_company(self):
+        ticket,_=self.auth()
+        self.state=self.p._read(self.user)
+        self.state.update(mode="bank_check",expected_path="")
+        self.p._write(self.user,self.state)
+        def validate(state):
+            if state["expected_path"]!=r"c:\books\test.qbw":
+                raise ValueError("Mismatch")
+        checks=types.SimpleNamespace(validate_desktop_session=validate)
+        with patch.dict(sys.modules,{"abenext_connect.finance.statement_check_api":checks}):
+            self.assertEqual(self.send(ticket,r"C:\Books\Other.QBW"),"")
+        self.assertEqual(self.p._read(self.user)["status"],"Failed")
+
+    def test_bank_file_binding_accepts_only_verified_path(self):
+        ticket,_=self.auth()
+        self.state=self.p._read(self.user)
+        self.state.update(mode="bank_check",expected_path="")
+        self.p._write(self.user,self.state)
+        seen=[]
+        def validate(state):
+            seen.append(state["expected_path"])
+            if state["expected_path"]!=r"c:\books\test.qbw":
+                raise ValueError("Mismatch")
+        checks=types.SimpleNamespace(validate_desktop_session=validate)
+        with patch.dict(sys.modules,{"abenext_connect.finance.statement_check_api":checks}):
+            req=ET.fromstring(self.send(ticket))[0][0]
+        self.assertEqual(req.tag,"CompanyQueryRq")
+        self.assertEqual(seen,[r"c:\books\test.qbw"])
+        self.assertEqual(self.p._read(self.user)["expected_path"],r"c:\books\test.qbw")

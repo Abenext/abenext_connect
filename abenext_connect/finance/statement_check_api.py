@@ -181,7 +181,7 @@ def check_online(name, expected_revision, snapshot, account, confirmation):
         return _view(row)
 
 
-def desktop_target(name, revision, snapshot, account, cfg, path, *, authorize=False):
+def desktop_target(name, revision, snapshot, account, cfg, path, *, authorize=False, allow_unbound=False):
     """Scope an authorized comparison to one unchanged saved statement."""
     from . import snapshot_api as snapshots
     from datetime import date
@@ -203,10 +203,13 @@ def desktop_target(name, revision, snapshot, account, cfg, path, *, authorize=Fa
     if len(matches)!=1:
         raise ValueError("Select an exact active bank account.")
     snap=frappe.get_doc(snapshots.DOCTYPE,snapshot)
-    expected=snapshots._scope({"configuration":cfg.name,"expected_path":path,"expected":cfg.company_hint,"import_state":{"kinds":list(json.loads(snap.counts_json))}})
-    if expected!=snap.scope_key:
-        raise ValueError("Company file must match the selected master snapshot.")
-    return {"draft":name,"revision":revision,"snapshot":snapshot,"snapshot_digest":snap.content_digest,
+    if path:
+        expected=snapshots._scope({"configuration":cfg.name,"expected_path":path,"expected":cfg.company_hint,"import_state":{"kinds":list(json.loads(snap.counts_json))}})
+        if expected!=snap.scope_key:
+            raise ValueError("Company file must match the selected master snapshot.")
+    elif not (authorize and allow_unbound):
+        raise ValueError("Verified company file required.")
+    return {"draft":name,"revision":revision,"snapshot":snapshot,"snapshot_digest":snap.content_digest,"scope_key":snap.scope_key,
             "account":account,"currency":summary["currency"],"start":summary["period_start"],"end":summary["period_end"],
             "source_digest":doc.content_digest,"review_digest":rules.fingerprint(json.loads(doc.review_payload))}
 

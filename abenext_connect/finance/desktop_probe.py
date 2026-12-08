@@ -109,7 +109,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
     if doc.provider != "Desktop":
         frappe.throw("Choose QuickBooks Desktop first.", frappe.ValidationError)
     try:
-        expected_path = preview.canonical_file(company_file)
+        expected_path = "" if mode=="bank_check" and not company_file else preview.canonical_file(company_file)
     except ValueError as exc:
         frappe.throw(str(exc), frappe.ValidationError)
     if mode not in ("preview", "snapshot", "transaction_check", "master_check", "bank_check"):
@@ -119,7 +119,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         if type(include_extended) is not bool:
             frappe.throw("Invalid extended capture option.",frappe.ValidationError)
         from . import statement_check_api
-        try:bank_check=statement_check_api.desktop_target(draft,revision,snapshot,account,doc,expected_path,authorize=True)
+        try:bank_check=statement_check_api.desktop_target(draft,revision,snapshot,account,doc,expected_path,authorize=True,allow_unbound=True)
         except ValueError as exc:frappe.throw(str(exc),frappe.ValidationError)
     master_check = None
     if mode == "master_check":
@@ -264,10 +264,17 @@ def _callback(operation, params):
         if operation == "sendRequestXML":
             # Verify the reported Windows path before every query.
             try:
-                correct_path = preview.canonical_file(params["strCompanyFileName"]) == state["expected_path"]
+                actual_path=preview.canonical_file(params["strCompanyFileName"])
+                if state.get("mode")=="bank_check" and not state["expected_path"]:
+                    # Bind only if the reported path reproduces the saved snapshot scope.
+                    from . import statement_check_api
+                    candidate=dict(state,expected_path=actual_path)
+                    statement_check_api.validate_desktop_session(candidate)
+                    state["expected_path"]=actual_path
+                correct_path = actual_path == state["expected_path"]
                 current_modified = frappe.db.get_value(DOCTYPE, state["configuration"], "modified")
                 correct_path = correct_path and str(current_modified) == state["configuration_modified"]
-            except (ValueError, KeyError):
+            except Exception:
                 correct_path = False
             if not correct_path:
                 state.update(status="Failed", error="Company file or configuration changed.")
