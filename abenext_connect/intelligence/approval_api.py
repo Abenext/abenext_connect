@@ -213,7 +213,7 @@ def validate_online(name, expected_revision, snapshot=""):
 
 
 @frappe.whitelist(methods=["POST"])
-def submit(name, expected_revision, snapshot=""):
+def submit(name, expected_revision, snapshot="", qc=None, invoice_adjustments=None):
     drafts._guard()
     with probe._lock():
         doc = drafts._doc(name)
@@ -226,8 +226,31 @@ def submit(name, expected_revision, snapshot=""):
             frappe.throw("Assign an enabled independent reviewer first.",frappe.ValidationError)
         if not rules.independent(grant.reviewer,_user(),grant.reviewer):
             frappe.throw("Assign a reviewer other than the submitter.",frappe.ValidationError)
-        validation = drafts._validate(_validation,doc,snapshot)
+        attestation=drafts._validate(rules.qc_attestation,qc)
         payload = json.loads(doc.review_payload)
+        arithmetic=None
+        if payload["kind"] in ("Sales Invoice","Vendor Bill","Invoice (direction unverified)"):
+            drafts._validate(policy.require_invoice_ready,payload)
+            if not isinstance(invoice_adjustments,dict) or set(invoice_adjustments)!={"discount","freight"}:
+                frappe.throw("Confirm explicit invoice adjustments, including zero.",frappe.ValidationError)
+            arithmetic=drafts._validate(rules.invoice_arithmetic,payload,invoice_adjustments["discount"],invoice_adjustments["freight"])
+            if not arithmetic["balanced"]:
+                frappe.throw("Invoice arithmetic differs; reconcile before submission.",frappe.ValidationError)
+        elif invoice_adjustments is not None:
+            frappe.throw("Invoice adjustments apply only to invoices and bills.",frappe.ValidationError)
+        if arithmetic and arithmetic["review_only"]:
+            # Advanced invoices can be reviewed but cannot receive a dispatch digest.
+            identity=rules.invoice_identity(payload["kind"],payload["fields"])
+            if not identity:
+                frappe.throw("Confirm invoice direction and party.",frappe.ValidationError)
+            validation={"mode":"Tax/discount/freight arithmetic review only","posting_enabled":False,
+                        "duplicate_key":rules.fingerprint(doc.configuration,*identity),
+                        "warnings":["Review only: tax codes, discount treatment, freight and master identities are not validated for posting."]}
+        else:
+            validation = drafts._validate(_validation,doc,snapshot)
+        validation["qc_attestation"]={"checks":attestation,"by":_user(),"revision":expected_revision}
+        if arithmetic is not None:
+            validation["invoice_arithmetic"]=arithmetic
         possible = _draft_duplicates(doc,payload["kind"],payload["fields"])
         if possible["matches"]:
             validation["warnings"].append("Other saved drafts share this party and invoice reference. Verify before approval.")
@@ -330,3 +353,12 @@ def withdraw(name, note):
         frappe.db.set_value(drafts.DOCTYPE,doc.name,"review_status","Rejected")
         frappe.db.commit()
         return _metadata(frappe.get_doc(REVIEW,row.name))
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_invoice_arithmetic(name, kind, values, rows, discount, freight):
+    doc=drafts._doc(name)
+    if not _current(doc.configuration,doc.configuration_revision):
+        frappe.throw("Company configuration changed.",frappe.ValidationError)
+    payload=drafts._validate(policy.normalize_review,kind,values,rows)
+    return drafts._validate(rules.invoice_arithmetic,payload,discount,freight)

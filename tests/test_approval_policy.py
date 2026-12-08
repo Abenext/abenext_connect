@@ -61,3 +61,23 @@ class ApprovalPolicyTests(unittest.TestCase):
         self.assertIsNone(a.invoice_reference("Bank Statement", fields))
         self.assertIsNone(a.invoice_reference("Vendor Bill", {"Reference":" "}))
         self.assertNotEqual(a.invoice_reference("Sales Invoice", fields), a.invoice_reference("Sales Invoice", {"Reference":"32154"}))
+
+
+    def test_explicit_invoice_adjustment_arithmetic_is_review_only(self):
+        payload=empty_review("Vendor Bill")
+        payload["fields"].update({"Subtotal":"100.00","Tax":"9.00","Total":"102.00"})
+        payload["rows"]=[{"Description":"Service","Quantity":"1","Rate":"100","Amount":"100","QuickBooks Item/Account":"","QuickBooks Account":""}]
+        result=a.invoice_arithmetic(payload,"10.00","3.00")
+        self.assertTrue(result["balanced"])
+        self.assertTrue(result["review_only"])
+        self.assertFalse(result["posting_enabled"])
+        self.assertFalse(a.invoice_arithmetic(payload,"0","0")["balanced"])
+        with self.assertRaises(ValueError):
+            a.invoice_arithmetic(payload,"","0")
+
+    def test_qc_attestation_requires_explicit_boolean_checks(self):
+        checks=dict.fromkeys(a.QC_KEYS,True)
+        self.assertEqual(a.qc_attestation(checks),checks)
+        checks["source_header"]="true"
+        with self.assertRaises(ValueError):
+            a.qc_attestation(checks)

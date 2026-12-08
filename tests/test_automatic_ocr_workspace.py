@@ -224,3 +224,14 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('state.get("bank_entities")!=list(probe.protocol.BANK_ENTITIES)',api)
         self.assertIn('state.get("bank_index")!=len(probe.protocol.BANK_ENTITIES)',api)
         self.assertIn('scope["transaction_types"]=list(probe.protocol.BANK_ENTITIES)',api)
+
+
+    def test_frozen_qc_and_review_only_invoice_adjustments(self):
+        api=(ROOT/"intelligence/approval_api.py").read_text()
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        reviewer=(ROOT/"public/connect/accounting-approvals.js").read_text()
+        self.assertIn('validation["qc_attestation"]=',api)
+        self.assertIn('validation["invoice_arithmetic"]=arithmetic',api)
+        self.assertIn('invoice_adjustments:adjustments',script)
+        self.assertIn('preview_invoice_arithmetic',script)
+        self.assertIn('data.validation.transaction_digest',reviewer)

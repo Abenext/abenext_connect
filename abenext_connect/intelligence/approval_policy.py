@@ -131,3 +131,31 @@ def invoice_reference(kind, fields):
     if not isinstance(reference, str):
         return None
     return unicodedata.normalize("NFC", reference).strip().casefold() or None
+
+
+QC_KEYS=("source_header","transaction_rows","amounts_accounts")
+
+
+def qc_attestation(checks):
+    if not isinstance(checks,dict) or set(checks)!=set(QC_KEYS) or any(checks[key] is not True for key in QC_KEYS):
+        raise ValueError("Complete all three QC checks for this saved revision.")
+    return {key:True for key in QC_KEYS}
+
+
+def invoice_arithmetic(payload, discount, freight):
+    """Explicit review-only accounting arithmetic; no tax-rate inference."""
+    from abenext_connect.finance.statement_reconcile import money
+    clean=normalize_review(payload["kind"],payload["fields"],payload["rows"])
+    if clean["kind"] not in ("Sales Invoice","Vendor Bill","Invoice (direction unverified)"):
+        raise ValueError("Choose an invoice or bill.")
+    fields=clean["fields"]
+    subtotal,tax,total=(money(fields[key]) for key in ("Subtotal","Tax","Total"))
+    discount,freight=money(discount),money(freight)
+    if discount>subtotal or not clean["rows"]:
+        raise ValueError("Check explicit discount and invoice lines.")
+    lines=sum((money(row["Amount"]) for row in clean["rows"]),Decimal("0.00"))
+    calculated=subtotal-discount+freight+tax
+    return {"line_total":str(lines),"subtotal":str(subtotal),"tax":str(tax),"discount":str(discount),
+            "freight":str(freight),"total":str(total),"calculated_total":str(calculated),
+            "difference":str(total-calculated),"balanced":lines==subtotal and calculated==total,
+            "posting_enabled":False,"review_only":bool(tax or discount or freight)}

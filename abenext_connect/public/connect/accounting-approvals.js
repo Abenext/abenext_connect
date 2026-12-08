@@ -31,12 +31,19 @@
     el("decision-status").textContent=data.status;el("decision-context").textContent=data.review.kind+" · revision "+data.revision+" · Submitted by "+data.submitted_by+" · Reviewer "+data.reviewer;
     el("decision-note").value=data.decision_note||"";el("decision-message").textContent=data.decided_by?"Decision by "+data.decided_by+" · "+data.decided_at:"";
     el("approval-validation").textContent=data.validation.mode+". "+data.validation.warnings.join(" ");
+    const qc=data.validation.qc_attestation;
+    if(qc)el("approval-validation").textContent+=" · QC attested by "+qc.by+" · Revision "+qc.revision+" · Source, transaction rows, amounts and accounts checked.";
+    const arithmetic=data.validation.invoice_arithmetic;
+    if(arithmetic)el("approval-validation").textContent+=" · Invoice arithmetic: "+(arithmetic.balanced?"Balanced":"Mismatch")+" · Discount "+arithmetic.discount+" · Freight "+arithmetic.freight+" · Tax "+arithmetic.tax+" · Calculated total "+arithmetic.calculated_total;
     const live=data.validation.online_transaction_check;
     if(live)el("approval-validation").textContent+=" · Online evidence ("+live.checked_at+"): "+live.outcome+(live.details.length?" · "+live.details.map(r=>"Transaction "+r.id+" · "+(r.same_party?"same party":"different party")+" · "+(r.exact_candidate?"exact candidate":"review differences")+" · linked payment IDs: "+r.linked_payments.map(p=>p.type+" "+p.id).join(", ")).join("; "):"")+" · Review only; no posting.";
     el("frozen-fields").replaceChildren(...Object.entries(data.review.fields).map(([key,value])=>{const box=document.createElement("div"),title=document.createElement("strong"),p=document.createElement("p");title.textContent=key;p.textContent=value||"—";box.append(title,p);return box;}));
     const columns=Object.keys(data.review.rows[0]||{}),head=document.createElement("tr");
     for(const c of columns){const th=document.createElement("th");th.textContent=c;head.append(th);}
     el("frozen-head").replaceChildren(head);el("frozen-rows").replaceChildren(...data.review.rows.map(row=>{const tr=document.createElement("tr");for(const c of columns){const td=document.createElement("td");td.textContent=row[c]||"—";tr.append(td);}return tr;}));
+    el("approval-posting-next").hidden=!(admin&&data.status==="Approved for review"&&data.validation.transaction_digest);
+    el("approval-posting-next").textContent="";
+    if(!el("approval-posting-next").hidden){const link=document.createElement("a");link.href=data.validation.provider==="Online"?"/connect-online":"/connect-desktop";link.textContent="Open approved posting workflow";el("approval-posting-next").append(link," · Separate owner authorization, live duplicate checks and provider preflight required.");}
     el("approval-detail").hidden=false;
     const response=await window.ConnectUI.request(base+"original?"+new URLSearchParams({name}),{credentials:"same-origin",cache:"no-store"});
     if(!response.ok)throw Error("Original could not be opened.");blob=await response.blob();url=URL.createObjectURL(blob);

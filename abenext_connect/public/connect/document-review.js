@@ -63,6 +63,7 @@
     if(fingerprint!==qcFingerprint){
       qcFingerprint=fingerprint;
       for(const check of el("qc-checklist").querySelectorAll("input"))check.checked=false;
+      el("qc-invoice-result").textContent="";
     }
     el("qc-row-count").textContent=String(rows.length);
     el("qc-mapping-count").textContent=String(unmapped);
@@ -71,10 +72,31 @@
     el("qc-ocr-count").textContent=ocrResult?.row_candidates?String(ocrResult.row_candidates.skipped):"—";
     el("qc-check-balance").hidden=!statement;
     el("qc-check-balance").disabled=busy||!statement;
+    const invoice=["Sales Invoice","Vendor Bill","Invoice (direction unverified)"].includes(draft.kind);
+    el("qc-invoice-arithmetic").hidden=!invoice;
+    el("qc-invoice-run").disabled=busy||!invoice;
     el("qc-balance-result").textContent=qcBalanceFingerprint===fingerprint?qcBalanceMessage:statement?"Check current statement amounts and closing balance.":"";
     const checks=Array.from(el("qc-checklist").querySelectorAll("input"));
-    el("qc-check-progress").textContent=checks.filter(check=>check.checked).length+"/"+checks.length+" manual checks · current session only";
+    el("qc-check-progress").textContent=checks.filter(check=>check.checked).length+"/"+checks.length+" manual checks · recorded on approval submission";
   }
+  function qcChecks(){
+    return Object.fromEntries(Array.from(el("qc-checklist").querySelectorAll("input"),check=>[check.dataset.qcKey,check.checked]));
+  }
+  function invoiceAdjustments(){
+    return {discount:el("qc-discount").value.trim(),freight:el("qc-freight").value.trim()};
+  }
+  for(const id of ["qc-discount","qc-freight"])el(id).addEventListener("input",()=>{
+    el("qc-invoice-result").textContent="";
+    for(const check of el("qc-checklist").querySelectorAll("input"))check.checked=false;
+    updateQC();
+  });
+  el("qc-invoice-run").addEventListener("click",()=>perform(async()=>{
+    if(!active)return;
+    const adjustments=invoiceAdjustments();
+    if(!adjustments.discount||!adjustments.freight)throw Error("Enter explicit discount and freight, including zero.");
+    const result=await rpc("preview_invoice_arithmetic",{name:active.name,...payload(),...adjustments},true,approvalBase);
+    el("qc-invoice-result").textContent=(result.balanced?"Arithmetic balanced":"Review required")+" · Lines "+result.line_total+" · Calculated total "+result.calculated_total+" · Difference "+result.difference+(result.review_only?" · Review only; no posting.":"");
+  }));
   el("qc-checklist").addEventListener("change",updateQC);
   el("qc-check-balance").addEventListener("click",()=>perform(async()=>{
     if(!active||!qcMode)return;
@@ -241,6 +263,7 @@
     desktopBankSession=null;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;el("statement-desktop-status").textContent="";
     sourceMouseInside=false;setQCMode(false);setSourceOpen(false);el("doc-source-status").textContent="";
     el("printed-review-fields").hidden=true;el("printed-review-grid").replaceChildren();
+    el("qc-discount").value="";el("qc-freight").value="";el("qc-invoice-result").textContent="";
     qcFingerprint="";qcBalanceFingerprint="";qcBalanceMessage="";el("doc-source-zoom").value="100";el("doc-preview").style.removeProperty("--review-source-zoom");
     for(const check of el("qc-checklist").querySelectorAll("input"))check.checked=false;
     clearTimeout(ocrTimer); clearTimeout(previewTimer); previewTimer=null; previewPending=false; previewGeneration++;
@@ -1493,8 +1516,16 @@
     if(live)el("approval-status").textContent+=" · Online: "+live.outcome+(live.details.length?" · "+live.details.map(r=>"ID "+r.id+(r.same_party?" (same party)":" (different party)")+" · "+(r.exact_candidate?"exact candidate":"review differences")+" · linked payments: "+r.linked_payments.map(p=>p.type+" "+p.id).join(", ")).join("; "):"")+" · Read-only; no posting.";
   }));
   el("approval-submit").addEventListener("click",()=>perform(async()=>{
-    if (!active || dirty || !await window.ConnectUI.confirm("Submit this saved revision to the assigned independent reviewer? Editing will be locked.")) return;
-    const result=await rpc("submit",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value},true,approvalBase);
+    if(!active||dirty)return;
+    if(!qcMode){setQCMode(true);throw Error("Complete QC Review before submitting.");}
+    updateQC();
+    const qc=qcChecks();
+    if(!Object.values(qc).every(Boolean))throw Error("Complete all three QC checks.");
+    const invoice=["Sales Invoice","Vendor Bill","Invoice (direction unverified)"].includes(el("accounting-type").value);
+    const adjustments=invoice?invoiceAdjustments():null;
+    if(invoice&&(!adjustments.discount||!adjustments.freight))throw Error("Enter explicit discount and freight, including zero.");
+    if(!await window.ConnectUI.confirm("Submit this saved revision and QC attestations to the assigned independent reviewer? Editing will be locked."))return;
+    const result=await rpc("submit",{name:active.name,expected_revision:active.revision,snapshot:el("master-snapshot").value,qc,invoice_adjustments:adjustments},true,approvalBase);
     active.status=result.status; el("review-state").textContent=result.status; el("approval-status").textContent="Submitted to "+result.reviewer+". No QuickBooks posting.";
     await refreshOCR();await refresh(active.name);
   }));
