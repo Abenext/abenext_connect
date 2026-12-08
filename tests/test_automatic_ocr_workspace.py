@@ -214,7 +214,7 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('state["bank_index"]==len(protocol.BANK_ENTITIES)',probe)
         self.assertIn('if expected!=snap.scope_key:',api)
         self.assertIn('drafts._guard()',api.split("def finish_desktop(",1)[1])
-        self.assertIn('rec.compare(summary,register)',api.split("def finish_desktop(",1)[1])
+        self.assertIn('rec.compare(summary,register,counters,counter_basis=',api.split("def finish_desktop(",1)[1])
 
 
     def test_desktop_bank_capture_version_fences_payment_extension(self):

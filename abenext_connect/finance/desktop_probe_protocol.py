@@ -174,7 +174,7 @@ BANK_MOVEMENTS={
     "BillPaymentCheck":("BankAccountRef","Amount",-1),
     "ReceivePayment":("DepositToAccountRef","TotalAmount",1),
 }
-BANK_ENTITIES=tuple(BANK_MOVEMENTS)
+BANK_ENTITIES=(*BANK_MOVEMENTS,"Transfer","JournalEntry")
 BANK_LIMIT=100
 
 
@@ -192,10 +192,16 @@ def bank_query(entity, ref, start, end):
     period=ET.SubElement(req,"TxnDateRangeFilter")
     ET.SubElement(period,"FromTxnDate").text=start
     ET.SubElement(period,"ToTxnDate").text=end
-    account_tag,amount_tag,_=BANK_MOVEMENTS[entity]
-    fields=("TxnID","TxnDate","CurrencyRef","Memo",account_tag,amount_tag)
-    if entity!="Deposit":
-        fields+=("RefNumber","ExchangeRate")
+    if entity=="Transfer":
+        fields=("TxnID","TxnDate","TransferFromAccountRef","TransferToAccountRef","Amount","Memo","CurrencyRef","ExchangeRate")
+    elif entity=="JournalEntry":
+        ET.SubElement(req,"IncludeLineItems").text="true"
+        fields=("TxnID","TxnDate","RefNumber","CurrencyRef","ExchangeRate","IsAmountsEnteredInHomeCurrency","JournalDebitLine","JournalCreditLine")
+    else:
+        account_tag,amount_tag,_=BANK_MOVEMENTS[entity]
+        fields=("TxnID","TxnDate","CurrencyRef","Memo",account_tag,amount_tag)
+        if entity!="Deposit":
+            fields+=("RefNumber","ExchangeRate")
     for field in fields:
         ET.SubElement(req,"IncludeRetElement").text=field
     return require_query_only('<?xml version="1.0"?>\n<?qbxml version="13.0"?>\n'+ET.tostring(root,encoding="unicode"))
@@ -220,30 +226,78 @@ def bank_response(xml, entity, ref, account, currency, start, end):
     names={"USD":"US Dollar","CAD":"Canadian Dollar","GBP":"British Pound","EUR":"Euro","AUD":"Australian Dollar","PKR":"Pakistan Rupee"}
     rows,seen=[],set()
     excluded_currency=excluded_zero=0
-    account_tag,amount_tag,sign=BANK_MOVEMENTS[entity]
     for item in rs:
         if item.tag!=entity+"Ret":
             raise ValueError("Unexpected bank record")
         txn=item.findtext("TxnID") or ""
         when=iso(item.findtext("TxnDate") or "")
-        acct=item.findtext(account_tag+"/ListID") or ""
-        if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",txn) or txn in seen or not start<=when<=end or not re.fullmatch(r"[A-Za-z0-9-]{5,90}",acct):
+        if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",txn) or txn in seen or not start<=when<=end:
             raise ValueError("Invalid bank record identity")
         seen.add(txn)
-        if acct!=account:
-            continue
+        if entity in ("Transfer","JournalEntry"):
+            movement=_two_sided_bank_movement(item,entity,account)
+            if movement is None:
+                continue
+            if movement is False:
+                excluded_zero+=1
+                continue
+            value,sign,counter,description=movement
+        else:
+            account_tag,amount_tag,sign=BANK_MOVEMENTS[entity]
+            acct=item.findtext(account_tag+"/ListID") or ""
+            if entity=="ReceivePayment" and not acct:
+                continue
+            if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",acct):
+                raise ValueError("Invalid bank account identity")
+            if acct!=account:
+                continue
+            value=money(item.findtext(amount_tag) or "",signed=True)
+            counter=""
+            description=item.findtext("Memo") or ""
         ccy=item.findtext("CurrencyRef/FullName") or ""
         rate=item.findtext("ExchangeRate") or ""
         if ccy not in (currency,names.get(currency,currency)) or (rate and not re.fullmatch(r"1(?:\.0{1,12})?",rate)):
             excluded_currency+=1
             continue
-        value=money(item.findtext(amount_tag) or "",signed=True)
         if value<=0:
             excluded_zero+=1
             continue
         reference=item.findtext("RefNumber") or ""
-        description=item.findtext("Memo") or ""
         if len(reference)>140 or len(description)>256 or any(ord(ch)<32 or ord(ch)==127 for ch in reference+description):
             raise ValueError("Invalid bank reference or memo")
-        rows.append({"txn_id":entity+":"+txn,"date":when,"reference":reference,"description":description,"amount":str(sign*value)})
+        row={"txn_id":entity+":"+txn,"date":when,"reference":reference,"description":description,"amount":str(sign*value)}
+        if counter:
+            row["counter_account"]=counter
+        rows.append(row)
     return {"rows":rows,"excluded_currency":excluded_currency,"excluded_zero":excluded_zero}
+
+
+def _two_sided_bank_movement(item,entity,account):
+    """Simple two-account candidates only; never infer a split allocation."""
+    from .statement_reconcile import money
+    if entity=="Transfer":
+        source=item.findtext("TransferFromAccountRef/ListID") or ""
+        destination=item.findtext("TransferToAccountRef/ListID") or ""
+        if account not in (source,destination):
+            return None
+        if source==destination or any(not re.fullmatch(r"[A-Za-z0-9-]{5,90}",v) for v in (source,destination)):
+            return False
+        value=money(item.findtext("Amount") or "",signed=True)
+        return value,(-1 if source==account else 1),(destination if source==account else source),item.findtext("Memo") or ""
+    debits=item.findall("JournalDebitLine")
+    credits=item.findall("JournalCreditLine")
+    if not debits or not credits:
+        raise ValueError("Journal lines missing")
+    ids=[line.findtext("AccountRef/ListID") or "" for line in debits+credits]
+    if account not in ids:
+        return None
+    if (len(debits)!=1 or len(credits)!=1 or len(set(ids))!=2
+            or any(not re.fullmatch(r"[A-Za-z0-9-]{5,90}",v) for v in ids)
+            or item.findtext("IsAmountsEnteredInHomeCurrency") not in (None,"false","0")):
+        return False
+    debit=money(debits[0].findtext("Amount") or "",signed=True)
+    credit=money(credits[0].findtext("Amount") or "",signed=True)
+    if debit<=0 or debit!=credit:
+        return False
+    selected=debits[0] if ids[0]==account else credits[0]
+    return debit,(1 if ids[0]==account else -1),(ids[1] if ids[0]==account else ids[0]),selected.findtext("Memo") or ""

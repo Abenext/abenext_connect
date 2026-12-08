@@ -1535,7 +1535,7 @@
     if(!active||dirty||!el("master-snapshot").value||!el("statement-account").value)return;
     const path=el("statement-desktop-path").value.trim();
     if(!path)throw Error("Enter the exact Windows company file path used for the selected snapshot.");
-    if(!await window.ConnectUI.confirm("Authorize temporary read-only Desktop Check, Deposit, Bill Payment Check and directly deposited Customer Payment queries for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
+    if(!await window.ConnectUI.confirm("Authorize temporary read-only Desktop bank, payment, transfer and simple journal queries for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
     const data=await rpc("prepare",{name:active.configuration,company_file:path,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value},true,desktopBankBase);
     desktopBankSession={name:active.name,revision:active.revision,configuration:active.configuration,username:data.username};
     el("statement-desktop-password").value=data.password;el("statement-desktop-credentials").hidden=false;
@@ -1552,7 +1552,7 @@
     const row=await rpc("finish_desktop",{name:active.name,username:session.username,confirmation:"AUTHORIZED_DESKTOP_BANK_COMPARISON"},true,statementBase);
     renderComparison(row.result);await refreshStatementHistory(row.name);
     el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;desktopBankSession=null;
-    el("statement-desktop-status").textContent="Comparison saved. Excluded currency: "+row.result.excluded_currency+" · Excluded nonpositive movements: "+row.result.excluded_zero+". No transaction posted.";
+    el("statement-desktop-status").textContent="Comparison saved. Excluded currency: "+row.result.excluded_currency+" · Excluded nonpositive/complex movements: "+row.result.excluded_zero+". No transaction posted.";
   }));
   el("statement-refresh").addEventListener("click",()=>perform(()=>refreshStatementHistory()));
   el("statement-history").addEventListener("change",()=>perform(async()=>{

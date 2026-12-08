@@ -241,9 +241,14 @@ def finish_desktop(name, username, confirmation):
         scope={k:target[k] for k in ("snapshot","snapshot_digest","account","currency","start","end")}
         scope["provider"]="Desktop"
         scope["transaction_types"]=list(probe.protocol.BANK_ENTITIES)
+        from collections import Counter
+        records=approvals._snapshot(doc,target["snapshot"])
+        active=[r for r in records if r["kind"]=="Account" and r["active"] is True]
+        counts=Counter(r["list_id"] for r in active)
+        counters={r["list_id"]:r["name"] for r in active if counts[r["list_id"]]==1 and r["list_id"]!=target["account"]}
         result={"balance":{k:v for k,v in summary.items() if k!="movements"},
-                "comparison":rec.compare(summary,register),
-                "evidence":"Live Desktop Check, Deposit, Bill Payment Check and directly deposited Customer Payment candidates only; not a complete register. Missing/different currency, non-unit exchange rates and nonpositive amounts excluded.",
+                "comparison":rec.compare(summary,register,counters,counter_basis="Live Desktop simple two-account candidate; unique reference/date/amount"),
+                "evidence":"Live Desktop Check, Deposit, Bill Payment Check, direct Customer Payment, Transfer and simple Journal Entry candidates only; not a complete register. Missing/different currency, non-unit exchange rates, split journals and nonpositive movements excluded.",
                 "desktop_scope":scope,"excluded_currency":state["bank_excluded_currency"],"excluded_zero":state["bank_excluded_zero"]}
         encoded=json.dumps(result,ensure_ascii=False)
         if len(encoded.encode())>1024*1024:

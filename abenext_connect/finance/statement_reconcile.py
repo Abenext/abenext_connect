@@ -127,7 +127,7 @@ def parse_register(text, account, currency, provider="Desktop"):
         raise ValueError("Invalid CSV.") from exc
 
 
-def compare(summary, register, counter_accounts=None):
+def compare(summary, register, counter_accounts=None, *, counter_basis="User-supplied register; unique reference/date/amount"):
     """Exact date/amount/reference candidates; never auto-confirm a match.
 
     Preserve repeated identical statement rows and detect competition for
@@ -155,7 +155,7 @@ def compare(summary, register, counter_accounts=None):
         if status=="Unique reference candidate" and counter_accounts:
             counter=candidates[0].get("counter_account")
             if counter in counter_accounts:
-                entry["counter_account_candidate"]={"id":counter,"name":counter_accounts[counter],"basis":"User-supplied register; unique reference/date/amount"}
+                entry["counter_account_candidate"]={"id":counter,"name":counter_accounts[counter],"basis":counter_basis}
         result.append(entry)
     usage=Counter(txn for ids in all_candidates for txn in ids)
     for row, ids in zip(result, all_candidates):
