@@ -92,3 +92,31 @@ class DesktopProbeTests(unittest.TestCase):
                 parse(xml.replace('statusCode="0"','statusCode="0" iteratorRemainingCount="1"'))
             with self.assertRaises(ValueError):
                 parse(xml.replace(self.ref,"b"*32))
+
+
+    def test_desktop_payment_query_amount_and_account_scope(self):
+        for entity,account_tag,amount_tag,amount in (("BillPaymentCheck","BankAccountRef","Amount","-125.00"),("ReceivePayment","DepositToAccountRef","TotalAmount","125.00")):
+            query=p.bank_query(entity,self.ref,"2026-03-01","2026-03-31")
+            fields=[node.text for node in ET.fromstring(query)[0][0].findall("IncludeRetElement")]
+            self.assertIn(account_tag,fields)
+            self.assertIn(amount_tag,fields)
+            self.assertIn("ExchangeRate",fields)
+            record=f'<{entity}Ret><TxnID>80000-1</TxnID><TxnDate>2026-03-01</TxnDate><{account_tag}><ListID>80000-A</ListID></{account_tag}><CurrencyRef><FullName>US Dollar</FullName></CurrencyRef><ExchangeRate>1.000</ExchangeRate><{amount_tag}>125.00</{amount_tag}></{entity}Ret>'
+            xml=f'<QBXML><QBXMLMsgsRs><{entity}QueryRs requestID="{self.ref}" statusCode="0">{record}</{entity}QueryRs></QBXMLMsgsRs></QBXML>'
+            def parse(value):
+                return p.bank_response(value,entity,self.ref,"80000-A","USD","2026-03-01","2026-03-31")
+            self.assertEqual(parse(xml)["rows"][0]["amount"],amount)
+            self.assertEqual(parse(xml.replace("80000-A","80000-B"))["rows"],[])
+            self.assertEqual(parse(xml.replace("1.000","1.25"))["excluded_currency"],1)
+            with self.assertRaises(ValueError):
+                parse(xml.replace("2026-03-01","2026-04-01"))
+
+    def test_desktop_bank_empty_and_incomplete_response(self):
+        xml=f'<QBXML><QBXMLMsgsRs><ReceivePaymentQueryRs requestID="{self.ref}" statusCode="1"/></QBXMLMsgsRs></QBXML>'
+        def parse(value):
+            return p.bank_response(value,"ReceivePayment",self.ref,"80000-A","USD","2026-03-01","2026-03-31")
+        self.assertEqual(parse(xml)["rows"],[])
+        for status in ("500","502","1030"):
+            with self.assertRaises(ValueError):
+                parse(xml.replace('statusCode="1"',f'statusCode="{status}"'))
+        self.assertEqual(len(p.BANK_ENTITIES),4)

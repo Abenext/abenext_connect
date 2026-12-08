@@ -168,7 +168,13 @@ def site_origin(configured, site):
 
 
 # Historical bank candidates; not a complete bank register.
-BANK_ENTITIES=("Check","Deposit")
+BANK_MOVEMENTS={
+    "Check":("AccountRef","Amount",-1),
+    "Deposit":("DepositToAccountRef","DepositTotal",1),
+    "BillPaymentCheck":("BankAccountRef","Amount",-1),
+    "ReceivePayment":("DepositToAccountRef","TotalAmount",1),
+}
+BANK_ENTITIES=tuple(BANK_MOVEMENTS)
 BANK_LIMIT=100
 
 
@@ -186,8 +192,10 @@ def bank_query(entity, ref, start, end):
     period=ET.SubElement(req,"TxnDateRangeFilter")
     ET.SubElement(period,"FromTxnDate").text=start
     ET.SubElement(period,"ToTxnDate").text=end
-    fields=("TxnID","TxnDate","CurrencyRef","Memo")
-    fields+=("AccountRef","RefNumber","Amount") if entity=="Check" else ("DepositToAccountRef","DepositTotal")
+    account_tag,amount_tag,_=BANK_MOVEMENTS[entity]
+    fields=("TxnID","TxnDate","CurrencyRef","Memo",account_tag,amount_tag)
+    if entity!="Deposit":
+        fields+=("RefNumber","ExchangeRate")
     for field in fields:
         ET.SubElement(req,"IncludeRetElement").text=field
     return require_query_only('<?xml version="1.0"?>\n<?qbxml version="13.0"?>\n'+ET.tostring(root,encoding="unicode"))
@@ -204,29 +212,32 @@ def bank_response(xml, entity, ref, account, currency, start, end):
     rs=root[0][0]
     if rs.tag!=entity+"QueryRs" or rs.get("requestID")!=ref or rs.get("iteratorRemainingCount","0")!="0" or len(rs)>=BANK_LIMIT:
         raise ValueError("Incomplete or mismatched bank response")
-    if rs.get("statusCode")=="500" and not len(rs):
+    # Date-range queries return 1 for no records; 500 does not establish completeness.
+    if rs.get("statusCode")=="1" and not len(rs):
         return {"rows":[],"excluded_currency":0,"excluded_zero":0}
     if rs.get("statusCode")!="0":
         raise ValueError("Bank query failed")
     names={"USD":"US Dollar","CAD":"Canadian Dollar","GBP":"British Pound","EUR":"Euro","AUD":"Australian Dollar","PKR":"Pakistan Rupee"}
     rows,seen=[],set()
     excluded_currency=excluded_zero=0
+    account_tag,amount_tag,sign=BANK_MOVEMENTS[entity]
     for item in rs:
         if item.tag!=entity+"Ret":
             raise ValueError("Unexpected bank record")
         txn=item.findtext("TxnID") or ""
         when=iso(item.findtext("TxnDate") or "")
-        acct=item.findtext(("AccountRef" if entity=="Check" else "DepositToAccountRef")+"/ListID") or ""
+        acct=item.findtext(account_tag+"/ListID") or ""
         if not re.fullmatch(r"[A-Za-z0-9-]{5,90}",txn) or txn in seen or not start<=when<=end or not re.fullmatch(r"[A-Za-z0-9-]{5,90}",acct):
             raise ValueError("Invalid bank record identity")
         seen.add(txn)
         if acct!=account:
             continue
         ccy=item.findtext("CurrencyRef/FullName") or ""
-        if ccy not in (currency,names.get(currency,currency)):
+        rate=item.findtext("ExchangeRate") or ""
+        if ccy not in (currency,names.get(currency,currency)) or (rate and not re.fullmatch(r"1(?:\.0{1,12})?",rate)):
             excluded_currency+=1
             continue
-        value=money(item.findtext("Amount" if entity=="Check" else "DepositTotal") or "",signed=True)
+        value=money(item.findtext(amount_tag) or "",signed=True)
         if value<=0:
             excluded_zero+=1
             continue
@@ -234,5 +245,5 @@ def bank_response(xml, entity, ref, account, currency, start, end):
         description=item.findtext("Memo") or ""
         if len(reference)>140 or len(description)>256 or any(ord(ch)<32 or ord(ch)==127 for ch in reference+description):
             raise ValueError("Invalid bank reference or memo")
-        rows.append({"txn_id":entity+":"+txn,"date":when,"reference":reference,"description":description,"amount":str(-value if entity=="Check" else value)})
+        rows.append({"txn_id":entity+":"+txn,"date":when,"reference":reference,"description":description,"amount":str(sign*value)})
     return {"rows":rows,"excluded_currency":excluded_currency,"excluded_zero":excluded_zero}

@@ -148,7 +148,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
     state = {"expires": time.time() + TTL, "password_hash": _digest(password),
              "configuration": doc.name, "expected": doc.company_hint,
              "mode": mode, "import_state": import_state, "transaction_check": transaction_check, "master_check":master_check,"bank_check":bank_check,
-             "bank_index":0,"bank_rows":[],"bank_excluded_currency":0,"bank_excluded_zero":0,
+             "bank_entities":list(protocol.BANK_ENTITIES) if bank_check else [],"bank_index":0,"bank_rows":[],"bank_excluded_currency":0,"bank_excluded_zero":0,
              "expected_path": expected_path, "kinds": kinds, "preview": [],
              "configuration_modified": str(doc.modified), "company_verified": False,
              "status": "Waiting for Web Connector", "ticket": "", "ref": "",
@@ -340,7 +340,7 @@ def _callback(operation, params):
             except Exception:
                 state.update(status="Failed",error="Bank capture failed or response limit reached. No provider write sent.",bank_rows=[])
                 _write(user,state);return -1
-            _write(user,state);return 100 if state["status"]=="Bank check complete" else 55
+            _write(user,state);return 100 if state["status"]=="Bank check complete" else 10+80*state["bank_index"]//len(protocol.BANK_ENTITIES)
         if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
             from . import transaction_check_api as checks
             from . import transaction_lookup as lookup

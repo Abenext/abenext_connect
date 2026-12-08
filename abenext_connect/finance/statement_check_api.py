@@ -212,6 +212,8 @@ def desktop_target(name, revision, snapshot, account, cfg, path, *, authorize=Fa
 
 
 def validate_desktop_session(state):
+    if state.get("bank_entities")!=list(probe.protocol.BANK_ENTITIES):
+        raise ValueError("Capture protocol changed; start a new comparison.")
     target=state["bank_check"]
     cfg=frappe.get_doc(probe.DOCTYPE,state["configuration"])
     if str(cfg.modified)!=state["configuration_modified"]:
@@ -231,16 +233,17 @@ def finish_desktop(name, username, confirmation):
     with probe._lock():
         doc=drafts._doc(name)
         state=probe._read(username)
-        if not state or state.get("mode")!="bank_check" or state.get("status")!="Bank check complete" or not state.get("company_verified") or state["bank_check"]["draft"]!=doc.name or state.get("bank_index")!=2:
+        if not state or state.get("mode")!="bank_check" or state.get("status")!="Bank check complete" or not state.get("company_verified") or state["bank_check"]["draft"]!=doc.name or state.get("bank_index")!=len(probe.protocol.BANK_ENTITIES):
             frappe.throw("Complete the authorized Desktop bank capture first.",frappe.ValidationError)
         target=drafts._validate(validate_desktop_session,state)
         summary=_summary(doc)
         register=state["bank_rows"]
         scope={k:target[k] for k in ("snapshot","snapshot_digest","account","currency","start","end")}
         scope["provider"]="Desktop"
+        scope["transaction_types"]=list(probe.protocol.BANK_ENTITIES)
         result={"balance":{k:v for k,v in summary.items() if k!="movements"},
                 "comparison":rec.compare(summary,register),
-                "evidence":"Live Desktop Check and Deposit candidates only; not a complete register. Missing/different currency and nonpositive amounts excluded.",
+                "evidence":"Live Desktop Check, Deposit, Bill Payment Check and directly deposited Customer Payment candidates only; not a complete register. Missing/different currency, non-unit exchange rates and nonpositive amounts excluded.",
                 "desktop_scope":scope,"excluded_currency":state["bank_excluded_currency"],"excluded_zero":state["bank_excluded_zero"]}
         encoded=json.dumps(result,ensure_ascii=False)
         if len(encoded.encode())>1024*1024:
