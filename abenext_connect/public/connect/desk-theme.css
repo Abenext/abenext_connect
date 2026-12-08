@@ -604,3 +604,31 @@ body>header .connect-top-breadcrumb{display:flex;align-items:center;flex-wrap:wr
 #review-app .review-printed-grid strong{font-size:13px;font-weight:550}
 #review-app .review-printed-grid .printed-conflict strong{color:#9a4c16}
 @media(max-width:1100px){#review-app .review-printed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Compact document footer: operational actions first, technical tools collapsed. */
+#review-app .review-match-panel{margin:10px 0;padding:12px;border:1px solid #dce4ee;border-radius:7px;background:#fff}
+#review-app .review-match-panel[hidden],#review-app .review-match-panel [hidden]{display:none!important}
+#review-app .review-match-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#review-app .review-match-heading span,#review-app .review-match-note{font-size:12px;color:#667085}
+#review-app .review-match-main{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+#review-app .review-match-account{flex:1 1 180px;min-width:0}
+#review-app .review-match-account label{font-size:12px;margin:0 0 4px}
+#review-app .review-match-account select,#review-app .review-match-history select{width:100%;margin:0}
+#review-app .review-match-buttons,#review-app .review-match-history{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#review-app .review-match-history select{flex:1 1 160px;min-width:0}
+#review-app .review-match-panel p{margin:6px 0;line-height:1.45;font-size:12px}
+#review-app .review-match-panel p:empty,#review-app .review-approval-bar p:empty,#review-app .review-match-followup:has(>button[hidden]:only-child),#review-app .review-match-followup:has(>button[hidden]+button[hidden]){display:none}
+#review-app .review-match-panel .doc-actions,#review-app .review-approval-bar .doc-actions{margin:6px 0;gap:7px}
+#review-app .review-match-panel button,#review-app .review-approval-bar button{min-height:34px;padding:6px 11px;font-size:12px}
+#review-app .review-match-advanced{margin-top:8px;padding:8px 10px;background:#f8fafc;border:1px solid #dce4ee;border-radius:6px}
+#review-app .review-match-advanced summary{cursor:pointer;font-size:12px;font-weight:600;color:#475569}
+#review-app .review-match-advanced[open]>summary{margin-bottom:8px}
+#review-app .review-match-check{display:flex;align-items:center;gap:7px;font-size:12px}
+#review-app .review-match-check input{width:16px;height:16px;min-height:16px;margin:0;flex:none}
+#review-app .review-csv-tools{padding:8px;margin:8px 0}
+#review-app .review-match-panel #statement-results:empty{display:none}
+#review-app .review-approval-bar{margin:8px 0}
+#review-app .review-approval-bar .doc-actions{align-items:center;flex-wrap:wrap}
+#review-app .review-approval-bar a{font-size:12px}
+@media(max-width:600px){#review-app .review-match-buttons{width:100%}}

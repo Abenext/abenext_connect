@@ -272,3 +272,29 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('current==target and expires>time.time()',probe)
         self.assertIn('old.get("mode")=="bank_check" and not old.get("bank_saved")',schedule)
         self.assertIn('state["bank_saved"]=True',api)
+
+
+    def test_compact_review_footer_preserves_advanced_features(self):
+        html=(ROOT/"www/connect-document-review.html").read_text()
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        css=(ROOT/"public/connect/desk-theme.css").read_text()
+        from html.parser import HTMLParser
+        class Ids(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids=[]
+            def handle_starttag(self,tag,attrs):
+                values=dict(attrs)
+                if "id" in values:
+                    self.ids.append(values["id"])
+        parser=Ids()
+        parser.feed(html)
+        for identity in ("statement-desktop-start","statement-online","statement-balance","statement-desktop-finish","statement-apply-accounts","statement-account","statement-history","statement-register","statement-compare","mapping-suggest","master-search","approval-validate","approval-submit"):
+            self.assertEqual(parser.ids.count(identity),1)
+        self.assertIn('<details id="statement-advanced"',html)
+        self.assertIn('>Import register CSV</summary>',html)
+        self.assertIn('el("statement-desktop-finish").hidden=!captureActive',script)
+        self.assertIn('el("statement-apply-accounts").hidden=!desktopStatement||!el("statement-history").value',script)
+        self.assertIn('endpoint===desktopBankBase||endpoint===statementBase',script)
+        self.assertIn('id="statement-desktop-status"',html)
+        self.assertIn('.review-match-panel[hidden]',css)

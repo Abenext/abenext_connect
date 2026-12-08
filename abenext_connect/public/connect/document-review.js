@@ -193,10 +193,16 @@
     if(issues.length){el("doc-ready").disabled=true;el("approval-submit").disabled=true;}
     el("statement-check").hidden = !active || !["Bank Statement","Credit Card Statement"].includes(el("accounting-type").value);
     el("statement-online").hidden=!active||companyProviders.get(active.configuration)!=="Online"||el("accounting-type").value!=="Bank Statement";
-    el("statement-desktop-tools").hidden=!active||companyProviders.get(active.configuration)!=="Desktop"||el("accounting-type").value!=="Bank Statement";
-    el("statement-desktop-start").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
+    const desktopStatement=!!active&&companyProviders.get(active.configuration)==="Desktop"&&el("accounting-type").value==="Bank Statement";
+    const captureActive=desktopStatement&&!!desktopBankSession&&desktopBankSession.name===active.name&&desktopBankSession.revision===active.revision;
+    el("statement-desktop-tools").hidden=!desktopStatement;
+    el("statement-desktop-start").hidden=!desktopStatement;
+    el("statement-extended-setting").hidden=!desktopStatement;
+    el("statement-desktop-start").disabled=busy||!active||dirty||captureActive||!el("master-snapshot").value||!el("statement-account").value;
+    el("statement-apply-accounts").hidden=!desktopStatement||!el("statement-history").value;
     el("statement-apply-accounts").disabled=busy||!active||dirty||!!locked||!el("statement-history").value||!el("master-snapshot").value||!el("statement-account").value;
-    el("statement-desktop-finish").disabled=busy||!active||dirty||!desktopBankSession||desktopBankSession.name!==active.name;
+    el("statement-desktop-finish").hidden=!captureActive;
+    el("statement-desktop-finish").disabled=busy||dirty||!captureActive;
     el("statement-online").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
     for(const id of ["statement-balance","statement-compare","statement-refresh","statement-history"]) el(id).disabled=busy||!active||dirty;
     el("statement-compare").disabled=busy||!active||dirty||!el("master-snapshot").value||!el("statement-account").value;
@@ -214,6 +220,11 @@
     } else url += "?" + new URLSearchParams(data);
     const response = await window.ConnectUI.request(url, options);
     if (!response.ok) {
+      if(endpoint===desktopBankBase||endpoint===statementBase){
+        const known=["Confirm the read-only diagnostic scope first.","Choose QuickBooks Desktop first.","Select a saved statement and snapshot.","Exact draft revision required.","Statement belongs to another company or revision.","Save a balanced Bank Statement first.","Desktop bank capture supports up to 93 days.","Select an exact active bank account.","Company file must match the selected master snapshot.","Verified company file required.","Invalid period or currency.","Institution and account last four digits required.","Use YYYY-MM-DD dates.","Use exact decimal amounts, without currency symbols or commas.","At least one statement row required.","Rows must have descriptions and dates within the statement period.","Rows with running balances must be chronological.","Another Desktop read or posting window is active. Finish or close it first.","Disable the scheduled test before starting a manual test.","Persistent Desktop session is active.","Close the active Desktop session before starting a bank comparison.","Company configuration changed.","Snapshot company or configuration revision differs.","Snapshot integrity check failed.","Complete the authorized Desktop bank capture first.","Complete every selected query first.","Open an editable current draft.","Select the same saved comparison, snapshot and account.","Live Desktop comparison evidence required.","Comparison revision changed.","Snapshot changed.","Draft changed. Reopen it before saving.","Select at least one master type."];
+        let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
+        throw Error(known.find(message=>messages.includes(message))||"QuickBooks comparison failed (HTTP "+response.status+"). Check saved statement, connection and server logs.");
+      }
       if(endpoint===libraryBase||endpoint===base){
         const known=["Wait for automatic OCR to finish before saving or submitting.","Screening rejected this original. It cannot be submitted for approval.","Only drafts without active OCR can be recycled.","Review history must be retained.","Document is in the recycle bin. Restore it first.","Document is not in the recycle bin.","Draft changed. Reopen it before saving.","Favorite limit reached.","Document belongs to another company.","Folder is outside the selected company."];
         let messages=[];try{const body=await response.json();messages=JSON.parse(body._server_messages||"[]").map(item=>JSON.parse(item).message);}catch(_){}
@@ -261,7 +272,7 @@
   function discard() { return !dirty || window.ConnectUI.confirm("Discard unsaved accounting changes?"); }
   function reset() {
     openMasterPicker?.close();
-    desktopBankSession=null;el("statement-desktop-extended").checked=false;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;el("statement-desktop-status").textContent="";
+    desktopBankSession=null;el("statement-advanced").open=false;el("accounting-review").querySelector(".review-extra-tools").open=false;el("statement-desktop-extended").checked=false;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;el("statement-desktop-status").textContent="";
     sourceMouseInside=false;setQCMode(false);setSourceOpen(false);el("doc-source-status").textContent="";
     el("printed-review-fields").hidden=true;el("printed-review-grid").replaceChildren();
     el("qc-discount").value="";el("qc-freight").value="";el("qc-invoice-result").textContent="";
@@ -1409,7 +1420,7 @@
     if(active?.name!==name||el("master-snapshot").value!==snapshot||el("accounting-type").value!==kind)return;
     for(const account of data.accounts)select.append(new Option(account.name,account.id));
     if(data.accounts.some(account=>account.id===previous))select.value=previous;
-    el("statement-account-status").textContent=data.accounts.length?data.accounts.length+" active "+data.provider+" accounts available. Select the account printed on this statement.":"No matching active accounts in the selected snapshot.";
+    el("statement-account-status").textContent=data.accounts.length?data.accounts.length+" active "+data.provider+" account"+(data.accounts.length===1?"":"s")+" available.":"No matching active accounts in this snapshot.";
     controls();
   }
   async function suggestStatementAccounts(){
@@ -1568,7 +1579,14 @@
     if(!active||dirty||!el("master-snapshot").value||!el("statement-account").value)return;
     const extended=el("statement-desktop-extended").checked;
     if(!await window.ConnectUI.confirm("Match existing read-only Desktop bank and payment transactions"+(extended?" plus transfers and simple journals":"")+" for this statement period? No transaction will be posted."))return;
-    const data=await rpc("prepare",{name:active.configuration,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value,include_extended:extended},true,desktopBankBase);
+    el("statement-desktop-status").textContent="Checking saved statement and connection…";
+    let data;
+    try{
+      data=await rpc("prepare",{name:active.configuration,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value,include_extended:extended},true,desktopBankBase);
+    }catch(error){
+      el("statement-desktop-status").textContent=error.message;
+      throw error;
+    }
     desktopBankSession={name:active.name,revision:active.revision,configuration:active.configuration,username:data.username};
     el("statement-desktop-password").value=data.password||"";el("statement-desktop-credentials").hidden=!!data.reused;
     if(data.reused){
