@@ -169,7 +169,7 @@ def authenticate(user,password):
     active=probe._active()
     if active:
         previous=probe._read(active)
-        if active!=user or previous.get("ticket"):return ["","busy"]
+        if active!=user or previous.get("ticket") or (previous.get("mode")=="bank_check" and not previous.get("bank_saved") and previous.get("status")!="Failed"):return ["","busy"]
         probe._clear_active()
     now=time.time()
     if not policy.due(row.last_start,row.frequency,now):return ["","none"]
@@ -209,6 +209,6 @@ def complete(user,state):
 
 
 def finish(user,state):
-    if session_valid(state,user) and state["status"]!="Snapshot complete":
+    if state.get("mode")!="bank_check" and session_valid(state,user) and state["status"]!="Snapshot complete":
         frappe.db.set_value(DOCTYPE,state["persistent_registration"],"run_status","Read failed or closed")
         frappe.db.commit()

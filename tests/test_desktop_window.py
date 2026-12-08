@@ -191,3 +191,22 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(req.tag,"CompanyQueryRq")
         self.assertEqual(seen,[r"c:\books\test.qbw"])
         self.assertEqual(self.p._read(self.user)["expected_path"],r"c:\books\test.qbw")
+
+
+    def test_reserved_reader_reuses_credentials_once(self):
+        from abenext_connect import finance
+        self.state.update(mode="bank_check",bank_reuse=True,scheduled=True,password_hash="")
+        self.p._write(self.user,self.state)
+        row=types.SimpleNamespace(credential_hash=self.p._digest(self.password))
+        schedule=types.SimpleNamespace(_row=lambda:row,session_valid=lambda state,user:True)
+        registration=types.SimpleNamespace()
+        checks=types.SimpleNamespace(validate_desktop_session=lambda state:None)
+        with patch.dict(sys.modules,{"abenext_connect.finance.desktop_schedule":schedule,
+                "abenext_connect.finance.desktop_registration":registration,
+                "abenext_connect.finance.statement_check_api":checks}), patch.object(finance,"desktop_schedule",schedule,create=True), patch.object(finance,"desktop_registration",registration,create=True), patch.object(finance,"statement_check_api",checks,create=True):
+            self.assertEqual(self.p._authenticate({"strUserName":self.user,"strPassword":"c"*48}),["","nvu"])
+            ticket,company=self.auth()
+            self.assertTrue(ticket)
+            self.assertEqual(company,"")
+            self.assertEqual(self.auth(),["","nvu"])
+            self.assertEqual(self.p._read(self.user)["status"],"Authenticated")

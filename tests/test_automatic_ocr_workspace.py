@@ -258,3 +258,17 @@ class AutomaticOCRWorkspaceTests(unittest.TestCase):
         self.assertIn('>Match Accounts</button>',html)
         self.assertIn('statement_check_api.validate_desktop_session(candidate)',probe)
         self.assertIn('elif not (authorize and allow_unbound):',api)
+
+
+    def test_reuse_keeps_authorization_and_snapshot_guards(self):
+        script=(ROOT/"public/connect/document-review.js").read_text()
+        probe=(ROOT/"finance/desktop_probe.py").read_text()
+        schedule=(ROOT/"finance/desktop_schedule.py").read_text()
+        api=(ROOT/"finance/statement_check_api.py").read_text()
+        self.assertIn('if(data.reused)',script)
+        self.assertIn('desktop_registration.available()',probe)
+        self.assertIn('desktop_schedule._current(row)',probe)
+        self.assertIn('hmac.compare_digest(row.credential_hash or "",_digest(password))',probe)
+        self.assertIn('current==target and expires>time.time()',probe)
+        self.assertIn('old.get("mode")=="bank_check" and not old.get("bank_saved")',schedule)
+        self.assertIn('state["bank_saved"]=True',api)

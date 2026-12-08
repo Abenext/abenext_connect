@@ -157,6 +157,24 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
              "error": ""}
     with _lock():
         from . import desktop_schedule
+        if mode=="bank_check":
+            existing=_active()
+            previous=_read(existing) if existing else None
+            if previous and not previous.get("ticket") and (
+                (previous.get("mode")=="bank_check" and (previous.get("bank_saved") or previous.get("status")=="Failed"))
+                or (previous.get("scheduled") and previous.get("status")=="Snapshot complete")
+            ):
+                _clear_active()
+            if _active():
+                frappe.throw("Another Desktop read or posting window is active. Finish or close it first.",frappe.ValidationError)
+            reusable=_bank_reusable(state)
+            if reusable:
+                username,expires,extra=reusable
+                state.update(extra)
+                state.update(expires=expires,password_hash="",scheduled=True,bank_reuse=True,bank_saved=False)
+                _write(username,state)
+                _cache().set_value(ACTIVE,username,expires_in_sec=max(1,int(expires-time.time())))
+                return {"username":username,"reused":True,"expires_in":max(1,int(expires-time.time()))}
         if desktop_schedule.available():
             frappe.throw("Disable the scheduled test before starting a manual test.", frappe.ValidationError)
         if _active() and ((_read(_active()) or {}).get("persistent_registration") or (_read(_active()) or {}).get("mode")=="desktop_test_write"):
@@ -167,7 +185,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         _write(username, state)
         _cache().set_value(ACTIVE, username, expires_in_sec=TTL)
     return {"username": username, "password": password, "qwc": qwc,
-            "expires_in": TTL}
+            "reused": False, "expires_in": TTL}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -196,8 +214,67 @@ def status(name, username):
             "snapshot": importer.summary(state["import_state"]) if state["status"] == "Snapshot complete" else None,
             "master_result": state.get("master_result") if state["status"]=="Master preflight complete" else None,
             "transaction_result": state.get("transaction_result") if state["status"] == "Transaction check complete" else None,
+            "bank_progress": {"completed":state.get("bank_index",0),"total":len(state.get("bank_entities",[]))} if state.get("mode")=="bank_check" else None,
             "error": state["error"],
             "preview": state.get("preview", []) if state["status"] == "Preview complete" else []}
+
+
+def _bank_reusable(state):
+    """Reuse a currently authorized reader for this exact saved snapshot.
+
+    Do not activate an expired test or a blocked persistent registration.
+    """
+    from . import desktop_schedule, desktop_registration, statement_check_api
+    cfg=frappe.get_doc(DOCTYPE,state["configuration"])
+    options=[]
+    if desktop_registration.available():
+        name=desktop_registration._name(cfg.name)
+        if frappe.db.exists(desktop_registration.DOCTYPE,name):
+            row=frappe.get_doc(desktop_registration.DOCTYPE,name)
+            if desktop_registration._effective(row):
+                options.append((row.connector_user,row.company_file,time.time()+TTL,
+                    {"persistent_registration":row.name,"registration_generation":row.generation}))
+    row=desktop_schedule._row()
+    if desktop_schedule._current(row) and row.configuration==cfg.name:
+        options.append((row.connector_user,row.company_file,min(time.time()+TTL,float(row.expires_epoch)),{}))
+    target=state["bank_check"]
+    for user,path,expires,extra in options:
+        try:
+            path=preview.canonical_file(path)
+            if state["expected_path"] and state["expected_path"]!=path:
+                continue
+            current=statement_check_api.desktop_target(target["draft"],target["revision"],target["snapshot"],target["account"],cfg,path)
+            if current==target and expires>time.time():
+                return user,expires,dict(extra,expected_path=path)
+        except (ValueError,TypeError):
+            continue
+    return None
+
+
+def _bank_reuse_auth(user,password,state):
+    """Authenticate the reserved bank read with existing credentials."""
+    from . import desktop_schedule, desktop_registration, statement_check_api
+    if state.get("status")!="Waiting for Web Connector":
+        return ["","nvu"]
+    if state.get("persistent_registration"):
+        row=desktop_registration._row(user)
+        valid=desktop_registration.available() and desktop_registration.session_valid(state,user)
+    else:
+        row=desktop_schedule._row()
+        valid=desktop_schedule.session_valid(state,user)
+    if not valid or not row or not hmac.compare_digest(row.credential_hash or "",_digest(password)):
+        return ["","nvu"]
+    try:
+        statement_check_api.validate_desktop_session(state)
+    except Exception:
+        state.update(status="Failed",error="Saved statement or connector authorization changed.")
+        _write(user,state)
+        return ["","nvu"]
+    ticket=secrets.token_hex(32)
+    state.update(status="Authenticated",ticket=ticket)
+    _write(user,state)
+    _cache().set_value(_key("ticket",ticket),user,expires_in_sec=max(1,int(state["expires"]-time.time())))
+    return [ticket,""]
 
 
 def _authenticate(params):
@@ -207,6 +284,8 @@ def _authenticate(params):
     with _lock():
         state = _read(user)
         if state and state.get("mode")=="desktop_test_write":return ["","nvu"]
+        if state and state.get("bank_reuse") and not state.get("bank_saved") and state.get("status")!="Failed":
+            return _bank_reuse_auth(user,password,state)
         if not state or state.get("scheduled"):
             from . import desktop_schedule, desktop_registration
             result = desktop_registration.authenticate(user, password)

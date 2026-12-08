@@ -262,6 +262,8 @@ def finish_desktop(name, username, confirmation):
         frozen=rules.freeze(json.loads(doc.review_payload),doc.configuration,target["revision"],doc.content_digest,target["snapshot"],scope)
         key=rules.fingerprint(doc.name,frozen,target["account"],checksum)
         if frappe.db.exists(DOCTYPE,key):
+            state["bank_saved"]=True
+            probe._write(username,state)
             return _view(frappe.get_doc(DOCTYPE,key))
         row=frappe.get_doc({"doctype":DOCTYPE,"name":key,"draft":doc.name,"configuration":doc.configuration,
             "draft_revision":target["revision"],"snapshot":target["snapshot"],"account_id":target["account"],
@@ -269,6 +271,8 @@ def finish_desktop(name, username, confirmation):
             "result_json":encoded})
         row.insert(ignore_permissions=True,set_name=key)
         frappe.db.commit()
+        state["bank_saved"]=True
+        probe._write(username,state)
         return _view(row)
 
 

@@ -42,7 +42,8 @@ def session_valid(state, user):
     row = _row()
     return bool(_current(row) and row.connector_user == user
                 and row.configuration == state["configuration"]
-                and row.config_revision == state["configuration_modified"])
+                and row.config_revision == state["configuration_modified"]
+                and (state.get("mode")!="bank_check" or row.company_file==state["expected_path"]))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -122,7 +123,7 @@ def authenticate(user, password):
     active = probe._active()
     if active:
         old = probe._read(active)
-        if active != user or old.get("ticket"):
+        if active != user or old.get("ticket") or (old.get("mode")=="bank_check" and not old.get("bank_saved") and old.get("status")!="Failed"):
             return ["", "busy"]
         probe._clear_active()
     now = time.time()
@@ -167,6 +168,6 @@ def complete(user, state):
 
 
 def finish(user, state):
-    if session_valid(state, user) and state["status"] != "Snapshot complete":
+    if state.get("mode")!="bank_check" and session_valid(state, user) and state["status"] != "Snapshot complete":
         frappe.db.set_value(DOCTYPE, REGISTRATION, {"run_status": "Read failed or closed"})
         frappe.db.commit()

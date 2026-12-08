@@ -1567,19 +1567,24 @@
   el("statement-desktop-start").addEventListener("click",()=>perform(async()=>{
     if(!active||dirty||!el("master-snapshot").value||!el("statement-account").value)return;
     const extended=el("statement-desktop-extended").checked;
-    if(!await window.ConnectUI.confirm("Authorize temporary read-only Desktop bank and payment queries"+(extended?" plus transfers and simple journals":"")+" for this statement period? No transaction will be posted. Close other Desktop diagnostic sessions first."))return;
+    if(!await window.ConnectUI.confirm("Match existing read-only Desktop bank and payment transactions"+(extended?" plus transfers and simple journals":"")+" for this statement period? No transaction will be posted."))return;
     const data=await rpc("prepare",{name:active.configuration,confirmation:"READ_ONLY_QUICKBOOKS_TEST",mode:"bank_check",draft:active.name,revision:active.revision,snapshot:el("master-snapshot").value,account:el("statement-account").value,include_extended:extended},true,desktopBankBase);
     desktopBankSession={name:active.name,revision:active.revision,configuration:active.configuration,username:data.username};
-    el("statement-desktop-password").value=data.password;el("statement-desktop-credentials").hidden=false;
-    const url=URL.createObjectURL(new Blob([data.qwc],{type:"application/xml"})),link=document.createElement("a");
-    link.href=url;link.download="abenext-bank-comparison.qwc";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    el("statement-desktop-status").textContent="Open this QWC in Windows QuickBooks Web Connector, enter the temporary password and run Update Selected. The company file is verified automatically against the saved snapshot.";
+    el("statement-desktop-password").value=data.password||"";el("statement-desktop-credentials").hidden=!!data.reused;
+    if(data.reused){
+      el("statement-desktop-status").textContent="Existing authorized Web Connector reused. Run Update Selected in Windows QuickBooks Web Connector (or allow its authorized schedule to run), then check capture. No new QWC needed.";
+    }else{
+      const url=URL.createObjectURL(new Blob([data.qwc],{type:"application/xml"})),link=document.createElement("a");
+      link.href=url;link.download="abenext-bank-comparison.qwc";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      el("statement-desktop-status").textContent="No reusable authorized connector is active. Open the temporary QWC in Windows Web Connector, enter its password and run Update Selected. The opened company file will be checked against the saved snapshot automatically.";
+    }
   }));
   el("statement-desktop-finish").addEventListener("click",()=>perform(async()=>{
     const session=desktopBankSession;
     if(!session||!active||active.name!==session.name||active.revision!==session.revision||dirty)return;
     const status=await rpc("status",{name:session.configuration,username:session.username},false,desktopBankBase);
-    el("statement-desktop-status").textContent=status.status+(status.error?" · "+status.error:"");
+    el("statement-desktop-status").textContent=status.status+(status.bank_progress?" · "+status.bank_progress.completed+"/"+status.bank_progress.total+" query types":"")+(status.error?" · "+status.error:"");
+    if(["Expired or unavailable","Failed"].includes(status.status)){desktopBankSession=null;el("statement-desktop-password").value="";el("statement-desktop-credentials").hidden=true;return;}
     if(status.status!=="Bank check complete")return;
     const row=await rpc("finish_desktop",{name:active.name,username:session.username,confirmation:"AUTHORIZED_DESKTOP_BANK_COMPARISON"},true,statementBase);
     renderComparison(row.result);await refreshStatementHistory(row.name);
