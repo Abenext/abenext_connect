@@ -298,7 +298,14 @@
     companyNames.clear();companyProviders.clear();for(const row of rows){companyNames.set(row.name,[row.business_name,row.company_hint]);companyProviders.set(row.name,row.provider);}
     el("doc-company").replaceChildren(new Option("Select a saved configuration", ""),
       ...rows.map(row => new Option(row.business_name + " · " + row.company_hint, row.name)));
-    if(rows.length===1){el("doc-company").value=rows[0].name;await refresh();}
+    const params=new URLSearchParams(location.hash.slice(1));
+    const target=params.get("document"),configuration=params.get("configuration");
+    if(target&&configuration&&/^[a-f0-9]{64}$/.test(target)&&rows.some(row=>row.name===configuration)){
+      history.replaceState(null,"",location.pathname+location.search);
+      const doc=await rpc("open_document",{name:target});
+      if(doc.configuration!==configuration)throw Error("Document belongs to another company.");
+      el("doc-company").value=configuration;currentFolder=doc.library_folder||"";await refresh(target);await show(doc);
+    }else if(rows.length===1){el("doc-company").value=rows[0].name;await refresh();}
   }
   function folderChain(id){
     const chain=[],seen=new Set();

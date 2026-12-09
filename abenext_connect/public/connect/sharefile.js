@@ -95,13 +95,27 @@
     return itemType(row)==="file"&&(typeof row.size!=="number"||(row.size>0&&row.size<=5*1024*1024));
   }
   function canView(row){return canDownload(row)&&/\.(pdf|png|jpe?g)$/i.test(row.name||"");}
+  function documentLink(name,configuration,label="Open document"){
+    const link=document.createElement("a");link.href="/connect-document-review#"+new URLSearchParams({document:name,configuration}).toString();link.textContent=label;return link;
+  }
+  function transferStage(title,detail,done=false,error=false){
+    const panel=el("sf-transfer-panel"),bar=el("sf-transfer-progress");panel.hidden=false;
+    el("sf-transfer-title").textContent=title;el("sf-transfer-detail").textContent=detail;
+    if(done)bar.value=1;else bar.removeAttribute("value");bar.hidden=error;
+    panel.dataset.state=error?"error":done?"complete":"running";
+  }
+  async function withTransfer(title,fn){
+    transferStage(title,"Verifying company, folder and file; server transfer in progress…");
+    try{const result=await fn();transferStage(title,"Server operation completed.",true);return result;}
+    catch(error){transferStage(title,error.message,false,true);throw error;}
+  }
   function canImport(row){return canDownload(row)&&/\.(pdf|png|jpe?g|xlsx?|csv)$/i.test(row.name||"");}
   async function importDocument(row){
     if(!await window.ConnectUI.confirm("Import "+row.name+" into this company’s Documents for screened local OCR? No remote file will change."))return;
-    const data=await rpc("import_file",{configuration:el("sf-company").value,remote_id:row.id,folder_path:folderPath.slice(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports);
+    const data=await withTransfer("Importing "+row.name,()=>rpc("import_file",{configuration:el("sf-company").value,remote_id:row.id,folder_path:folderPath.slice(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports));
     const result=el("sf-import-status");result.replaceChildren();
     const text=document.createElement("span");text.textContent=(data.created?"Imported":"Existing document retained")+" · "+data.filename+" · OCR: "+data.ocr_status+". ";
-    const link=document.createElement("a");link.href="/connect-document-review";link.textContent="Open Documents";result.append(text,link);
+    result.append(text,documentLink(data.draft,el("sf-company").value));
     window.ConnectUI.notify(data.created?"Document imported.":"Document already exists; no duplicate created.","success");
   }
   function makeButton(label,fn){
@@ -109,12 +123,13 @@
     b.addEventListener("click",()=>perform(fn));return b;
   }
   async function fileAction(row,mode){
-    const data=await rpc("browser_file",{configuration:el("sf-company").value,remote_id:row.id,folder_path:folderPath.slice(),mode},true);
+    const data=await withTransfer((mode==="download"?"Downloading ":"Opening ")+row.name,()=>rpc("browser_file",{configuration:el("sf-company").value,remote_id:row.id,folder_path:folderPath.slice(),mode},true));
     const bytes=Uint8Array.from(atob(data.content),c=>c.charCodeAt(0));
     if(mode==="download"){
       const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
       const link=document.createElement("a");link.href=url;link.download=data.filename;link.hidden=true;
       document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      transferStage("Download ready",data.filename+" · handed to browser.",true);
       window.ConnectUI.notify("Download sent to your browser.","success");return;
     }
     if(!["application/pdf","image/png","image/jpeg"].includes(data.mime))throw Error("This file type cannot be previewed.");
@@ -128,7 +143,7 @@
     viewer.className="connect-sf-preview-content";viewer.src=previewUrl;
     if(viewer.tagName==="IFRAME"){viewer.title=data.filename;viewer.referrerPolicy="no-referrer";}
     else viewer.alt=data.filename;
-    host.append(head,viewer);host.hidden=false;host.scrollIntoView({block:"nearest",behavior:"smooth"});
+    host.append(head,viewer);host.hidden=false;transferStage("Preview ready",data.filename,true);host.scrollIntoView({block:"nearest",behavior:"smooth"});
   }
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -155,12 +170,13 @@
     for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
     el("sf-upload-prepare").disabled=blocked||!el("sf-upload-draft").value;
     el("sf-sync-now").disabled=blocked;
+    el("sf-import-history").disabled=blocked;
     el("sf-sync-direction-manual").disabled=blocked;
     for(const button of el("sf-sync-preview-results").querySelectorAll("button"))button.disabled=busy||button.dataset.blocked==="1";
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;listed=false;folderPath=[];syncPreview=null;el("sf-sync-preview-results").replaceChildren();el("sf-sync-run-status").textContent="";mappingPath=[];mappingData=null;el("sf-folder-browser").hidden=true;el("sf-folder-list").replaceChildren();el("sf-folder-search").value="";clearPreview();el("sf-import-status").replaceChildren();progress();
+    current=data;listed=false;folderPath=[];el("sf-transfer-panel").hidden=true;el("sf-import-history-results").replaceChildren();syncPreview=null;el("sf-sync-preview-results").replaceChildren();el("sf-sync-run-status").textContent="";mappingPath=[];mappingData=null;el("sf-folder-browser").hidden=true;el("sf-folder-list").replaceChildren();el("sf-folder-search").value="";clearPreview();el("sf-import-status").replaceChildren();progress();
     const option=el("sf-company").selectedOptions[0];
     if(option?.value&&data.configuration===option.value&&option.dataset.listFields){
       try{
@@ -339,6 +355,30 @@
   el("sf-preview").addEventListener("click",()=>perform(()=>browse(folderPath.slice())));
   window.addEventListener("pagehide",clearPreview);
   const cfg=()=>el("sf-company").value;
+  el("sf-transfer-dismiss").addEventListener("click",()=>{if(!busy)el("sf-transfer-panel").hidden=true;});
+  el("sf-import-history").addEventListener("click",()=>perform(async()=>{
+    const rows=await rpc("history",{configuration:cfg()},false,imports);
+    const host=el("sf-import-history-results");host.replaceChildren();
+    if(!rows.length){host.textContent="No imports in this mapped folder.";return;}
+    const wrap=document.createElement("div");wrap.className="accounting-table-wrap";
+    const table=document.createElement("table");table.className="accounting-table";
+    const header=table.createTHead().insertRow();
+    for(const title of ["File","Imported","Version status","OCR","Review","Actions"]){const th=document.createElement("th");th.textContent=title;header.append(th);}
+    const body=table.createTBody();
+    for(const row of rows){
+      const tr=body.insertRow();
+      for(const value of [row.filename,row.imported_at,row.status,row.ocr_status,row.review_status])tr.insertCell().textContent=value;
+      const actions=tr.insertCell();
+      if(row.available){
+        actions.append(documentLink(row.draft,cfg()));
+        if(row.review_status==="Approved for review"){
+          const link=document.createElement("a");link.href="/connect-customers";link.textContent="Manage portal grants";link.target="_blank";link.rel="noopener";
+          actions.append(document.createTextNode(" · "),link);
+        }
+      }else actions.textContent="Original unavailable";
+    }
+    wrap.append(table);host.append(wrap);
+  }));
   function showUploads(rows){
     const box=el("sf-upload-results");box.replaceChildren();
     if(!rows.length){box.textContent="No prepared uploads.";return;}
@@ -346,7 +386,7 @@
       if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){const b=document.createElement("button");b.textContent="Schedule one test upload";b.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Schedule one approved test-folder upload under current export policy? Activation remains gated."))return;await rpc("request",{plan:row.name,confirmation:"SCHEDULE_ONE_APPROVED_TEST_UPLOAD"},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}
       if(row.journal_state==="Pending"&&(!row.auto_state||row.auto_state==="Cancelled")){
         const ref=document.createElement("button");ref.textContent="Get owner approval reference";ref.addEventListener("click",()=>perform(async()=>{const result=await rpc("production_approval_reference",{plan:row.name},true,sync);el("sf-status").textContent="Owner approval reference: "+result.approval_reference;}));p.append(" ",ref);
-        const upload=document.createElement("button");upload.textContent="Upload approved live file";upload.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Upload "+row.filename+" to the selected live folder without overwrite?"))return;await rpc("dispatch_production_upload",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_SHAREFILE_UPLOAD"},true,sync);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",upload);
+        const upload=document.createElement("button");upload.textContent="Upload approved live file";upload.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Upload "+row.filename+" to the selected live folder without overwrite?"))return;await withTransfer("Uploading "+row.filename,()=>rpc("dispatch_production_upload",{plan:row.name,confirmation:"AUTHORIZE_ONE_REAL_SHAREFILE_UPLOAD"},true,sync));showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",upload);
       }
       if(row.auto_state==="Requested"){const b=document.createElement("button");b.textContent="Cancel schedule";b.addEventListener("click",()=>perform(async()=>{await rpc("cancel",{plan:row.name},true,auto);showUploads(await rpc("upload_history",{configuration:cfg()},false,sync));}));p.append(" ",b);}box.append(p);}
   }
@@ -387,7 +427,7 @@
             status.textContent=(kind==="import"?"Importing ":"Preparing ")+row.name+"…";
             try{
               const result=kind==="import"
-                ?await rpc("import_file",{configuration:cfg(),remote_id:row.id,folder_path:[],manual_scope:data.scope,confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports)
+                ?await withTransfer("Importing "+row.name,()=>rpc("import_file",{configuration:cfg(),remote_id:row.id,folder_path:[],manual_scope:data.scope,confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports))
                 :await rpc("prepare_upload",{configuration:cfg(),draft:row.id,manual_scope:data.scope,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync);
               if(kind==="export")showUploads([result]);
               row.status=kind==="import"?(result.created?"Imported · OCR: "+result.ocr_status:"Existing document retained"):"Export prepared · authorization required";

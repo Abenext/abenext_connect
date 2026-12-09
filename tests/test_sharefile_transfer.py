@@ -60,3 +60,18 @@ class TransferTests(unittest.TestCase):
         self.assertIn('confirmation:"AUTHORIZED_SHAREFILE_IMPORT"',script)
         self.assertIn('folder_path:folderPath.slice()',script)
         self.assertIn('Import to Documents',script)
+
+
+    def test_import_history_and_document_navigation_preserve_scope(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"files/sharefile_import_api.py").read_text()
+        share=(root/"public/connect/sharefile.js").read_text()
+        docs=(root/"public/connect/document-review.js").read_text()
+        self.assertIn("original.content_digest==row.content_digest",api)
+        self.assertIn("not original.library_recycled_at",api)
+        self.assertIn('row.review_status==="Approved for review"',share)
+        self.assertIn('doc.configuration!==configuration',docs)
+        self.assertIn('rpc("open_document",{name:target})',docs)
+        self.assertIn('bar.removeAttribute("value")',share)
+        self.assertIn('withTransfer("Uploading "+row.filename',share)

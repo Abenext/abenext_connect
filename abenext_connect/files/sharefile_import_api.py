@@ -115,9 +115,19 @@ def import_file(configuration,remote_id,confirmation,folder_path=None,manual_sco
 @frappe.whitelist(methods=["GET"])
 def history(configuration):
     doc=api._doc(configuration)
-    if not doc.authorized or not doc.folder_id:
+    if not doc.authorized or not doc.folder_id or str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))!=doc.configuration_revision:
         return []
     rows=frappe.get_all(DOCTYPE,filters={"configuration":doc.configuration,"scope_key":_scope(doc)},
                         fields=["name","draft","filename","remote_id","stream_id","content_digest","byte_count","import_status","imported_at"],
                         order_by="creation desc",limit_page_length=100)
-    return [_view(row) for row in rows]
+    result=[]
+    for row in rows:
+        original=frappe.db.get_value(drafts.DOCTYPE,row.draft,
+            ["configuration","configuration_revision","content_digest","review_status","ocr_status","library_recycled_at"],as_dict=True)
+        current=bool(original and original.configuration==doc.configuration and
+            original.configuration_revision==doc.configuration_revision and
+            original.content_digest==row.content_digest and not original.library_recycled_at)
+        result.append({**_view(row),"available":current,
+            "review_status":original.review_status if current else "Unavailable",
+            "ocr_status":(original.ocr_status or "Not run") if current else "Unavailable"})
+    return result
