@@ -19,7 +19,7 @@
   const masterListSettings=window.ConnectTableActions.listSettings("master-proposals",masterFields,[0,1,2,3,4],()=>el("master-queue").querySelector("table"));
   el("master-sort").before(masterListSettings.button);
   async function queue(){
-    const rows=await rpc("queue"),box=el("master-queue");box.replaceChildren();
+    const all=await rpc("queue"),box=el("master-queue"),rows=admin?all.filter(r=>r.configuration===el("md-company").value):all;box.replaceChildren();
     const table=document.createElement("table"),head=document.createElement("thead"),header=document.createElement("tr"),body=document.createElement("tbody");
     table.className="accounting-table connect-record-table";for(const label of [...masterFields,"Actions"]){const th=document.createElement("th");th.textContent=label;header.append(th);}head.append(header);table.append(head,body);
     const wrap=document.createElement("div");wrap.className="accounting-table-wrap";wrap.append(table);box.append(wrap);
@@ -84,19 +84,38 @@
   }
   el("master-refresh").addEventListener("click",()=>perform(queue));
   if(admin){
-    el("master-new").addEventListener("click",()=>{const panel=el("master-create-panel");panel.hidden=!panel.hidden;el("master-new").textContent=panel.hidden?"+ New proposal":"Close proposal form";});
+    el("master-new").addEventListener("click",()=>perform(async()=>{const panel=el("master-create-panel");panel.hidden=!panel.hidden;el("master-new").textContent=panel.hidden?"+ New proposal":"Close proposal form";if(!panel.hidden){el("master-company").value=el("md-company").value;await loadSources();}}));
     const v=id=>el(id).value;
-    el("master-company").addEventListener("change",()=>perform(async()=>{
+    async function loadSources(){
       el("master-source").replaceChildren(new Option("Select snapshot",""));
       if(!v("master-company"))return;
       const rows=await rpc("available",{configuration:v("master-company")});
       for(const r of rows)el("master-source").append(new Option(r.captured_at+" · "+r.row_count+" records",r.name));
+    }
+    el("master-company").addEventListener("change",()=>perform(loadSources));
+    el("md-company").addEventListener("change",()=>{el("master-create-panel").hidden=true;el("master-new").textContent="+ New proposal";el("master-queue").replaceChildren();if(el("md-company").value)perform(queue);});
+    app.addEventListener("connect-master-proposal",event=>perform(async()=>{
+      const context=event.detail;
+      if(context.configuration!==v("md-company"))throw Error("Open the selected company first.");
+      const latest=await rpc("latest",{configuration:context.configuration},false,"/api/method/abenext_connect.finance.master_directory_api.");
+      const row=latest.rows.find(r=>r.kind===context.kind&&r.remote_id===context.remote_id);
+      if(!latest.action_ready||latest.snapshot!==context.snapshot||!row?.proposal_kind)throw Error("Refresh Master Data. Current supported identity required.");
+      el("master-company").value=context.configuration;
+      if(v("master-company")!==context.configuration)throw Error("Company unavailable.");
+      await loadSources();
+      if(!Array.from(el("master-source").options).some(o=>o.value===latest.snapshot))throw Error("Current proposal snapshot unavailable.");
+      el("master-source").value=latest.snapshot;el("master-type").value=row.proposal_kind;el("master-operation").value="Mod";
+      for(const id of ["master-email","master-phone","master-account","master-income","master-price"])el(id).value="";
+      el("master-id").value=row.remote_id;el("master-name").value=row.name;
+      el("master-create-panel").hidden=false;el("master-new").textContent="Close proposal form";
+      el("master-create-panel").scrollIntoView({block:"start"});el("master-status").textContent="Review the proposed modification. Submit only after completing required fields.";
     }));
     el("master-submit").addEventListener("click",()=>perform(async()=>{
+      if(v("master-company")!==v("md-company"))throw Error("Use the company selected in Master Data.");
       if(!await window.ConnectUI.confirm("Submit proposed master change for independent review? No provider write."))return;
       await rpc("submit",{configuration:v("master-company"),snapshot:v("master-source"),kind:v("master-type"),operation:v("master-operation"),name:v("master-name"),source_id:v("master-id"),email:v("master-email"),phone:v("master-phone"),account_type:v("master-account"),income_id:v("master-income"),sales_price:v("master-price")},true);
       await queue();
     }));
   }
-  perform(async()=>{if(admin){const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("master-company").replaceChildren(new Option("Select company",""),...rows.map(r=>new Option(r.provider+" · "+r.business_name+" · "+r.company_hint,r.name)));}await queue();});
+  perform(async()=>{if(admin){const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("master-company").replaceChildren(new Option("Select company",""),...rows.map(r=>new Option(r.provider+" · "+r.business_name+" · "+r.company_hint,r.name)));}if(!admin||el("md-company").value)await queue();});
 })();

@@ -44,5 +44,13 @@ def latest(configuration):
         data=master_directory.project(rows,cfg.provider,counts,current,str(snap.captured_at))
     except ValueError as exc:
         frappe.throw(str(exc),frappe.ValidationError)
-    return {"rows":data,"counts":counts,"captured_at":str(snap.captured_at),"current":current,
+    action_ready=False
+    if current:
+        try:
+            from . import master_sync_api as sync
+            sync._capture(cfg.name,snap.name)
+            action_ready=True
+        except (ValueError,frappe.DoesNotExistError,frappe.ValidationError,frappe.PermissionError):
+            pass
+    return {"rows":data,"counts":counts,"captured_at":str(snap.captured_at),"current":current,"action_ready":action_ready,
             "snapshot":snap.name,"status":"Saved capture; live synchronization not verified" if current else "Historical capture; configuration changed"}

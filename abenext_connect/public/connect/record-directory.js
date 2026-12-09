@@ -46,7 +46,7 @@
       targets[0].before(panel,detail);
       const bar=node("div",undefined,"connect-record-detail-bar");
       detailTitle=node("h2","Record details");
-      back=button("Back to list",()=>{detail.hidden=true;panel.hidden=false;if(id==="saved"){const url=new URL(location.href);url.searchParams.delete("configuration");history.replaceState(null,"",url.pathname+url.search+url.hash);}render();});
+      back=button("Back to list",()=>{detail.hidden=true;panel.hidden=false;if(id==="saved"||id==="md-company"){const url=new URL(location.href);url.searchParams.delete("configuration");history.replaceState(null,"",url.pathname+url.search+url.hash);if(id==="md-company"){select.value="";select.dispatchEvent(new Event("change",{bubbles:true}));}}render();});
       bar.append(detailTitle,back);detail.append(bar);
       for(const target of targets)detail.append(target);
       detail.hidden=true;
@@ -373,6 +373,7 @@
   const qbFields=["business_name","provider","company_hint","frequency","sync_customers","sync_vendors","sync_accounts","sync_items","owner","creation","modified","name"];
   const qbLabels=["Business name","Provider","Company reference","Sync frequency","Sync customers","Sync vendors","Sync accounts","Sync items","Creator","Created on","Last modified","Configuration ID"];
   directory("saved",{title:"QuickBooks configurations",columns:qbLabels,metadata:qbFields,defaults:[0,1,2],separator:" — ",newRecord:"Configuration",full:()=>[byId("qb-app").querySelector(".qb-grid")]});
+  directory("md-company",{title:"Master Data",columns:qbLabels,metadata:qbFields,defaults:[0,1,2],separator:" — ",full:()=>[byId("master-directory"),byId("master-create-panel"),byId("master-list-panel")]});
   directory("sf-company",{title:"ShareFile businesses",columns:["Business name","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","Creator","OCR status","Review status","Document type"],metadata:["original_name","size_label","modified","owner","ocr_status","review_status","document_type"],defaults:[0,1,2,3,4,5],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference","Review ID","Document ID","Draft revision","Reviewer","Submitted by","Decided by","Decided at","Decision note"],metadata:["submitted_at","status","configuration","name","draft","revision","reviewer","submitted_by","decided_by","decided_at","decision_note"],defaults:[0,1,2],refresh:"approval-refresh"});
