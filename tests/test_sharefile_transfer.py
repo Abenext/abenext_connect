@@ -45,3 +45,18 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(t.relation(None,"a","v1"),"Imported new file")
         self.assertEqual(t.relation({"id":"v1","digest":"a"},"b","v2"),"New remote version; retained prior copy")
         self.assertEqual(t.relation({"id":"v1","digest":"a"},"b","v1"),"Version identity conflict")
+
+
+    def test_import_subfolder_scope_and_ocr_guards(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"files/sharefile_import_api.py").read_text()
+        script=(root/"public/connect/sharefile.js").read_text()
+        self.assertIn("folder,trail=api._browse_scope(doc,folder_path,bearer,origin)",api)
+        self.assertIn("api._browse_scope(doc,folder_path,bearer,origin)!=(folder,trail)",api)
+        self.assertIn('key=fingerprint(scope,identity)',api)
+        self.assertIn('drafts.persist_original(cfg,filename,mime,raw,digest)',api)
+        self.assertIn('if created and frappe.conf.get("abenext_connect_ocr_worker_enabled") is True and frappe.conf.get("abenext_connect_full_ocr_verified") is True:',api)
+        self.assertIn('confirmation:"AUTHORIZED_SHAREFILE_IMPORT"',script)
+        self.assertIn('folder_path:folderPath.slice()',script)
+        self.assertIn('Import to Documents',script)

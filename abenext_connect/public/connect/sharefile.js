@@ -3,6 +3,7 @@
   const app=document.getElementById("sf-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.files.sharefile_api.";
   const sync="/api/method/abenext_connect.files.sharefile_sync_api.";
+  const imports="/api/method/abenext_connect.files.sharefile_import_api.";
   const auto="/api/method/abenext_connect.files.scheduled_export.";
   let busy=false,current=null;
   const authorizationSuccess="ShareFile authorization successful.";
@@ -38,6 +39,10 @@
   // Only display known safe import errors; never expose raw provider responses,
   // server tracebacks, tokens, or storage redirect URLs.
   const fileErrors={
+    "ShareFile download diagnostic is not enabled by the server operator.":"Import is disabled until the administrator enables approved ShareFile downloads.",
+    "Folder changed during import":"The folder changed. Refresh files and retry.",
+    "Version identity conflict; prior local copy retained.":"Remote version identity changed. The prior local copy was retained.",
+    "Document is in the recycle bin. Restore it first.":"This original already exists in the Documents recycle bin. Restore it first.",
     "ShareFile browser download is disabled by the server operator.":"View and download are disabled on this server. The administrator must enable approved ShareFile downloads.",
     "Folder is outside the verified folder":"This folder is outside the verified folder.",
     "Invalid folder navigation":"Invalid folder path. Return to the verified folder.",
@@ -84,6 +89,15 @@
     return itemType(row)==="file"&&(typeof row.size!=="number"||(row.size>0&&row.size<=5*1024*1024));
   }
   function canView(row){return canDownload(row)&&/\.(pdf|png|jpe?g)$/i.test(row.name||"");}
+  function canImport(row){return canDownload(row)&&/\.(pdf|png|jpe?g|xlsx?|csv)$/i.test(row.name||"");}
+  async function importDocument(row){
+    if(!await window.ConnectUI.confirm("Import "+row.name+" into this company’s Documents for screened local OCR? No remote file will change."))return;
+    const data=await rpc("import_file",{configuration:el("sf-company").value,remote_id:row.id,folder_path:folderPath.slice(),confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports);
+    const result=el("sf-import-status");result.replaceChildren();
+    const text=document.createElement("span");text.textContent=(data.created?"Imported":"Existing document retained")+" · "+data.filename+" · OCR: "+data.ocr_status+". ";
+    const link=document.createElement("a");link.href="/connect-document-review";link.textContent="Open Documents";result.append(text,link);
+    window.ConnectUI.notify(data.created?"Document imported.":"Document already exists; no duplicate created.","success");
+  }
   function makeButton(label,fn){
     const b=document.createElement("button");b.type="button";b.textContent=label;
     b.addEventListener("click",()=>perform(fn));return b;
@@ -115,7 +129,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
+    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder"||method==="import_file")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
     const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
   }
   function controls(){
@@ -132,7 +146,7 @@
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;listed=false;folderPath=[];clearPreview();progress();
+    current=data;listed=false;folderPath=[];clearPreview();el("sf-import-status").replaceChildren();progress();
     const option=el("sf-company").selectedOptions[0];
     if(option?.value&&data.configuration===option.value&&option.dataset.listFields){
       try{
@@ -256,8 +270,10 @@
           const open=makeButton("Open",()=>browse([...path,row.id]));action.append(window.ConnectTableActions?.create("Open folder "+row.name,[open])||open);
         }else if(canDownload(row)){
           const view=makeButton("View",()=>fileAction(row,"view")),download=makeButton("Download",()=>fileAction(row,"download"));
-          view.disabled=!canView(row);const group=window.ConnectTableActions?.create(row.name,[view,download]);
-          if(group)action.append(group);else action.append(view,download);
+          view.disabled=!canView(row);const actions=[view,download];
+          if(canImport(row))actions.push(makeButton("Import to Documents",()=>importDocument(row)));
+          const group=window.ConnectTableActions?.create(row.name,actions);
+          if(group)action.append(group);else action.append(...actions);
         }else{const msg=document.createElement("small");msg.textContent=itemType(row)==="file"?"Empty or over 5 MiB":"Unsupported item";action.append(msg);}
         tr.append(name,size,modified,creator,action);body.append(tr);
       }

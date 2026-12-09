@@ -1,6 +1,7 @@
-"""Administrator diagnostic: download a direct mapped child and retain bytes.
+"""Administrator diagnostic: import a current file within the verified folder tree.
 
-No remote writes, deletion, overwrite, recursive traversal or scheduled jobs.
+No remote writes, deletion, overwrite or automatic recursive import.
+New originals may enter the existing screened local OCR queue.
 """
 import base64
 import frappe
@@ -27,7 +28,7 @@ def _view(row):
 
 
 @frappe.whitelist(methods=["POST"])
-def import_file(configuration,remote_id,confirmation):
+def import_file(configuration,remote_id,confirmation,folder_path=None):
     probe._admin()
     if confirmation!="AUTHORIZED_SHAREFILE_IMPORT":
         frappe.throw("Confirm trusted authorized document import.",frappe.ValidationError)
@@ -38,10 +39,10 @@ def import_file(configuration,remote_id,confirmation):
         cfg=api._cfg(configuration)
         doc=api._doc(configuration)
         try:
-            folder=sf.item_id(doc.folder_id)
             identity=sf.item_id(remote_id)
             bearer=api._access(doc)
             origin=sf.origin(doc.subdomain,doc.control_plane)
+            folder,trail=api._browse_scope(doc,folder_path,bearer,origin)
             path=origin+"/sf/v3/Items("+identity+")"
             metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)
             transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
@@ -57,6 +58,8 @@ def import_file(configuration,remote_id,confirmation):
             if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)!=metadata:
                 raise ValueError("Remote file changed during download")
             transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
+            if api._browse_scope(doc,folder_path,bearer,origin)!=(folder,trail):
+                raise ValueError("Folder changed during import")
             filename,mime,raw,digest=policy.validate_original(metadata["filename"],base64.b64encode(raw).decode("ascii"))
         except (ValueError,TypeError) as exc:
             frappe.throw(str(exc),frappe.ValidationError)
@@ -73,13 +76,18 @@ def import_file(configuration,remote_id,confirmation):
             if previous.draft!=stored.name:
                 frappe.throw("Version history does not match original.",frappe.ValidationError)
             frappe.db.commit()
-            return _view(previous)
+            return {**_view(previous),"created":False,"ocr_status":stored.ocr_status or "Not run"}
         previous=frappe.get_all(DOCTYPE,filters={"scope_key":scope,"stream_id":metadata["stream"]},
             fields=["remote_id","content_digest"],order_by="creation desc",limit_page_length=1)
         status=transfer.relation({"id":previous[0].remote_id,"digest":previous[0].content_digest} if previous else None,digest,identity)
         if status=="Version identity conflict":
             frappe.throw("Version identity conflict.",frappe.ValidationError)
+        draft_key=policy.draft_key(cfg.name,str(cfg.modified),digest)
+        created=not frappe.db.exists(drafts.DOCTYPE,draft_key)
         draft=drafts.persist_original(cfg,filename,mime,raw,digest)
+        if created and frappe.conf.get("abenext_connect_ocr_worker_enabled") is True and frappe.conf.get("abenext_connect_full_ocr_verified") is True:
+            frappe.db.set_value(drafts.DOCTYPE,draft.name,"ocr_status","Waiting for OCR",update_modified=False)
+            draft.ocr_status="Waiting for OCR"
         row=frappe.get_doc({"doctype":DOCTYPE,"name":key,"configuration":cfg.name,
              "configuration_revision":current.configuration_revision,"scope_key":scope,
              "subdomain":current.subdomain,"folder_id":folder,"remote_id":identity,
@@ -88,7 +96,14 @@ def import_file(configuration,remote_id,confirmation):
              "imported_by":frappe.session.user,"import_status":status})
         row.insert(ignore_permissions=True,set_name=key)
         frappe.db.commit()
-        return _view(row)
+        result={**_view(row),"created":created,"ocr_status":draft.ocr_status or "Not run"}
+    if result["ocr_status"]=="Waiting for OCR":
+        try:
+            from abenext_connect.intelligence.ocr_jobs import tick
+            tick()
+        except Exception:
+            pass
+    return result
 
 
 @frappe.whitelist(methods=["GET"])
