@@ -80,6 +80,7 @@
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
     el("probe-company-file").disabled = busy; el("probe-mode").disabled = busy;
+    el("probe-save-preferences").disabled=busy||dirty||!current||current.provider!=="Desktop"||!el("probe-company-file").value.trim();
     el("save-snapshot").disabled = busy || dirty || !probe || !completeSnapshot || probeSaved;
     el("saved-snapshot").disabled = busy || dirty || !current;
     el("snapshot-prev").disabled = busy || dirty || !el("saved-snapshot").value || offset === 0;
@@ -130,7 +131,7 @@
     clearProbe();
     resetSnapshots(); clearScheduleCredentials();
     el("check-review").replaceChildren(new Option("Select approved review","")); el("check-history-results").replaceChildren();
-    el("probe-company-file").value = ""; el("probe-consent").checked = false;
+    el("probe-company-file").value = ""; el("probe-mode").value="preview"; el("probe-consent").checked = false;el("probe-preference-status").textContent="";
     el("qb-form").reset();
     current = doc;
     el("qb-desktop-tools").hidden=doc?.provider!=="Desktop";
@@ -151,6 +152,27 @@
       else input.value = doc[field];
     }
     dirty = false; providerHelp(); controls();
+  }
+  const preferenceBase="/api/method/abenext_connect.finance.desktop_preferences.";
+  async function loadPreferences(){
+    if(current?.provider!=="Desktop")return;
+    try{
+      const data=await request("load",{configuration:current.name},false,preferenceBase);
+      el("probe-company-file").value=data.company_file||"";
+      el("probe-mode").value=data.test_mode||"preview";
+      el("probe-preference-status").textContent=data.company_file?"Saved company file restored · "+data.source:"Enter and save the company file once.";
+    }catch(e){el("probe-preference-status").textContent="Saved connection settings could not be loaded. Refresh or check migration.";}
+    controls();
+  }
+  async function savePreferences(){
+    if(!current||dirty||current.provider!=="Desktop")throw Error("Save the company configuration first.");
+    const result=await request("save",{configuration:current.name,expected_modified:current.modified,company_file:el("probe-company-file").value.trim(),test_mode:el("probe-mode").value},true,preferenceBase);
+    el("probe-company-file").value=result.company_file;el("probe-preference-status").textContent="Company file and test mode saved.";
+  }
+  el("probe-save-preferences").addEventListener("click",()=>perform(savePreferences));
+  function rememberConfiguration(){
+    const url=new URL(location.href);if(current)url.searchParams.set("configuration",current.name);else url.searchParams.delete("configuration");
+    history.replaceState(null,"",url.pathname+url.search+url.hash);
   }
   async function refresh(selected = "") {
     const rows = await request("list_configurations");
@@ -189,7 +211,7 @@
       el("saved").value = current ? current.name : ""; return;
     }
     perform(async () => {
-      try { populate(name ? await request("get_configuration", {name}) : null); await refreshSnapshots(); await refreshSchedule(); message(""); }
+      try { populate(name ? await request("get_configuration", {name}) : null); rememberConfiguration(); await loadPreferences(); await refreshSnapshots(); await refreshSchedule(); message(""); }
       catch (error) { el("saved").value = current ? current.name : ""; throw error; }
     });
   });
@@ -204,7 +226,7 @@
       const payload = {values};
       if (current) Object.assign(payload, {name: current.name, modified: current.modified});
       const doc = await request("save_configuration", payload, true);
-      populate(doc); await refresh(doc.name); await refreshSnapshots(); await refreshSchedule();
+      populate(doc); rememberConfiguration(); await refresh(doc.name); await loadPreferences(); await refreshSnapshots(); await refreshSchedule();
       message("Company saved. Assign it to a customer, then connect QuickBooks.");window.ConnectUI.notify("Company configuration saved.","success");
     });
   });
@@ -228,7 +250,7 @@
     if (!current || dirty || current.provider !== "Desktop" || !el("probe-consent").checked) return;
     live("running","Preparing connection","Creating a temporary Web Connector registration.",0);
     let result;
-    try { result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value, review: el("check-review").value || null}, true, probeEndpoint); } catch(error){live("error","Could not prepare connection",error.message);throw error;}
+    try { await savePreferences(); result = await request("prepare", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "READ_ONLY_QUICKBOOKS_TEST", mode: el("probe-mode").value, review: el("check-review").value || null}, true, probeEndpoint); } catch(error){live("error","Could not prepare connection",error.message);throw error;}
     probe = {username: result.username, qwc: result.qwc};
     live("waiting","Waiting for Web Connector","Download the QWC, add it on Windows, enter the password and select Update Selected.",1,"Automatic status check every 2.5 seconds");queuePoll(1000);
     el("probe-password").value = result.password;
@@ -353,6 +375,7 @@
     if (!current || dirty || !el("probe-consent").checked) return;
     if (!await window.ConnectUI.confirm("Authorize QuickBooks read/write permission for FileID registration and up to 24 hours of query-only scheduled snapshots? This replaces the previous scheduled test.")) return;
     clearScheduleCredentials(); clearProbe();
+    await savePreferences();
     const data = await request("enable", {name: current.name, company_file: el("probe-company-file").value.trim(), confirmation: "SCHEDULED_READ_ONLY_TEST"}, true, scheduleEndpoint);
     scheduledQwc = data.qwc; el("schedule-password").value = data.password; el("schedule-credentials").hidden = false;
     await refreshSchedule(); openStep("schedule-live-steps",0);
@@ -409,7 +432,7 @@
     await refresh();
     if(selected&&/^[A-Za-z0-9_-]{1,140}$/.test(selected)){
       const doc=await request("get_configuration",{name:selected});
-      await refresh(doc.name);populate(doc);el("saved").connectShowDetail?.(doc.name);await refreshSnapshots();
+      await refresh(doc.name);populate(doc);el("saved").connectShowDetail?.(doc.name);await loadPreferences();await refreshSnapshots();
     }
     await refreshWindow(); await refreshSchedule();
   });

@@ -196,7 +196,7 @@
     el("sf-folder-selection").textContent="";el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
     el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
-  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
+  async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});if(current?.connected&&current?.folder_id){try{showSettings(await rpc("sync_settings",{configuration},false,sync));}catch(e){el("sf-sync-status").textContent="Saved sync settings unavailable. Refresh before saving.";}}}
   el("sf-company").addEventListener("change",()=>perform(load));
   for(const id of ["sf-account","sf-client","sf-secret","sf-consent","sf-folder"])el(id).addEventListener("input",controls);
   el("sf-save").addEventListener("click",()=>perform(async()=>{

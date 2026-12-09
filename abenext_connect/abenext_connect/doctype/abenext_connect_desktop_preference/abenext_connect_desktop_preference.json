@@ -1,0 +1,50 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Desktop Preference",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "configuration",
+    "configuration_revision",
+    "company_file",
+    "test_mode"
+  ],
+  "fields": [
+    {
+      "fieldname": "configuration",
+      "label": "Configuration",
+      "fieldtype": "Link",
+      "options": "Abenext Connect QB Configuration",
+      "reqd": 1,
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration_revision",
+      "label": "Configuration revision",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "company_file",
+      "label": "Windows company file",
+      "fieldtype": "Data",
+      "length": 512,
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "test_mode",
+      "label": "Test mode",
+      "fieldtype": "Select",
+      "options": "preview\nsnapshot\ntransaction_check",
+      "read_only": 1,
+      "reqd": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

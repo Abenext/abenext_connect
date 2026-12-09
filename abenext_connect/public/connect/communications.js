@@ -350,7 +350,24 @@
  }
  el("comm-customer").addEventListener("change",()=>perform(async()=>{options("comm-company",v("comm-customer")?await rpc("companies",{customer:v("comm-customer")},false,customerBase):[],r=>r.company_name);await loadChannels();}));
  el("comm-company").addEventListener("change",()=>perform(loadChannels));
- el("comm-provider").addEventListener("change",controls);el("comm-channel").addEventListener("change",()=>{clearWebhook();clearChannelDetails();controls();});
+ el("comm-provider").addEventListener("change",controls);el("comm-channel").addEventListener("change",()=>{clearWebhook();clearChannelDetails();controls();perform(loadSavedChannelSettings);});
+ async function loadSavedChannelSettings(){
+   const row=channels.find(r=>r.name===v("comm-channel"));if(!row)return;
+   const scope=selection(),jobs=[];
+   const add=(label,method,base,render)=>jobs.push({label,method,base,render});
+   if(row.provider==="Frappe Email")add("Email schedule","status",autoBase,showSchedule);
+   else{
+     add("Bot settings","load",botBase,renderBot);
+     if(["Meta WhatsApp","Twilio WhatsApp"].includes(row.provider))add("Webhook","status",webhookBase,renderWebhook);
+     else{
+       add("Provider settings","load",extraBase,showExtra);
+       if(row.provider!=="Gupshup WhatsApp")add("Callback settings","status",extraCallbackBase,showExtraCallback);
+     }
+   }
+   const failed=[];
+   for(const job of jobs){try{job.render(await rpc(job.method,scope,false,job.base));}catch(e){failed.push(job.label);}}
+   if(failed.length)el("comm-status").textContent="Saved settings unavailable: "+failed.join(", ")+". Use Load to retry.";
+ }
  el("comm-save").addEventListener("click",()=>perform(async()=>{
    if(!await window.ConnectUI.confirm("Confirm this test channel belongs to the selected company. No provider connection."))return;
    await rpc("configure",{company_scope:v("comm-company"),provider:v("comm-provider"),identity:v("comm-provider")==="Frappe Email"?"":v("comm-identity"),email_account:v("comm-provider")==="Frappe Email"?v("comm-email"):"",confirmation:"CONFIRM_TEST_CHANNEL_OWNERSHIP"},true);await loadChannels();

@@ -46,7 +46,7 @@
       targets[0].before(panel,detail);
       const bar=node("div",undefined,"connect-record-detail-bar");
       detailTitle=node("h2","Record details");
-      back=button("Back to list",()=>{detail.hidden=true;panel.hidden=false;render();});
+      back=button("Back to list",()=>{detail.hidden=true;panel.hidden=false;if(id==="saved"){const url=new URL(location.href);url.searchParams.delete("configuration");history.replaceState(null,"",url.pathname+url.search+url.hash);}render();});
       bar.append(detailTitle,back);detail.append(bar);
       for(const target of targets)detail.append(target);
       detail.hidden=true;

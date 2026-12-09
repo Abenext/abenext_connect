@@ -123,6 +123,7 @@
     options("grant-select",membership?await rpc("grants",{membership}):[],r=>r.draft.slice(0,12)+(r.enabled?" · Granted":" · Revoked"));
     options("grant-draft",[],r=>r.name);
     if(membership){
+      try{await loadPortalFolders();}catch(e){el("portal-folder-status").textContent="Saved folders unavailable. Refresh before editing.";}
       try{options("grant-draft",await rpc("eligible_documents",{membership}),r=>r.original_name+" · "+r.document_type);}
       catch(e){el("customer-status").textContent="No eligible documents or membership is revoked.";}
     }

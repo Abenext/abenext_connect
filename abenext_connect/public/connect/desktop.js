@@ -89,6 +89,7 @@
     el("desktop-company").replaceChildren(new Option(row.business_name+" · "+row.company_hint,row.name,true,true));
     el("desktop-back").href="/connect-quickbooks?"+new URLSearchParams({configuration:row.name});
     show(data);
+    if(!data.company_file){try{const saved=await rpc("load",{configuration:selected},false,"/api/method/abenext_connect.finance.desktop_preferences.");el("desktop-file").value=saved.company_file||"";}catch(e){el("desktop-status").textContent+=" · Saved file path unavailable.";}}
     el("desktop-workspace").hidden=false;
     await loadPlans();
   });
