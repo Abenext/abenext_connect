@@ -3,7 +3,7 @@
   const recordCells=row=>window.ConnectTableActions.recordCells(row);
   const app=document.getElementById("client-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.portal_api.";
-  let busy=false,folder=null,companyNext=null,docNext=null,submissionNext=null;
+  let busy=false,folder=null,companyNext=null,docNext=null,submissionNext=null,submissionStart=0;
   const folderButtons=new Map();
   const previewTypes=new Set(["application/pdf","image/png","image/jpeg"]);
   let previewURL=null;
@@ -65,7 +65,8 @@
     if(previewDialog.open)previewDialog.close();clearPreview();
     el("client-file").value="";el("client-consent").checked=false;
     for(const id of ["client-doc-search","client-doc-type","client-doc-status","client-doc-sort"])el(id).value="";
-    docNext=null;submissionNext=null;el("client-more").hidden=true;el("client-submission-more").hidden=true;
+    docNext=null;submissionNext=null;submissionStart=0;el("client-more").hidden=true;el("client-submission-more").hidden=true;el("client-submission-back").hidden=true;
+    el("client-batch-summary").hidden=true;el("client-batch-results").replaceChildren();el("client-batch-count").textContent="";
   }
   async function loadDashboard(){
     clearDashboard();if(!membership())return;
@@ -104,44 +105,94 @@
   async function loadSubmissions(start=0){
     el("client-submissions").replaceChildren();el("client-receipts").hidden=!folder?.name;
     if(!folder?.name)return;
-    if(start===0){for(const row of await rpc("intake_status",{membership:membership(),folder:folder.name})){if(row.status==="Received")continue;const p=document.createElement("p");p.textContent=row.filename+" · "+row.status+" · "+row.submitted_at;el("client-submissions").append(p);}}
-    const data=await rpc("submissions",{membership:membership(),folder:folder.name,start});
-    for(const row of data.items){const p=document.createElement("p");p.textContent=row.filename+" · "+bytes(row.size)+" · "+row.status+" · "+row.submitted_at;el("client-submissions").append(p);}
-    submissionNext=data.next;el("client-submission-more").hidden=submissionNext===null;
+    const data=await rpc("submission_history",{membership:membership(),folder:folder.name,start});
+    submissionStart=start;
+    for(const row of data.items){
+      const tr=document.createElement("tr");
+      for(const value of [row.filename,bytes(row.size),row.status,row.submitted_at])tr.append(textNode("td",value));
+      el("client-submissions").append(tr);
+    }
+    el("client-submission-note").textContent=data.items.length?"Page "+(Math.floor(start/25)+1)+" · "+data.items.length+" submissions":"No submissions on this page.";
+    submissionNext=data.next;el("client-submission-more").hidden=submissionNext===null;el("client-submission-back").hidden=start===0;
   }
   el("client-company").addEventListener("change",()=>perform(loadFolders));
   el("client-company-more").addEventListener("click",()=>perform(()=>loadCompanies(companyNext)));
   el("client-more").addEventListener("click",()=>perform(()=>loadDocuments(docNext)));
-  el("client-submission-more").addEventListener("click",()=>perform(()=>loadSubmissions(submissionNext)));
+  el("client-submission-more").addEventListener("click",()=>{if(submissionNext!==null)perform(()=>loadSubmissions(submissionNext));});
+  el("client-submission-back").addEventListener("click",()=>perform(()=>loadSubmissions(Math.max(0,submissionStart-25))));
+  el("client-submission-refresh").addEventListener("click",()=>perform(()=>loadSubmissions()));
   const uploadDialog=el("client-upload-progress"),uploadMeter=el("client-upload-meter"),uploadLabel=el("client-upload-stage");
   uploadDialog.addEventListener("cancel",event=>event.preventDefault());
-  function uploadStage(message,percent){uploadLabel.textContent=message;if(percent===undefined)uploadMeter.removeAttribute("value");else uploadMeter.value=percent;}
+  let currentUpload=null;
+  function uploadStage(message,percent){uploadLabel.textContent=message;if(percent===undefined)uploadMeter.removeAttribute("value");else uploadMeter.value=percent;if(currentUpload){currentUpload.stage.textContent=message;if(percent===undefined)currentUpload.meter.removeAttribute("value");else currentUpload.meter.value=percent;}}
   function sendUpload(payload){
     return new Promise((resolve,reject)=>{
       const xhr=new XMLHttpRequest();xhr.open("POST",base+"upload",true);xhr.timeout=180000;
       xhr.setRequestHeader("Accept","application/json");xhr.setRequestHeader("Content-Type","application/json");xhr.setRequestHeader("X-Frappe-CSRF-Token",app.dataset.csrf);
       xhr.upload.addEventListener("progress",event=>{if(event.lengthComputable){const percent=Math.min(100,Math.floor(event.loaded*100/event.total));uploadStage(percent===100?"Transfer complete. Server processing…":"Uploading… "+percent+"%",percent);}else uploadStage("Uploading…");});
       xhr.upload.addEventListener("load",()=>uploadStage("Transfer complete (100%). Server processing…",100));
-      xhr.addEventListener("load",()=>{if(xhr.status<200||xhr.status>=300){reject(Error(xhr.status===403?"Upload permission denied.":"Upload could not be confirmed. Check submissions before retrying."));return;}try{const body=JSON.parse(xhr.responseText);if(!body.message||typeof body.message.status!=="string")throw Error();resolve(body.message);}catch(error){reject(Error("Upload response could not be confirmed. Check submissions before retrying."));}});
+      xhr.addEventListener("load",()=>{if(xhr.status<200||xhr.status>=300){const denied=xhr.status===401||xhr.status===403;const failure=Error(denied?"Upload permission denied.":"Upload could not be confirmed. Check submissions before retrying.");failure.denied=denied;reject(failure);return;}try{const body=JSON.parse(xhr.responseText);if(!body.message||typeof body.message.status!=="string")throw Error();resolve(body.message);}catch(error){reject(Error("Upload response could not be confirmed. Check submissions before retrying."));}});
       for(const name of ["error","timeout","abort"])xhr.addEventListener(name,()=>reject(Error("Upload outcome is unknown. Check submissions before retrying.")));
       xhr.send(JSON.stringify(payload));
     });
   }
+  function batchRow(file){
+    const row=document.createElement("div");row.className="client-batch-row";
+    const name=textNode("strong",file.name),stage=textNode("span","Waiting"),meter=document.createElement("progress");
+    meter.max=100;meter.value=0;meter.setAttribute("aria-label","Transfer progress for "+file.name);
+    row.append(name,stage,meter);el("client-upload-files").append(row);return {stage,meter};
+  }
+  function readFile(file){
+    return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);reader.onerror=()=>reject(Error("Unable to read selected file."));reader.onabort=()=>reject(Error("File reading interrupted."));reader.readAsDataURL(file);});
+  }
   el("client-upload").addEventListener("click",()=>perform(async()=>{
     if(!folder?.allow_upload)return;
-    const file=el("client-file").files[0];
-    if(!file||file.size>5*1024*1024||!el("client-consent").checked)throw Error("Choose an authorized file up to 5 MiB.");
-    uploadStage("Preparing document…");
+    const selected=Array.from(el("client-file").files);
+    if(!selected.length||selected.length>5||!el("client-consent").checked){
+      window.ConnectUI.notify("Choose 1–5 authorized documents and confirm consent.");return;
+    }
+    const scope={membership:membership(),folder:folder.name};
+    const counts={submitted:0,duplicate:0,failed:0,review:0,unknown:0,skipped:0};
+    const results=[];
+    const record=(index,kind,message,percent)=>{
+      counts[kind]++;results.push(selected[index].name+" — "+message);
+      currentUpload=rows[index];uploadStage(message,percent);currentUpload=null;
+    };
+    el("client-upload-files").replaceChildren();
+    el("client-batch-summary").hidden=true;el("client-batch-results").replaceChildren();
+    const rows=selected.map(batchRow);
+    let stop=false;
+    uploadStage("Preparing documents…");
     if(typeof uploadDialog.showModal==="function")uploadDialog.showModal();else uploadDialog.setAttribute("open","");
     try{
-      const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);reader.onerror=()=>reject(Error("Unable to read selected file."));reader.onabort=()=>reject(Error("File reading interrupted."));reader.readAsDataURL(file);});
-      uploadStage("Uploading…",0);
-      const result=await sendUpload({membership:membership(),folder:folder.name,filename:file.name,content_base64:encoded,confirmation:"AUTHORIZED_CUSTOMER_DOCUMENT"});
+      for(const [index,file] of selected.entries()){
+        el("client-upload-title").textContent="Document "+(index+1)+" of "+selected.length;
+        currentUpload=rows[index];
+        if(stop){record(index,"skipped","Not sent — previous request needs review.",0);continue;}
+        if(!file.size||file.size>5*1024*1024||!/\.(pdf|png|jpe?g)$/i.test(file.name)){
+          record(index,"failed","Not sent — unsupported or invalid file size.",0);continue;
+        }
+        uploadStage("Preparing document…");
+        let encoded;
+        try{encoded=await readFile(file);}catch(error){record(index,"failed",error.message,0);continue;}
+        uploadStage("Uploading…",0);
+        let result;
+        try{result=await sendUpload({...scope,filename:file.name,content_base64:encoded,confirmation:"AUTHORIZED_CUSTOMER_DOCUMENT"});}
+        catch(error){record(index,error.denied?"failed":"unknown",error.message,undefined);stop=true;continue;}
+        if(result.duplicate===true)record(index,"duplicate","Already submitted — "+result.status,100);
+        else if(result.duplicate===false&&(result.status==="Queued"||result.status==="Received"))record(index,"submitted",result.status+" — screening may still be pending.",100);
+        else record(index,"review","Server status: "+result.status+" — check history.",100);
+      }
       el("client-file").value="";el("client-consent").checked=false;
-      uploadStage("Refreshing submissions…");
-      try{await loadSubmissions();await loadDashboard();}catch(error){throw Error("Server returned "+result.status+". Refresh failed; reload the portal before submitting again.");}
-      el("client-status").textContent=result.status;window.ConnectUI.notify("Submission status: "+result.status,"success");
-    }finally{if(typeof uploadDialog.close==="function")uploadDialog.close();else uploadDialog.removeAttribute("open");}
+      const summary="Submitted: "+counts.submitted+" · Duplicates: "+counts.duplicate+" · Failed: "+counts.failed+" · Review: "+counts.review+" · Unconfirmed: "+counts.unknown+" · Not sent: "+counts.skipped;
+      el("client-batch-count").textContent=summary;
+      for(const result of results)el("client-batch-results").append(textNode("li",result));
+      el("client-batch-summary").hidden=false;
+      uploadStage("Refreshing submission history…");
+      try{await loadSubmissions();await loadDashboard();}
+      catch(error){el("client-status").textContent="Batch finished. History refresh failed; reload before retrying.";window.ConnectUI.notify("History refresh failed. Check submissions before retrying.");return;}
+      el("client-status").textContent=summary;
+    }finally{currentUpload=null;if(typeof uploadDialog.close==="function")uploadDialog.close();else uploadDialog.removeAttribute("open");}
   }));
   perform(async()=>{const access=await rpc("access_status");if(!access.available){el("client-status").textContent=access.message;return;}await loadCompanies();});
 

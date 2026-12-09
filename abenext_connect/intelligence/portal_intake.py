@@ -51,7 +51,7 @@ def submit(customer,company,member,folder,actor,filename,content_base64):
         row=frappe.get_doc(DOCTYPE,identity)
         if row.submitted_by!=actor or row.customer!=customer.name or row.company_scope!=company.name:
             raise ValueError("Intake scope differs")
-        return {"receipt":identity,"status":row.status}
+        return {"receipt":identity,"status":row.status,"duplicate":True}
     now=now_datetime()
     hourly=frappe.db.count(DOCTYPE,{"membership":member.name,"creation":[">=",now-timedelta(hours=1)]})
     daily=frappe.db.count(DOCTYPE,{"customer":customer.name,"creation":[">=",now-timedelta(days=1)]})
@@ -80,8 +80,8 @@ def submit(customer,company,member,folder,actor,filename,content_base64):
     except Exception:
         frappe.db.set_value(DOCTYPE,identity,{"status":"Interrupted - review","token":"","finished_at":now_datetime()})
         frappe.db.commit()
-        return {"receipt":identity,"status":"Interrupted - review"}
-    return {"receipt":identity,"status":"Queued"}
+        return {"receipt":identity,"status":"Interrupted - review","duplicate":False}
+    return {"receipt":identity,"status":"Queued","duplicate":False}
 
 
 def _state(intake,token,expected):

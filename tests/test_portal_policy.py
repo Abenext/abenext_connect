@@ -87,3 +87,23 @@ class PortalTests(unittest.TestCase):
         self.assertIn("Check submissions before retrying",js)
         self.assertIn('id="client-preview"',html)
         self.assertIn('id="client-upload-meter"',html)
+
+    def test_batch_and_history_keep_existing_security_boundaries(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        intake=(root/"intelligence/portal_intake.py").read_text()
+        api=(root/"portal_api.py").read_text()
+        js=(root/"public/connect/portal.js").read_text()
+        html=(root/"www/connect-client.html").read_text()
+        self.assertIn('"duplicate":True',intake)
+        self.assertIn('"duplicate":False',intake)
+        self.assertLess(intake.index("row.submitted_by!=actor"),intake.index('"duplicate":True'))
+        history=api.split("def submission_history(",1)[1]
+        for expected in ("_context(membership,actor)","_folder(folder,customer,company,member)",'"submitted_by":actor','"configuration_revision":revision',"limit_page_length=PAGE+1"):
+            self.assertIn(expected,history)
+        self.assertIn("selected.length>5",js)
+        self.assertIn("await sendUpload({...scope",js)
+        self.assertIn("stop=true;continue",js)
+        self.assertIn("result.duplicate===true",js)
+        self.assertIn('id="client-file" multiple',html)
+        self.assertIn('id="client-batch-summary"',html)

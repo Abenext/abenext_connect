@@ -199,3 +199,21 @@ def submissions(membership,folder,start=0):
     return {"items":[{"receipt":r.name,"filename":r.filename,"size":r.byte_count,
         "submitted_at":str(r.submitted_at),"status":"Received"} for r in rows[:PAGE]],
         "next":start+PAGE if len(rows)>PAGE else None}
+
+
+@frappe.whitelist(methods=["GET"])
+def submission_history(membership,folder,start=0):
+    """All intake states, paginated within the current authorized revision."""
+    actor=_actor()
+    customer,company,member=_context(membership,actor)
+    record=_folder(folder,customer,company,member)
+    start=drafts._validate(policy.offset,start)
+    from .intelligence import portal_intake
+    revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
+    rows=frappe.get_all(portal_intake.DOCTYPE,filters={"customer":customer.name,"company_scope":company.name,
+        "membership":member.name,"folder":record.name,"submitted_by":actor,"configuration":company.configuration,
+        "configuration_revision":revision},fields=["name","filename","byte_count","status","submitted_at"],
+        order_by="creation desc,name desc",limit_start=start,limit_page_length=PAGE+1)
+    return {"items":[{"receipt":r.name,"filename":r.filename,"size":r.byte_count,
+        "status":r.status,"submitted_at":str(r.submitted_at)} for r in rows[:PAGE]],
+        "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
