@@ -46,7 +46,7 @@
       targets[0].before(panel,detail);
       const bar=node("div",undefined,"connect-record-detail-bar");
       detailTitle=node("h2","Record details");
-      back=button("Back to list",()=>{detail.hidden=true;panel.hidden=false;if(id==="saved"||id==="md-company"){const url=new URL(location.href);url.searchParams.delete("configuration");history.replaceState(null,"",url.pathname+url.search+url.hash);if(id==="md-company"){select.value="";select.dispatchEvent(new Event("change",{bubbles:true}));}}render();});
+      back=button("Back to list",()=>{detail.hidden=true;panel.hidden=false;if(id==="saved"||id==="md-company"||id==="sync-company"){const url=new URL(location.href);url.searchParams.delete("configuration");history.replaceState(null,"",url.pathname+url.search+url.hash);if(id==="md-company"||id==="sync-company"){select.value="";select.dispatchEvent(new Event("change",{bubbles:true}));}}render();});
       bar.append(detailTitle,back);detail.append(bar);
       for(const target of targets)detail.append(target);
       detail.hidden=true;
@@ -377,6 +377,7 @@
   directory("sf-company",{title:"ShareFile businesses",columns:["Business name","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","Creator","OCR status","Review status","Document type"],metadata:["original_name","size_label","modified","owner","ocr_status","review_status","document_type"],defaults:[0,1,2,3,4,5],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference","Review ID","Document ID","Draft revision","Reviewer","Submitted by","Decided by","Decided at","Decision note"],metadata:["submitted_at","status","configuration","name","draft","revision","reviewer","submitted_by","decided_by","decided_at","decision_note"],defaults:[0,1,2],refresh:"approval-refresh"});
+  directory("sync-company",{title:"Master Synchronization",columns:qbLabels,metadata:qbFields,defaults:[0,1,2],separator:" — ",full:()=>[byId("sync-company-tools"),byId("sync-record-panel")]});
   directory("sync-mapping",{title:"Linked master records",columns:["Type","Local name","Provider ID","Provider","Configuration","Baseline name","Baseline version","Revision","Direction","Last action","Last snapshot","Mapping ID"],metadata:["kind","local_name","remote_id","provider","configuration","baseline_name","baseline_version","revision","direction","last_action","last_snapshot","name"],defaults:[0,1,2],refresh:"sync-refresh",anchor:"sync-link-fields",createPanel:"sync-link-fields",createLabel:"Mapping"});
   // Communications has its own channel inventory; do not mount a second list.
   directory("company-select",{title:"Customer companies",columns:["Company name","Configuration","Status","Customer ID","Company ID"],metadata:["company_name","configuration","enabled","customer","name"],defaults:[0]});
