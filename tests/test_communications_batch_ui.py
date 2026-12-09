@@ -26,3 +26,18 @@ class CommunicationBatchUITests(unittest.TestCase):
         for id in ("comm-inbox-channel","comm-inbox-status","comm-bot-transcript"):
             self.assertIn('id="'+id+'"',html)
         self.assertIn("while(transcript.children.length>20)",js)
+
+
+    def test_engage_status_is_site_level_and_no_dispatch(self):
+        api=(ROOT/"communications/call_handoff.py").read_text()
+        js=(ROOT/"public/connect/communications.js").read_text()
+        html=(ROOT/"www/connect-communications.html").read_text()
+        self.assertIn('state.get("revision")==saved["revision"]',api)
+        self.assertIn('"customer_call_mapping":False,"dial_enabled":False',api)
+        body=api.split("def cancel(",1)[1].split("def history(",1)[0]
+        self.assertIn("api._bound(row,company_scope)",body)
+        self.assertIn('"status","Cancelled"',body)
+        self.assertIn('"carrier_call_changed":False',body)
+        self.assertNotIn("start_call(",api)
+        self.assertIn('id="comm-engage-checks"',html)
+        self.assertIn('confirmation:"CANCEL_LOCAL_CALL_HANDOFF"',js)

@@ -30,7 +30,26 @@ def prepare(company_scope,membership,phone,purpose,consent_reference,confirmatio
                 "phone":phone,"purpose":purpose.strip(),"consent_reference":consent_reference.strip(),
                 "status":"Prepared - blocked","prepared_by":frappe.session.user,"prepared_at":now_datetime()})
             frappe.db.commit()
-        return {"name":name,"status":"Prepared - blocked","dial_enabled":False,"engage_contract_available":False}
+        row=c._get(DOCTYPE,name)
+        api._bound(row,company_scope)
+        return {"name":name,"status":row.status,"dial_enabled":False,"engage_contract_available":False}
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel(company_scope,handoff,confirmation):
+    """Cancel a local pending handoff only; never terminate a carrier call."""
+    probe._admin()
+    if confirmation!="CANCEL_LOCAL_CALL_HANDOFF":
+        frappe.throw("Confirm exact local call handoff cancellation.",frappe.ValidationError)
+    with probe._lock():
+        row=c._get(DOCTYPE,handoff)
+        api._bound(row,company_scope)
+        if row.status not in ("Prepared - blocked","Cancelled"):
+            frappe.throw("Only an unsent local handoff can be cancelled.",frappe.ValidationError)
+        if row.status!="Cancelled":
+            frappe.db.set_value(DOCTYPE,row.name,"status","Cancelled")
+            frappe.db.commit()
+        return {"name":row.name,"status":"Cancelled","carrier_call_changed":False}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -50,10 +69,23 @@ def engage_status():
         return {"installed":False,"live_enabled":False,"dispatch_available":False,"route":""}
     try:
         from abenext_engage.live_operator_api import call_state
+        from abenext_engage.live_phone_api import load
         state=call_state()
-        return {"installed":True,"live_enabled":state.get("live_enabled") is True,
-                "dispatch_available":state.get("dispatch_available") is True,
-                "stop_requested":state.get("stop_requested") is True,"route":"/engage"}
+        saved=load()
+        # Site-level readiness only. Never expose phone lists, route secrets,
+        # active call IDs, artifacts or another customer's call history.
+        current=bool(saved and state.get("agent")==saved["agent"] and
+                     state.get("revision")==saved["revision"])
+        stopped=state.get("stop_requested") is True
+        live=bool(current and not stopped and state.get("live_enabled") is True)
+        settings=saved["settings"] if saved else {}
+        return {"installed":True,"configuration_saved":bool(saved),
+                "incoming_configured":settings.get("incoming") is True,
+                "outgoing_configured":settings.get("outgoing") is True,
+                "runtime_matches_configuration":current,"live_enabled":live,
+                "dispatch_available":bool(live and state.get("dispatch_available") is True),
+                "stop_requested":stopped,"route":"/engage",
+                "customer_call_mapping":False,"dial_enabled":False}
     except Exception:
         return {"installed":True,"live_enabled":False,"dispatch_available":False,
                 "route":"/engage","status_unavailable":True}

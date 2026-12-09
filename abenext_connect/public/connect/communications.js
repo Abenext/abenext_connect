@@ -364,7 +364,15 @@
  el("comm-engage-status").addEventListener("click",()=>perform(async()=>{
    const state=await rpc("engage_status",{},false,callBase);
    el("comm-engage-open").hidden=!state.installed;
-   el("comm-engage-result").textContent=!state.installed?"Engage is not installed on this site.":state.status_unavailable?"Engage runtime status unavailable.":state.live_enabled&&state.dispatch_available?"Engage reports live dispatch available; use its own operator controls.":"Engage live dispatch unavailable.";
+   const result=el("comm-engage-result");
+   result.textContent=!state.installed?"Engage is not installed on this site.":state.status_unavailable?"Engage runtime status unavailable.":state.stop_requested?"Engage operator stop requested.":state.live_enabled&&state.dispatch_available?"Engage reports matching live runtime; use its own operator controls.":"Engage live dispatch not confirmed.";
+   const checks=el("comm-engage-checks");checks.replaceChildren();
+   if(state.installed&&!state.status_unavailable){
+     for(const [label,value] of [["Saved calling configuration",state.configuration_saved],["Incoming calls configured",state.incoming_configured],["Outgoing calls configured",state.outgoing_configured],["Matching live runtime",state.runtime_matches_configuration],["Live dispatch reported",state.dispatch_available]]){
+       const line=make("p");line.append(make("strong",label+": "),document.createTextNode(value===true?"Yes":"Not confirmed"));checks.append(line);
+     }
+     checks.append(make("p","Site-level status only. Customer-specific call mapping and Connect dialing are unavailable."));
+   }
  }));
  function selection(){return {company_scope:v("comm-company"),channel:v("comm-channel")};}
  el("comm-webhook-load").addEventListener("click",()=>perform(async()=>renderWebhook(await rpc("status",selection(),false,webhookBase))));
@@ -431,7 +439,29 @@
        await rpc("queue",{...scope,receipt:row.name,confirmation:row.provider==="Twilio WhatsApp"?"CONFIRM_AUTHORIZED_TWILIO_MEDIA":"CONFIRM_AUTHORIZED_META_MEDIA"},true,mediaBase);await loadInbox();
      }));p.append(" ",b);}el("comm-media-list").append(p);
    }
-   for(const row of await rpc("history",scope,false,callBase)){const p=document.createElement("p");p.textContent=row.recipient_user+" · "+row.purpose+" · "+row.status;el("comm-call-list").append(p);}
+   const handoffs=await rpc("history",scope,false,callBase);
+   const callList=el("comm-call-list");callList.replaceChildren();
+   if(!handoffs.length)callList.append(make("p","No local call handoffs."));
+   else{
+     const wrap=make("div",undefined,"accounting-table-wrap"),table=make("table",undefined,"accounting-table");
+     const header=table.createTHead().insertRow();
+     for(const title of ["Recipient","Phone","Purpose","Prepared","Status","Actions"])header.append(make("th",title));
+     const body=table.createTBody();
+     for(const row of handoffs){
+       const tr=body.insertRow();
+       for(const value of [row.recipient_user,row.phone,row.purpose,row.prepared_at,row.status])tr.append(make("td",String(value||"")));
+       const cell=tr.insertCell();
+       if(row.status==="Prepared - blocked"){
+         const button=make("button","Cancel handoff");button.type="button";
+         button.addEventListener("click",()=>perform(async()=>{
+           if(!await window.ConnectUI.confirm("Cancel this local call handoff? No carrier call is changed."))return;
+           await rpc("cancel",{...scope,handoff:row.name,confirmation:"CANCEL_LOCAL_CALL_HANDOFF"},true,callBase);
+           await loadInbox();
+         }));cell.append(button);
+       }
+     }
+     wrap.append(table);callList.append(wrap);
+   }
    const history=await rpc("history",scope,false,controlBase);
    for(const row of history.items)cells("comm-unified-rows",[row.kind,row.status,row.at,row.reference]);
    const lic=await rpc("licensing",scope,false,controlBase);
@@ -452,8 +482,8 @@
  el("comm-call-member").addEventListener("change",controls);
  el("comm-call-prepare").addEventListener("click",()=>perform(async()=>{
    if(!await window.ConnectUI.confirm("Confirm the intended recipient and documented call consent. Local handoff only; no dial."))return;
-   await rpc("prepare",{company_scope:v("comm-company"),membership:v("comm-call-member"),phone:v("comm-call-phone"),purpose:v("comm-call-purpose"),consent_reference:v("comm-call-consent"),confirmation:"CONFIRM_APPROVED_RECIPIENT_CALL_CONSENT"},true,callBase);
-   await loadInbox();
+   const result=await rpc("prepare",{company_scope:v("comm-company"),membership:v("comm-call-member"),phone:v("comm-call-phone"),purpose:v("comm-call-purpose"),consent_reference:v("comm-call-consent"),confirmation:"CONFIRM_APPROVED_RECIPIENT_CALL_CONSENT"},true,callBase);
+   await loadInbox();el("comm-status").textContent=result.status==="Cancelled"?"This exact handoff was previously cancelled. No call sent.":"Local handoff prepared. No call sent.";
  }));
  function clearBot(){
    botProgress?.reset();
