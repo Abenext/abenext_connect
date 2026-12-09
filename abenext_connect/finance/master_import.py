@@ -163,3 +163,27 @@ def compare(previous, current):
     b = {(r["kind"], r["list_id"]): r for r in current}
     return {"added": len(b.keys()-a.keys()), "changed": sum(a[k] != b[k] for k in a.keys() & b.keys()),
             "missing": len(a.keys()-b.keys()), "unchanged": sum(a[k] == b[k] for k in a.keys() & b.keys())}
+
+
+# Report only known static validation reasons, not arbitrary provider text.
+_FAILURE_REASONS = frozenset((
+    "Provider error", "Snapshot limit reached", "Unexpected response envelope",
+    "Unexpected response operation", "Master query did not succeed",
+    "Missing or invalid iterator count", "Missing continuation identifier",
+    "Unexpected Account iterator", "Iterator identity changed",
+    "Iterator made no progress", "Provider exceeded page limit",
+    "Snapshot exceeds 2000-record diagnostic limit", "Unsupported returned master type",
+    "Invalid master response field", "Invalid provider identity",
+    "Duplicate provider identity", "Invalid active status",
+    "Empty continuation page", "Snapshot exceeds byte limit",
+    "Invalid XML size", "Unsafe XML", "Invalid XML",
+))
+
+
+def failure_detail(state,hresult,response,ref,error):
+    from .master_preview import response_detail
+    kind=state["kinds"][state["index"]] if not state["done"] else "Unknown"
+    reason=str(error)
+    if reason not in _FAILURE_REASONS:
+        reason="Response validation failed"
+    return "Snapshot incomplete; no snapshot saved. ("+response_detail(kind,hresult,response,ref)+"; "+reason+")"

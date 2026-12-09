@@ -57,3 +57,16 @@ class ImportTests(unittest.TestCase):
         previous = state["rows"]
         self.assertEqual(mi.compare(previous, previous)["unchanged"], 1)
         self.assertEqual(mi.compare(previous, [])["missing"], 1)
+
+    def test_snapshot_failure_diagnostic_is_scoped_and_redacted(self):
+        state=mi.new_state(["Item"])
+        response=f'<QBXML><QBXMLMsgsRs><ItemQueryRs requestID="{REF}" statusCode="3100" statusMessage="private company"/></QBXMLMsgsRs></QBXML>'
+        detail=mi.failure_detail(state,"0x80040400",response,REF,ValueError("Master query did not succeed"))
+        self.assertIn("Item; HRESULT 0x80040400; QuickBooks status 3100",detail)
+        self.assertIn("Master query did not succeed",detail)
+        self.assertNotIn("private company",detail)
+        detail=mi.failure_detail(state,"",response,"b"*32,ValueError("private account"))
+        self.assertNotIn("3100",detail)
+        self.assertNotIn("private account",detail)
+        self.assertFalse(state["done"])
+        self.assertEqual(state["rows"],[])

@@ -480,8 +480,8 @@ def _callback(operation, params):
                 if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
                     raise ValueError("Provider error")
                 result = importer.consume(state["import_state"], params["response"], state["ref"])
-            except (ValueError, UnicodeError):
-                state.update(status="Failed", error="Snapshot incomplete: provider response, identity or import limit failed.")
+            except (ValueError, UnicodeError) as exc:
+                state.update(status="Failed", error=importer.failure_detail(state["import_state"],params["hresult"],params["response"],state["ref"],exc))
                 _write(user, state)
                 return -1
             state["status"] = "Snapshot complete" if result["done"] else "Ready for snapshot"

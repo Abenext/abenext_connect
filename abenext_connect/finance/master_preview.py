@@ -39,8 +39,13 @@ def summarize(xml, kind, ref):
 
 def failure_detail(kind, hresult, response, ref):
     """Return bounded protocol metadata only, never raw QBXML or contacts."""
+    return "Master preview failed; no records were imported. ("+response_detail(kind,hresult,response,ref)+")"
+
+
+def response_detail(kind,hresult,response,ref):
+    """Shared safe diagnostic metadata for preview and snapshot readers."""
     from .desktop_probe_protocol import safe_xml
-    if kind not in dict(FIELDS).values():
+    if kind not in (*dict(FIELDS).values(),"Item"):
         kind="Unknown"
     details=[kind]
     if isinstance(hresult,str) and re.fullmatch(r"(?:0[xX][0-9A-Fa-f]{1,8}|-?[0-9]{1,12})",hresult.strip()):
@@ -54,4 +59,4 @@ def failure_detail(kind, hresult, response, ref):
                 details.append("QuickBooks status "+code)
     except (ValueError,UnicodeError):
         pass
-    return "Master preview failed; no records were imported. ("+"; ".join(details)+")"
+    return "; ".join(details)
