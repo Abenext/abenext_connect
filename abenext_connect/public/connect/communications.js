@@ -176,23 +176,43 @@
    for(const control of el("comm-faq-list").querySelectorAll("input,textarea,button"))control.disabled=busy||!selected||email||knowledgeRevision===null;
    renderChannelList();
  }
- let conversationGroups=new Map(),openedConversation=null;
- function clearConversations(){conversationGroups=new Map();openedConversation=null;el("comm-conversation-list").replaceChildren(make("p","Select a company to view messages.","connect-empty-state"));}
+ let conversationGroups=new Map(),openedConversation=null,inboxScope="";
+ function clearConversations(){
+   conversationGroups=new Map();openedConversation=null;inboxScope="";
+   el("comm-conversation-list").replaceChildren(make("p","Select a company to view messages.","connect-empty-state"));
+   el("comm-live-inbox").replaceChildren();el("comm-conversation-heading").textContent="Select a conversation";
+   el("comm-inbox-count").textContent="";
+ }
  function appendConversation(row,article){
    const key=JSON.stringify([row.channel,row.sender]);let group=conversationGroups.get(key);
-   if(!group){group={sender:row.sender,provider:row.provider,articles:[],count:0};conversationGroups.set(key,group);}
-   group.articles.push(article);group.count++;article.hidden=true;el("comm-live-inbox").append(article);
+   if(!group){group={sender:row.sender,provider:row.provider,channel:row.channel,articles:[],count:0,newCount:0,latest:row.recorded_at||"",preview:row.text||""};conversationGroups.set(key,group);}
+   group.articles.push(article);group.count++;if(row.status==="New")group.newCount++;
+   article.hidden=true;el("comm-live-inbox").append(article);
  }
  function renderConversations(){
-   const list=el("comm-conversation-list"),needle=v("comm-inbox-search").trim().toLowerCase();
-   const entries=[...conversationGroups.entries()].filter(([,g])=>String(g.sender+" "+g.provider).toLowerCase().includes(needle));
+   const list=el("comm-conversation-list"),needle=v("comm-inbox-search").trim().toLowerCase(),channel=v("comm-inbox-channel"),filter=v("comm-inbox-status");
+   const groups=inboxScope===v("comm-company")?[...conversationGroups.entries()]:[];
+   const entries=groups.filter(([,g])=>(!channel||g.channel===channel)&&
+     (filter==="New"?g.newCount>0:filter==="Reviewed"?g.newCount===0:true)&&
+     String(g.sender+" "+g.provider+" "+g.preview).toLowerCase().includes(needle));
    if(!entries.some(([key])=>key===openedConversation))openedConversation=entries[0]?.[0]||null;
    list.replaceChildren();
-   for(const [key,g] of entries){const b=make("button",undefined,"connect-conversation-row");b.type="button";b.setAttribute("aria-pressed",String(key===openedConversation));const copy=make("span",undefined,"connect-conversation-copy");copy.append(make("strong",g.sender),make("small",g.provider+" · "+g.count+" message"+(g.count===1?"":"s")));b.append(brand(g.provider),copy);b.disabled=busy;b.addEventListener("click",()=>{openedConversation=key;renderConversations();});list.append(b);}
+   for(const [key,g] of entries){
+     const b=make("button",undefined,"connect-conversation-row");b.type="button";b.setAttribute("aria-pressed",String(key===openedConversation));
+     const copy=make("span",undefined,"connect-conversation-copy");
+     copy.append(make("strong",g.sender),make("small",g.provider+" · "+g.count+" message"+(g.count===1?"":"s")),make("small",g.preview.slice(0,100),"connect-conversation-preview"));
+     b.append(brand(g.provider),copy);
+     if(g.newCount)b.append(make("span",String(g.newCount),"connect-inbox-new-count"));
+     b.disabled=busy;b.addEventListener("click",()=>{openedConversation=key;renderConversations();});list.append(b);
+   }
    for(const [key,g] of conversationGroups)for(const article of g.articles)article.hidden=key!==openedConversation;
-   if(!entries.length)list.append(make("p",needle?"No matching conversations.":v("comm-company")?"No verified incoming messages in the loaded inbox.":"Select a company first.","connect-empty-state"));
+   const selected=conversationGroups.get(openedConversation);
+   el("comm-conversation-heading").textContent=selected?selected.sender+" · "+selected.provider:"Select a conversation";
+   el("comm-inbox-count").textContent=entries.length+" conversations · "+entries.reduce((n,[,g])=>n+g.newCount,0)+" new messages (loaded inbox)";
+   if(!entries.length)list.append(make("p",needle||channel||filter?"No matching conversations.":v("comm-company")?"No verified incoming messages in the loaded inbox.":"Select a company first.","connect-empty-state"));
  }
  el("comm-inbox-search").addEventListener("input",renderConversations);
+ for(const id of ["comm-inbox-channel","comm-inbox-status"])el(id).addEventListener("change",renderConversations);
  function addFaq(row={question:"",answer:""}){if(el("comm-faq-list").children.length>=20)return;const item=make("div",undefined,"connect-faq-row");for(const [key,title,kind,max] of [["question","Question","input",160],["answer","Answer","textarea",500]]){const label=make("label",title),field=make(kind);field.dataset.faqField=key;field.value=row[key]||"";field.maxLength=max;label.append(field);item.append(label);}const remove=make("button","Remove");remove.type="button";remove.addEventListener("click",()=>{item.remove();controls();});item.append(remove);el("comm-faq-list").append(item);}
  el("comm-faq-add").addEventListener("click",()=>{addFaq();controls();});
  function faqValues(){return Array.from(el("comm-faq-list").children,row=>Object.fromEntries(Array.from(row.querySelectorAll("[data-faq-field]"),field=>[field.dataset.faqField,field.value])));}
@@ -250,7 +270,8 @@
  }
  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent&&v("comm-company"))el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){window.ConnectUI.notify(e.message);el("comm-status").textContent=e.message;}finally{finish();busy=false;controls();}}
  async function loadInbox(){
-   clearConversations();
+   const prior=inboxScope===v("comm-company")?openedConversation:null;
+   clearConversations();inboxScope=v("comm-company");openedConversation=prior;
    const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
    el("comm-attachment-history").replaceChildren();el("comm-delivery-history").replaceChildren();options("comm-attachment-source",[],r=>r.subject);
    clearExtended();el("comm-bot-turn-history").replaceChildren();
@@ -259,7 +280,7 @@
      if(row.state==="Open"&&["Menu","Reply","Portal guidance","FAQ draft"].includes(row.action)&&row.reply){const note=document.createElement("input");note.placeholder="Recorded recipient consent reference";note.maxLength=240;const approve=document.createElement("button");approve.textContent="Approve bot reply";approve.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Approve this exact bot draft for the reply outbox? Nothing is sent yet."))return;await rpc("approve_reply",{company_scope:v("comm-company"),turn:row.name,consent_note:note.value,confirmation:"APPROVE_LIVE_BOT_REPLY"},true,conversationBase);await loadInbox();}));p.append(" ",note,approve);}el("comm-bot-turn-history").append(p);}
    for(const row of await rpc("inbox",{company_scope:v("comm-company")},false,webhookBase)){
      const article=document.createElement("article"),heading=document.createElement("h3"),text=document.createElement("p"),meta=document.createElement("small");
-     heading.textContent=row.sender+" · "+row.provider;meta.textContent=row.status+" · "+row.source;text.textContent=row.text;
+     heading.textContent=row.sender+" · "+row.provider;meta.textContent=row.status+" · "+(row.recorded_at||"")+" · "+row.source;text.textContent=row.text;
      article.append(heading,meta,text);
      if(row.status==="New"){const b=document.createElement("button");b.textContent="Mark reviewed";b.addEventListener("click",()=>perform(async()=>{await rpc("mark_reviewed",{company_scope:v("comm-company"),message:row.name},true,webhookBase);await loadInbox();}));article.append(b);}
      const reply=document.createElement("textarea"),note=document.createElement("input"),button=document.createElement("button");
@@ -304,7 +325,13 @@
    await loadExtended();
  }
  async function loadChannels(){
+   clearConversations();channels=[];options("comm-channel",[],r=>r.provider);clearWebhook();clearChannelDetails();
+   for(const id of ["comm-inbox","comm-outbox","comm-imported-email","comm-bot-turn-history","comm-attachment-history","comm-delivery-history"])el(id).replaceChildren();
+   options("comm-attachment-source",[],r=>r.subject);clearExtended();
+   el("comm-inbox-search").value="";el("comm-inbox-status").value="";
+   el("comm-inbox-channel").replaceChildren(new Option("All channels",""));
    const rows=v("comm-company")?await rpc("channels",{company_scope:v("comm-company")}):[];
+   el("comm-inbox-channel").append(...rows.filter(r=>r.provider!=="Frappe Email").map(r=>new Option(r.provider+" · "+r.identity,r.name)));
    channels=rows;options("comm-channel",rows,r=>r.provider+" · "+r.identity+" · "+r.adapter_status);clearWebhook();clearChannelDetails();
    el("comm-channels").textContent=rows.length+" saved channels. Connection verification is separate.";channelView="list";updateChannelView();
    await loadInbox();
@@ -419,7 +446,7 @@
  function clearBot(){
    botProgress?.reset();
    knowledgeRevision=null;el("comm-faq-list").replaceChildren();el("comm-ai-knowledge").value="";el("comm-ai-output").textContent="";
-   botRevision=null;botState={opted_out:false,handed_over:false};
+   botRevision=null;botState={opted_out:false,handed_over:false};el("comm-bot-transcript").replaceChildren();
    for(const id of ["comm-bot-name","comm-bot-welcome","comm-bot-fallback","comm-bot-handover","comm-bot-input"])el(id).value="";
    el("comm-bot-language").value="English";el("comm-bot-rules").replaceChildren();el("comm-bot-output").textContent="";el("comm-bot-status").textContent="";
  }
@@ -435,7 +462,7 @@
  function renderBot(result){botRevision=result.revision;botProgress?.set("bot",Number(result.revision)>0,Number(result.revision)>0?"Bot settings saved · local preview only":"Configure and save bot settings");const s=result.settings;
    for(const key of ["name","language","welcome","fallback","handover"])el("comm-bot-"+key).value=s[key];
    el("comm-bot-rules").replaceChildren();for(const rule of s.rules)addRule(rule);
-   botState={opted_out:false,handed_over:false};el("comm-bot-status").textContent="Revision "+botRevision+" · Local only; live bot blocked.";
+   botState={opted_out:false,handed_over:false};el("comm-bot-transcript").replaceChildren();el("comm-bot-output").textContent="";el("comm-bot-status").textContent="Revision "+botRevision+" · Local only; live bot blocked.";
  }
  el("comm-bot-load").addEventListener("click",()=>perform(async()=>renderBot(await rpc("load",selection(),false,botBase))));
  el("comm-bot-add").addEventListener("click",()=>{try{addRule();controls();}catch(e){el("comm-bot-status").textContent=e.message;}});
@@ -445,10 +472,16 @@
    renderBot(await rpc("save",{...selection(),settings,expected_revision:botRevision},true,botBase));
  }));
  el("comm-bot-test").addEventListener("click",()=>perform(async()=>{
-   const result=await rpc("simulate",{...selection(),message:v("comm-bot-input"),...botState},true,botBase);
-   botState={opted_out:result.opted_out,handed_over:result.handed_over};el("comm-bot-output").textContent=result.action+"\n"+result.reply+"\nLocal preview — nothing sent.";
+   const message=v("comm-bot-input");
+   const result=await rpc("simulate",{...selection(),message,...botState},true,botBase);
+   botState={opted_out:result.opted_out,handed_over:result.handed_over};
+   const transcript=el("comm-bot-transcript");
+   const turn=make("div",undefined,"connect-bot-preview-turn");
+   turn.append(make("p",message,"connect-bot-preview-user"),make("small",result.action),make("p",result.reply||"No reply (suppressed)","connect-bot-preview-reply"));transcript.append(turn);
+   while(transcript.children.length>20)transcript.firstElementChild.remove();
+   el("comm-bot-input").value="";el("comm-bot-output").textContent=(result.opted_out?"Opted out · ":result.handed_over?"Human handover · ":"")+"Local preview — nothing sent.";
  }));
- el("comm-bot-reset").addEventListener("click",()=>{botState={opted_out:false,handed_over:false};el("comm-bot-output").textContent="Local conversation reset.";});
+ el("comm-bot-reset").addEventListener("click",()=>{botState={opted_out:false,handed_over:false};el("comm-bot-transcript").replaceChildren();el("comm-bot-output").textContent="Local conversation reset.";});
  el("comm-twilio-media-save").addEventListener("click",()=>perform(async()=>{
    if(!await window.ConnectUI.confirm("Confirm the exact Twilio account and API key."))return;
    try{const result=await rpc("configure_twilio",{...selection(),api_key_sid:v("comm-twilio-media-key"),api_key_secret:v("comm-twilio-media-secret"),confirmation:"CONFIRM_TWILIO_MEDIA_ACCOUNT"},true,mediaBase);channelProgress?.set("twilio-media",result.configured===true,"Media credentials saved · download not verified");}

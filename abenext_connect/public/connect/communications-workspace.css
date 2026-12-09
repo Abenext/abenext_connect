@@ -62,3 +62,14 @@
 #communications-app #comm-channel-settings:has(.connect-scoped-workflow)>.connect-setup-intro{display:none}
 #communications-app #comm-channel-settings:has(.connect-scoped-workflow){padding:0;border:0;background:transparent}
 #communications-app .connect-scoped-workflow .connect-workflow-content h3{font-size:14px;margin:0 0 8px}
+
+/* Scoped inbox status and local bot rehearsal. */
+#communications-app #comm-inbox-count{font-size:12px;color:#65758a;margin:8px 0}
+#communications-app .connect-inbox-new-count{border-radius:999px;background:#e4f2ea;color:#17613c;font-size:11px;font-weight:700;padding:3px 8px}
+#communications-app .connect-conversation-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+#communications-app #comm-conversation-heading{display:block;padding:10px 12px;border-bottom:1px solid var(--border,#dbe3ef);font-size:14px}
+#communications-app #comm-bot-transcript:not(:empty){padding:12px;margin:12px 0;border:1px solid var(--border,#dbe3ef);border-radius:8px;max-height:380px;overflow:auto}
+#communications-app .connect-bot-preview-turn{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+#communications-app .connect-bot-preview-turn p{padding:9px 12px;margin:0;border-radius:9px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
+#communications-app .connect-bot-preview-user{align-self:flex-end;background:#e2f2e8;color:#183a29}
+#communications-app .connect-bot-preview-reply{align-self:flex-start;background:#eff2f7;color:#26364b}

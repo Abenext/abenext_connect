@@ -209,9 +209,20 @@ def _view_message(row):
 def inbox(company_scope):
     probe._admin()
     owner,company,cfg=api._scope(company_scope)
+    channels=frappe.get_all(api.CHANNEL,filters={"customer":owner.name,"company_scope":company.name,
+        "configuration":cfg.name,"configuration_revision":str(cfg.modified)},fields=["name","revision"],limit_page_length=100)
+    revisions={row.name:int(row.revision) for row in channels}
+    if not revisions:
+        return []
     rows=frappe.get_all(MESSAGE,filters={"customer":owner.name,"company_scope":company.name,
-        "configuration":cfg.name},fields=["name"],order_by="creation desc",limit_page_length=100)
-    return [_view_message(frappe.get_doc(MESSAGE,r.name)) for r in rows]
+        "configuration":cfg.name,"configuration_revision":str(cfg.modified),"channel":["in",list(revisions)]},
+        fields=["name"],order_by="creation desc,name desc",limit_page_length=100)
+    result=[]
+    for item in rows:
+        row=frappe.get_doc(MESSAGE,item.name)
+        if row.channel in revisions and int(row.channel_revision)==revisions[row.channel]:
+            result.append(_view_message(row))
+    return result
 
 
 @frappe.whitelist(methods=["POST"])
