@@ -69,3 +69,21 @@ class PortalTests(unittest.TestCase):
         self.assertIn('resetFolderInputs();folder=row',js)
         self.assertIn('el("client-file").value="";el("client-consent").checked=false',js)
         self.assertIn('base+"download?"+new URLSearchParams({grant})',js)
+
+    def test_preview_reuses_authorized_download_and_upload_progress_has_distinct_processing(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"portal_api.py").read_text()
+        js=(root/"public/connect/portal.js").read_text()
+        html=(root/"www/connect-client.html").read_text()
+        self.assertIn('"media_type":doc.media_type',api)
+        self.assertIn("const link=downloadLink(row.grant)",js)
+        self.assertIn('redirect:"error"',js)
+        self.assertIn('node.setAttribute("sandbox","")',js)
+        self.assertIn("URL.revokeObjectURL(previewURL)",js)
+        self.assertIn('xhr.setRequestHeader("X-Frappe-CSRF-Token",app.dataset.csrf)',js)
+        self.assertIn('xhr.upload.addEventListener("progress"',js)
+        self.assertIn("Transfer complete (100%). Server processing",js)
+        self.assertIn("Check submissions before retrying",js)
+        self.assertIn('id="client-preview"',html)
+        self.assertIn('id="client-upload-meter"',html)

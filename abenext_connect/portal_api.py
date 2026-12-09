@@ -107,7 +107,7 @@ def dashboard(membership):
             continue
         shared+=1
         if len(recent)<5:
-            recent.append({"grant":row.name,"filename":doc.original_name,
+            recent.append({"grant":row.name,"filename":doc.original_name,"media_type":doc.media_type,
                 "folder_name":allowed[row.folder].folder_name if row.folder else "Shared documents",
                 "status":doc.review_status})
     from .intelligence import portal_intake
@@ -142,7 +142,7 @@ def documents(membership,folder="",start=0):
         if doc.get("library_recycled_at"):
             continue
         output.append({"grant":row.name,"filename":doc.original_name,"document_type":doc.document_type,
-                       "size":doc.byte_count,"status":doc.review_status})
+                       "size":doc.byte_count,"media_type":doc.media_type,"status":doc.review_status})
     return {"items":output,"next":start+PAGE if len(rows)>PAGE else None}
 
 
