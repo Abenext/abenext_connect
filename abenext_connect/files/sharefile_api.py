@@ -31,8 +31,9 @@ def _redirect():
 
 def _view(doc):
     current=str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))==doc.configuration_revision
+    secret=doc.get_password("client_secret",raise_exception=False)
     return {"configuration":doc.configuration,"subdomain":doc.subdomain,"client_id":doc.client_id,
-            "has_secret":bool(doc.get_password("client_secret",raise_exception=False)),
+            "has_secret":bool(secret),"secret_suffix":sf.secret_suffix(secret),
             "connected":bool(doc.authorized and current),
             "folder_id":doc.folder_id or "","folder_name":doc.folder_name or "",
             "status":doc.test_status if current else "Business configuration changed; reconnect",

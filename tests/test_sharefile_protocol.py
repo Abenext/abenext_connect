@@ -42,3 +42,22 @@ class ShareFileProtocolTests(unittest.TestCase):
         missing=s.children({"value":[{"Id":"fo12346","Name":"Empty"}]})["items"][0]
         self.assertIsNone(missing["size"])
         self.assertEqual(missing["creator"],"")
+
+
+    def test_saved_secret_suffix_never_returns_full_secret(self):
+        self.assertEqual(s.secret_suffix("sample-secret-ABC123"),"ABC123")
+        for value in (None,"","123456","123",False):
+            self.assertEqual(s.secret_suffix(value),"")
+        self.assertEqual(s.secret_suffix("1234567"),"234567")
+
+    def test_secret_hint_does_not_replace_password_input(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"files/sharefile_api.py").read_text()
+        js=(root/"public/connect/sharefile.js").read_text()
+        html=(root/"www/connect-sharefile.html").read_text()
+        self.assertIn('"secret_suffix":sf.secret_suffix(secret)',api)
+        self.assertIn('el("sf-secret").value="";',js)
+        self.assertIn('el("sf-secret").placeholder=data.has_secret?',js)
+        self.assertIn('!el("sf-secret").value',js)
+        self.assertIn('id="sf-secret" type="password"',html)

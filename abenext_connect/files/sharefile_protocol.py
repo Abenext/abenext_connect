@@ -159,3 +159,10 @@ def children(payload):
                        "creator":creator})
     return {"items":result,"preview_only":True,
             "more":bool(payload.get("odata.nextLink") or payload.get("@odata.nextLink") or len(result)>=100)}
+
+
+def secret_suffix(value):
+    """Display only a six-character tail of a saved, sufficiently long secret."""
+    if not isinstance(value,str) or len(value)<=6:
+        return ""
+    return value[-6:]

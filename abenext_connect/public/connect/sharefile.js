@@ -144,7 +144,9 @@
         option.dataset.listFields=JSON.stringify(fields);
       }catch(e){}
     }el("sf-account").value=data.subdomain||"";el("sf-client").value=data.client_id||"";
-    el("sf-secret").value="";el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
+    el("sf-secret").value="";
+    el("sf-secret").placeholder=data.has_secret?"••••••••"+(data.secret_suffix||""):"Enter client secret";
+    el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
     el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
     el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
