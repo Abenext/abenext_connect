@@ -6,7 +6,7 @@ from .catalog import MODULES
 # No secret fields, raw documents, message bodies, or provider requests.
 SPECS = {
     "C01": (("Online connection","Abenext Connect Online Connection","current",{"authorized":1}),
-            ("Master proposals","Abenext Connect Master Request","bound",{})),
+            ("Master proposals","Abenext Connect Master Request","current",{})),
     "C02": (("Document drafts","Abenext Connect Document Draft","legacy",{}),
             ("Approved reviews","Abenext Connect Accounting Review","legacy",{"status":"Approved for review"})),
     "C03": (("OCR suggestions ready","Abenext Connect Document Draft","legacy",{"ocr_status":"Suggestions ready"}),
