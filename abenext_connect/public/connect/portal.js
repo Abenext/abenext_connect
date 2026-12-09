@@ -14,8 +14,8 @@
     if(!r.ok)throw Error(r.status===403?"Customer portal access is not active or permission was revoked.":"Request failed. Contact your administrator.");
     const body=await r.json();if(!("message" in body))throw Error("Invalid response.");return body.message;
   }
-  function controls(){for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;}
-  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("client-status").textContent=e.message;el("client-content").hidden=true;el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();}finally{finish();busy=false;controls();}}
+  function controls(){for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;el("client-refresh-dashboard").disabled=busy||!membership();}
+  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("client-status").textContent=e.message;el("client-content").hidden=true;clearDashboard();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();}finally{finish();busy=false;controls();}}
   async function loadCompanies(start=0){
     const data=await rpc("companies",{start});
     if(start===0)el("client-company").replaceChildren(new Option("Select company",""));
@@ -23,15 +23,35 @@
     companyNext=data.next;el("client-company-more").hidden=companyNext===null;
     el("client-content").hidden=false;el("client-status").textContent="Select an assigned company.";
   }
+  function clearDashboard(){
+    el("client-dashboard").hidden=true;el("client-dashboard-name").textContent="";
+    el("client-dashboard-shared").textContent="—";el("client-dashboard-folders").textContent="—";
+    el("client-dashboard-recent").replaceChildren();el("client-dashboard-submissions").replaceChildren();
+    el("client-dashboard-note").textContent="";
+  }
+  function textNode(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
+  async function loadDashboard(){
+    clearDashboard();if(!membership())return;
+    const data=await rpc("dashboard",{membership:membership()});
+    el("client-dashboard-name").textContent=data.customer+" · "+data.company;
+    el("client-dashboard-shared").textContent=data.shared;el("client-dashboard-folders").textContent=data.folders;
+    el("client-dashboard-note").textContent="Authorized overview · up to 100 grant and folder records, 25 recent intake records."+(data.limited?" More records may exist.":"");
+    for(const row of data.recent){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status);el("client-dashboard-recent").append(line);}
+    for(const row of data.submissions){el("client-dashboard-submissions").append(textNode("p",row.filename+" · "+row.status+" · "+row.submitted_at));}
+    if(!data.recent.length)el("client-dashboard-recent").append(textNode("p","No authorized shared documents in this overview."));
+    if(!data.submissions.length)el("client-dashboard-submissions").append(textNode("p","No recent submissions."));
+    el("client-dashboard").hidden=false;
+  }
+  el("client-refresh-dashboard").addEventListener("click",()=>perform(loadDashboard));
   async function loadFolders(){
-    folder=null;el("client-folders").replaceChildren();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
+    clearDashboard();folder=null;el("client-folders").replaceChildren();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
     if(!membership())return;
     const rows=await rpc("folders",{membership:membership()});
     for(const row of rows){const b=document.createElement("button");b.type="button";b.textContent=row.folder_name;b.addEventListener("click",()=>perform(async()=>{
       for(const node of el("client-folders").children)node.removeAttribute("aria-current");
       b.setAttribute("aria-current","true");folder=row;el("client-folder-title").textContent=row.folder_name;await loadDocuments();await loadSubmissions();
     }));el("client-folders").append(b);}
-    el("client-status").textContent="Select a folder.";
+    await loadDashboard();el("client-status").textContent="Select a folder.";
   }
   function bytes(n){return n>=1048576?(n/1048576).toFixed(2)+" MiB":Math.ceil(n/1024)+" KiB";}
   const portalListSettings=window.ConnectTableActions.listSettings("shared-documents",["Document","Type","Size","Accounting status"],[0,1,2,3],()=>el("client-documents").closest("table"));
@@ -62,7 +82,7 @@
     if(!file||file.size>5*1024*1024||!el("client-consent").checked)throw Error("Choose an authorized file up to 5 MiB.");
     const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);reader.onerror=reject;reader.readAsDataURL(file);});
     const result=await rpc("upload",{membership:membership(),folder:folder.name,filename:file.name,content_base64:encoded,confirmation:"AUTHORIZED_CUSTOMER_DOCUMENT"},true);
-    el("client-file").value="";el("client-consent").checked=false;el("client-status").textContent=result.status;await loadSubmissions();
+    el("client-file").value="";el("client-consent").checked=false;el("client-status").textContent=result.status;await loadSubmissions();await loadDashboard();
   }));
   perform(async()=>{const access=await rpc("access_status");if(!access.available){el("client-status").textContent=access.message;return;}await loadCompanies();});
 

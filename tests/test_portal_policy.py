@@ -37,3 +37,20 @@ class PortalTests(unittest.TestCase):
         for x in (-1,True,"-1","99999"):
             with self.assertRaises(ValueError):p.offset(x)
         with self.assertRaises(ValueError):p.folder_name("../secret")
+
+
+    def test_dashboard_preserves_member_scope_and_recycled_document_denial(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"portal_api.py").read_text()
+        js=(root/"public/connect/portal.js").read_text()
+        html=(root/"www/connect-client.html").read_text()
+        body=api.split("def dashboard(membership):",1)[1].split("def documents(",1)[0]
+        self.assertIn("_context(membership,actor)",body)
+        self.assertIn("c.permitted_original(row.name,actor)",body)
+        self.assertIn('row.folder not in allowed',body)
+        self.assertIn('"submitted_by":actor',body)
+        self.assertIn('doc.get("library_recycled_at")',body)
+        self.assertIn("limit_page_length=101",body)
+        self.assertIn('clearDashboard();folder=null',js)
+        self.assertIn('id="client-dashboard"',html)

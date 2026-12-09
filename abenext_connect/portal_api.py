@@ -83,6 +83,46 @@ def folders(membership):
 
 
 @frappe.whitelist(methods=["GET"])
+def dashboard(membership):
+    """Bounded member-only overview, with the same grant checks as downloads."""
+    actor=_actor()
+    customer,company,member=_context(membership,actor)
+    scope={"membership":member.name,"customer":customer.name,"company_scope":company.name}
+    folder_rows=frappe.get_all(admin.FOLDER,filters={**scope,"enabled":1},
+        fields=["name","folder_name"],order_by="folder_name asc,name asc",limit_page_length=101)
+    allowed={r.name:r for r in folder_rows[:100]}
+    revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
+    grants=frappe.get_all(c.GRANT,filters={**scope,"enabled":1,"configuration_revision":revision},
+        fields=["name","folder"],order_by="creation desc,name desc",limit_page_length=101)
+    recent=[]
+    shared=0
+    for row in grants[:100]:
+        if row.folder and row.folder not in allowed:
+            continue
+        try:
+            doc=c.permitted_original(row.name,actor)
+        except frappe.PermissionError:
+            continue
+        if doc.get("library_recycled_at"):
+            continue
+        shared+=1
+        if len(recent)<5:
+            recent.append({"filename":doc.original_name,
+                "folder_name":allowed[row.folder].folder_name if row.folder else "Shared documents",
+                "status":doc.review_status})
+    from .intelligence import portal_intake
+    rows=frappe.get_all(portal_intake.DOCTYPE,filters={**scope,"configuration":company.configuration,
+        "configuration_revision":revision,"submitted_by":actor},
+        fields=["folder","filename","status","submitted_at"],order_by="creation desc,name desc",limit_page_length=26)
+    submissions=[{"filename":r.filename,"folder_name":allowed[r.folder].folder_name,
+        "status":r.status,"submitted_at":str(r.submitted_at)} for r in rows[:25] if r.folder in allowed]
+    _context(membership,actor)
+    return {"customer":customer.customer_name,"company":company.company_name,
+        "folders":len(allowed)+1,"shared":shared,"recent":recent,"submissions":submissions[:5],
+        "limited":len(folder_rows)>100 or len(grants)>100 or len(rows)>25}
+
+
+@frappe.whitelist(methods=["GET"])
 def documents(membership,folder="",start=0):
     actor=_actor()
     customer,company,member=_context(membership,actor)
@@ -99,6 +139,8 @@ def documents(membership,folder="",start=0):
             doc=c.permitted_original(row.name,actor)
         except frappe.PermissionError:
             continue
+        if doc.get("library_recycled_at"):
+            continue
         output.append({"grant":row.name,"filename":doc.original_name,"document_type":doc.document_type,
                        "size":doc.byte_count,"status":doc.review_status})
     return {"items":output,"next":start+PAGE if len(rows)>PAGE else None}
@@ -111,7 +153,10 @@ def download(grant):
     customer,company,member=_context(row.membership,actor)
     if row.folder:
         _folder(row.folder,customer,company,member)
-    return drafts._original_response(c.permitted_original(row.name,actor))
+    doc=c.permitted_original(row.name,actor)
+    if doc.get("library_recycled_at"):
+        frappe.throw("Document access denied.",frappe.PermissionError)
+    return drafts._original_response(doc)
 
 
 @frappe.whitelist(methods=["POST"])
