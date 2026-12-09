@@ -8,7 +8,7 @@ import frappe
 from frappe.utils import now_datetime, get_datetime, get_system_timezone
 from abenext_connect import customer_api as c,portal_admin,entitlements
 from abenext_connect.finance import desktop_probe as probe
-from . import api
+from . import api, call_input
 
 DOCTYPE="Abenext Connect Call Handoff"
 
@@ -16,11 +16,10 @@ DOCTYPE="Abenext Connect Call Handoff"
 @frappe.whitelist(methods=["POST"])
 def prepare(company_scope,membership,phone,purpose,consent_reference,confirmation):
     probe._admin()
-    if confirmation!="CONFIRM_APPROVED_RECIPIENT_CALL_CONSENT":frappe.throw("Confirm recipient consent.",frappe.ValidationError)
-    if not isinstance(phone,str) or not re.fullmatch(r"\+[1-9][0-9]{7,14}",phone):frappe.throw("Use E.164 number.",frappe.ValidationError)
-    for v in (purpose,consent_reference):
-        if not isinstance(v,str) or not 3<=len(v.strip())<=240 or any(ord(x)<32 or ord(x)==127 for x in v):
-            frappe.throw("Enter bounded purpose and consent reference.",frappe.ValidationError)
+    try:
+        phone,purpose,consent_reference=call_input.validate(phone,purpose,consent_reference,confirmation)
+    except ValueError as exc:
+        frappe.throw(str(exc),frappe.ValidationError)
     with probe._lock():
         owner,company,cfg=api._scope(company_scope)
         member_owner,member_company,member=portal_admin._context(membership)

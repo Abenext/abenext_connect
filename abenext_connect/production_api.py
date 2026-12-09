@@ -4,6 +4,7 @@ from . import customer_api as customers
 from .finance import desktop_probe as probe
 from .entitlements import scoped_available, FEATURE_IDS
 from .files import storage_api as storage
+from . import module_readiness
 
 
 @frappe.whitelist(methods=["GET"])
@@ -36,7 +37,9 @@ def readiness(company_scope):
     storage_status=storage._status(owner.name)
     features={k:scoped_available(k,owner.name,company.name) for k in sorted(FEATURE_IDS)}
     infrastructure={"private_storage_verified":storage_status["operator_verified"],"ocr_worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True,"scanner_verified_flag":frappe.conf.get("abenext_connect_full_ocr_verified") is True,"read_scheduler_verified":frappe.conf.get("abenext_connect_read_scheduler_verified") is True,"desktop_registration_verified":frappe.conf.get("abenext_connect_desktop_registration_verified") is True}
+    module_rows=module_readiness.collect(owner,company,cfg,features)
     return {"customer":owner.customer_name,"company":company.company_name,
+        "module_readiness":module_rows,
         "provider":cfg.provider,"production_ready":False,
         "evidence":{"master_snapshots":snapshots,"document_drafts":drafts,
                     "approved_reviews":approved,"sharefile_mapping_saved":mapped,

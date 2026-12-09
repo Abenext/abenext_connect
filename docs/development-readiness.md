@@ -44,3 +44,7 @@ bench --site STAGING_SITE clear-cache
 ```
 
 Production-ready: **No**. Missing central contract, provider/runtime evidence, full permission verification, migration/restore and release acceptance remain blockers.
+
+## Combined C01–C11 regression and control center
+
+`python -m unittest discover -s tests -p test_module_acceptance.py -v` runs one offline boundary group per catalog module. The customer company readiness table displays schema presence, scoped saved record counts, entitlement and unverified runtime state for all 11 modules. Historical sync runs are explicitly labeled, not current successful operations. The report performs no provider calls and cannot activate any feature. Offline results still require execution and staging evidence before any production release.
