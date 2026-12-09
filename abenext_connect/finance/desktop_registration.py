@@ -78,8 +78,11 @@ def _qwc(row):
     origin=protocol.site_origin(frappe.conf.get("host_name"),frappe.local.site)
     owner,file_id=policy.ids(str(frappe.local.site),row.company_scope)
     interval=policy.interval(row.frequency)
+    # QBWC needs write permission to create its own FileID metadata on first add.
+    # Persistent SOAP sessions remain entitlement-gated and query-only.
     return protocol.qwc(origin,row.connector_user,owner,file_id,
-        "Abenext Connect Desktop "+row.company_scope[:12],interval_minutes=interval or None)
+        "Abenext Connect Desktop "+row.company_scope[:12],interval_minutes=interval or None,
+        registration_write=True)
 
 
 @frappe.whitelist(methods=["GET"])

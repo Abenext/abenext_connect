@@ -69,7 +69,7 @@
     await loadPlans();
   }));
   el("desktop-register").addEventListener("click",()=>perform(async()=>{
-    if(!await window.ConnectUI.confirm("Generate or rotate read-only registration credentials? Prior password will stop working."))return;
+    if(!await window.ConnectUI.confirm("Generate or rotate credentials for the query-only connector? QuickBooks must grant read/write permission for Web Connector FileID registration. Connect read sessions remain query-only. Prior password will stop working."))return;
     const data=await rpc("register",{configuration:cfg(),company_file:el("desktop-file").value,requested:el("desktop-requested").checked,confirmation:"REGISTER_PERSISTENT_READ_ONLY"},true);
     show(data);el("desktop-user").value=data.username;el("desktop-password").value=data.password;el("desktop-credentials").hidden=false;window.ConnectServiceProgress.reveal(app,"desktop-credentials");download(data.qwc);
   }));
