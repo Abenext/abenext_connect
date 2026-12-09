@@ -107,3 +107,26 @@ class PortalTests(unittest.TestCase):
         self.assertIn("result.duplicate===true",js)
         self.assertIn('id="client-file" multiple',html)
         self.assertIn('id="client-batch-summary"',html)
+
+    def test_request_validation_and_terminal_states(self):
+        self.assertEqual(p.request_title(" Bank statement "),"Bank statement")
+        for invalid in ("","x"*141,"bad\nname",None):
+            with self.assertRaises(ValueError):p.request_title(invalid)
+        self.assertEqual(p.request_transition("Open","Completed"),"Completed")
+        self.assertEqual(p.request_transition("Open","Cancelled"),"Cancelled")
+        for current,target in (("Completed","Open"),("Cancelled","Completed"),("Open","Received")):
+            with self.assertRaises(ValueError):p.request_transition(current,target)
+
+    def test_portal_activity_and_admin_monitor_boundaries(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"portal_api.py").read_text().split("def activity(",1)[1]
+        admin=(root/"portal_admin.py").read_text()
+        self.assertIn("_context(membership,actor)",api)
+        self.assertIn('intake_scope["submitted_by"]=intake_scope.pop("recipient")',api)
+        self.assertIn('list(allowed)',api)
+        self.assertIn("policy.folder_allowed(record.as_dict(),customer.as_dict(),company.as_dict(),member.as_dict(),upload=True)",admin)
+        for fn in ("create_request","requests","close_request","monitor_submissions"):
+            self.assertIn("probe._admin()",admin.split("def "+fn+"(",1)[1].split("def ",1)[0])
+        self.assertIn('"configuration_revision":str(',admin)
+        self.assertIn("policy.request_transition",admin)

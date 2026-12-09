@@ -217,3 +217,40 @@ def submission_history(membership,folder,start=0):
     return {"items":[{"receipt":r.name,"filename":r.filename,"size":r.byte_count,
         "status":r.status,"submitted_at":str(r.submitted_at)} for r in rows[:PAGE]],
         "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
+
+
+@frappe.whitelist(methods=["GET"])
+def activity(membership):
+    """Current member's request notifications and bounded record activity; no delivery or read receipts."""
+    actor=_actor()
+    customer,company,member=_context(membership,actor)
+    scope=admin._request_scope(customer,company,member)
+    folders=frappe.get_all(admin.FOLDER,filters={"customer":customer.name,"company_scope":company.name,"membership":member.name,"enabled":1},
+        fields=["name","folder_name","allow_upload"],order_by="folder_name asc,name asc",limit_page_length=101)
+    allowed={r.name:r for r in folders[:100]}
+    request_filters={**scope,"folder":["in",list(allowed)]}
+    requests=[]
+    if allowed:
+        rows=frappe.get_all(admin.REQUEST,filters=request_filters,fields=["name","folder","request_title","status","requested_at","closed_at"],
+            order_by="modified desc,name desc",limit_page_length=26)
+        open_rows=frappe.get_all(admin.REQUEST,filters={**request_filters,"status":"Open"},fields=["name","folder","request_title","status","requested_at","closed_at"],
+            order_by="creation desc,name desc",limit_page_length=26)
+        for r in open_rows[:25]:
+            requests.append({"title":r.request_title,"folder":r.folder,"folder_name":allowed[r.folder].folder_name,
+                "status":r.status,"at":str(r.requested_at),"can_upload":bool(allowed[r.folder].allow_upload and _upload_ready(customer))})
+    else:
+        rows=[];open_rows=[]
+    events=[{"title":r.request_title,"kind":"Document request","status":r.status,"at":str(r.closed_at or r.requested_at),
+        "folder":r.folder,"folder_name":allowed[r.folder].folder_name} for r in rows[:25]]
+    from .intelligence import portal_intake
+    intake=[]
+    if allowed:
+        intake_scope=dict(scope);intake_scope["submitted_by"]=intake_scope.pop("recipient")
+        intake=frappe.get_all(portal_intake.DOCTYPE,filters={**intake_scope,"folder":["in",list(allowed)]},
+            fields=["filename","folder","status","submitted_at","finished_at"],order_by="modified desc,name desc",limit_page_length=26)
+    for r in intake[:25]:
+        events.append({"title":r.filename,"kind":"Submission","status":r.status,"at":str(r.finished_at or r.submitted_at),
+            "folder":r.folder,"folder_name":allowed[r.folder].folder_name})
+    events.sort(key=lambda r:r["at"],reverse=True)
+    _context(membership,actor)
+    return {"requests":requests,"activity":events[:25],"limited":len(folders)>100 or len(open_rows)>25 or len(rows)>25 or len(intake)>25 or len(events)>25}

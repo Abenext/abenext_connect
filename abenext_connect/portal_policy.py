@@ -39,3 +39,19 @@ def offset(value):
     if type(value) is not int or not 0<=value<=10000:
         raise ValueError("Invalid page offset")
     return value
+
+
+REQUEST_STATES=("Open","Completed","Cancelled")
+INTAKE_STATES=("Queued","Screening","Received","Rejected","Interrupted - review")
+
+
+def request_title(value):
+    if not isinstance(value,str) or not 1<=len(value.strip())<=140 or any(ord(x)<32 or ord(x)==127 for x in value):
+        raise ValueError("Enter a document request title up to 140 characters")
+    return value.strip()
+
+
+def request_transition(current,target):
+    if current!="Open" or target not in ("Completed","Cancelled"):
+        raise ValueError("Only an open request can be completed or cancelled")
+    return target

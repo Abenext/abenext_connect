@@ -30,7 +30,7 @@
     el("client-dashboard").hidden=true;el("client-dashboard-name").textContent="";
     el("client-dashboard-shared").textContent="—";el("client-dashboard-folders").textContent="—";
     el("client-dashboard-recent").replaceChildren();el("client-dashboard-submissions").replaceChildren();
-    el("client-dashboard-note").textContent="";
+    el("client-dashboard-note").textContent="";el("client-request-list").replaceChildren();el("client-activity-list").replaceChildren();el("client-activity-note").textContent="";
   }
   function textNode(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
   function downloadLink(grant){const a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant});a.textContent="Download";a.rel="noreferrer";return a;}
@@ -68,6 +68,12 @@
     docNext=null;submissionNext=null;submissionStart=0;el("client-more").hidden=true;el("client-submission-more").hidden=true;el("client-submission-back").hidden=true;
     el("client-batch-summary").hidden=true;el("client-batch-results").replaceChildren();el("client-batch-count").textContent="";
   }
+  async function loadActivity(){
+    const data=await rpc("activity",{membership:membership()});
+    const render=(id,items,empty)=>{const host=el(id);host.replaceChildren();for(const row of items){const line=textNode("p",row.title+" · "+row.folder_name+" · "+(row.kind?row.kind+" · ":"")+row.status+" · "+row.at);if(folderButtons.has(row.folder)){const b=textNode("button",row.can_upload?"Open upload folder":"Open folder");b.type="button";b.addEventListener("click",()=>{if(!busy)folderButtons.get(row.folder)?.click();});line.append(document.createTextNode(" "),b);}host.append(line);}if(!items.length)host.append(textNode("p",empty));};
+    render("client-request-list",data.requests,"No open document requests.");render("client-activity-list",data.activity,"No recent activity.");
+    el("client-activity-note").textContent="Current configuration · latest record states, not a full audit log."+(data.limited?" More records may exist.":"");
+  }
   async function loadDashboard(){
     clearDashboard();if(!membership())return;
     const data=await rpc("dashboard",{membership:membership()});
@@ -78,7 +84,7 @@
     for(const row of data.submissions){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status+" · "+row.submitted_at);if(folderButtons.has(row.folder)){const b=textNode("button","Open folder");b.type="button";b.setAttribute("aria-label","Open folder "+row.folder_name);b.addEventListener("click",()=>{if(!busy)folderButtons.get(row.folder)?.click();});line.append(document.createTextNode(" "),b);}el("client-dashboard-submissions").append(line);}
     if(!data.recent.length)el("client-dashboard-recent").append(textNode("p","No authorized shared documents in this overview."));
     if(!data.submissions.length)el("client-dashboard-submissions").append(textNode("p","No recent submissions."));
-    el("client-dashboard").hidden=false;
+    await loadActivity();el("client-dashboard").hidden=false;
   }
   el("client-refresh-dashboard").addEventListener("click",()=>perform(loadDashboard));
   async function loadFolders(){

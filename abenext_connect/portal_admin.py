@@ -62,3 +62,91 @@ def place_grant(grant,folder=None):
         frappe.db.set_value(c.GRANT,row.name,"folder",folder or "")
         frappe.db.commit()
     return {"placed":True}
+
+
+REQUEST="Abenext Connect Portal Request"
+PAGE=25
+
+
+def _request_scope(customer,company,member):
+    return {"customer":customer.name,"company_scope":company.name,"membership":member.name,
+        "configuration":company.configuration,"configuration_revision":str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified")),
+        "recipient":member.member}
+
+
+def _request_rows(scope,start=0):
+    rows=frappe.get_all(REQUEST,filters=scope,fields=["name","folder","request_title","status","requested_at","closed_at"],
+        order_by="creation desc,name desc",limit_start=start,limit_page_length=PAGE+1)
+    return {"items":[{"name":r.name,"folder":r.folder,"title":r.request_title,"status":r.status,
+        "requested_at":str(r.requested_at),"closed_at":str(r.closed_at) if r.closed_at else ""} for r in rows[:PAGE]],
+        "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
+
+
+@frappe.whitelist(methods=["POST"])
+def create_request(membership,folder,title,confirmation):
+    probe._admin()
+    if confirmation!="ASSIGN_PORTAL_DOCUMENT_REQUEST":
+        frappe.throw("Confirm document request assignment.",frappe.ValidationError)
+    title=drafts._validate(policy.request_title,title)
+    with probe._lock():
+        customer,company,member=_context(membership)
+        record=c._get(FOLDER,folder)
+        if not policy.folder_allowed(record.as_dict(),customer.as_dict(),company.as_dict(),member.as_dict(),upload=True):
+            frappe.throw("Choose an enabled upload folder for this member.",frappe.PermissionError)
+        scope=_request_scope(customer,company,member)
+        name=c.rules.key("portal-request",member.name,record.name,scope["configuration_revision"],title.casefold())
+        if frappe.db.exists(REQUEST,name):
+            existing=c._get(REQUEST,name)
+            if any(existing.get(k)!=v for k,v in scope.items()) or existing.folder!=record.name:
+                frappe.throw("Request scope differs.",frappe.PermissionError)
+            return {"name":name,"status":existing.status,"duplicate":True}
+        if frappe.db.count(REQUEST,{**scope,"status":"Open"})>=100:
+            frappe.throw("Open request limit reached for this member.",frappe.ValidationError)
+        c._insert(REQUEST,name,{**scope,"folder":record.name,"request_title":title,"status":"Open",
+            "requested_by":frappe.session.user,"requested_at":frappe.utils.now_datetime()})
+        frappe.db.commit()
+        return {"name":name,"status":"Open","duplicate":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def requests(membership,start=0):
+    probe._admin()
+    customer,company,member=_context(membership)
+    return _request_rows(_request_scope(customer,company,member),drafts._validate(policy.offset,start))
+
+
+@frappe.whitelist(methods=["POST"])
+def close_request(membership,request,status,confirmation):
+    probe._admin()
+    if confirmation!="CLOSE_PORTAL_DOCUMENT_REQUEST":
+        frappe.throw("Confirm document request status.",frappe.ValidationError)
+    with probe._lock():
+        customer,company,member=_context(membership)
+        scope=_request_scope(customer,company,member)
+        row=c._get(REQUEST,request)
+        if any(row.get(k)!=v for k,v in scope.items()):
+            frappe.throw("Request scope differs.",frappe.PermissionError)
+        status=drafts._validate(policy.request_transition,row.status,status)
+        frappe.db.set_value(REQUEST,row.name,{"status":status,"closed_by":frappe.session.user,"closed_at":frappe.utils.now_datetime()})
+        frappe.db.commit()
+    return {"name":row.name,"status":status}
+
+
+@frappe.whitelist(methods=["GET"])
+def monitor_submissions(membership,start=0,status="All"):
+    probe._admin()
+    customer,company,member=_context(membership)
+    start=drafts._validate(policy.offset,start)
+    if status not in ("All",)+policy.INTAKE_STATES:
+        frappe.throw("Invalid submission status.",frappe.ValidationError)
+    from .intelligence import portal_intake
+    scope=_request_scope(customer,company,member)
+    scope["submitted_by"]=scope.pop("recipient")
+    filters=dict(scope)
+    if status!="All":filters["status"]=status
+    rows=frappe.get_all(portal_intake.DOCTYPE,filters=filters,fields=["name","filename","folder","status","byte_count","submitted_at","finished_at"],
+        order_by="creation desc,name desc",limit_start=start,limit_page_length=PAGE+1)
+    return {"counts":{state:frappe.db.count(portal_intake.DOCTYPE,{**scope,"status":state}) for state in policy.INTAKE_STATES},
+        "items":[{"name":r.name,"filename":r.filename,"folder":r.folder,"status":r.status,"size":r.byte_count,
+        "submitted_at":str(r.submitted_at),"finished_at":str(r.finished_at) if r.finished_at else ""} for r in rows[:PAGE]],
+        "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
