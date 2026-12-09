@@ -202,7 +202,10 @@
    let url=endpoint+method;
    if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
    else url+="?"+new URLSearchParams(data);
-   const r=await window.ConnectUI.request(url,opts);if(!r.ok)throw Error("Request failed. Check selected company, channel ownership and sample fields.");
+   const r=await window.ConnectUI.request(url,opts);if(!r.ok){
+     if(endpoint===emailBase&&["received_candidates","import_received"].includes(method))throw Error("Email access not available. Check dedicated mailbox, current channel, email intake verification and required authorization.");
+     throw Error("Request failed. Check selected company, channel ownership and sample fields.");
+   }
    return (await r.json()).message;
  }
  function options(id,rows,label){el(id).replaceChildren(new Option("Select…",""),...rows.map(r=>new Option(label(r),r.name)));}
@@ -220,7 +223,10 @@
    for(const id of ["comm-media-version","comm-media-token","comm-media-configure"])el(id).disabled=busy||!selected||selected.provider!=="Meta WhatsApp";
    for(const id of ["comm-twilio-media-key","comm-twilio-media-secret","comm-twilio-media-save","comm-twilio-live-sender","comm-twilio-live-sid","comm-twilio-live-import","comm-twilio-window-recipient","comm-twilio-window-url","comm-twilio-window-arm","comm-twilio-window-status","comm-twilio-window-stop"])el(id).disabled=busy||!selected||selected.provider!=="Twilio WhatsApp";
    el("comm-call-prepare").disabled=busy||!v("comm-company")||!v("comm-call-member");
-   el("comm-email-import").disabled=busy||!channels.some(r=>r.name===v("comm-channel")&&r.provider==="Frappe Email");
+   const emailSelected=!!selected&&selected.provider==="Frappe Email";
+   el("comm-email-list").disabled=busy||!emailSelected;
+   el("comm-email-source").disabled=busy||!emailSelected;
+   el("comm-email-import").disabled=busy||!emailSelected||!v("comm-email-source");
    const extra=!!selected&&["360dialog WhatsApp","Gupshup WhatsApp","Infobip WhatsApp","Vonage WhatsApp","Sinch WhatsApp"].includes(selected.provider);
    const extraCallback=extra&&selected.provider!=="Gupshup WhatsApp";
    el("comm-extra-callback-load").disabled=busy||!extraCallback;
@@ -329,9 +335,26 @@
    finally{el("comm-webhook-secret").value="";el("comm-webhook-token").value="";}
  }));
  el("comm-webhook-disable").addEventListener("click",()=>perform(async()=>renderWebhook(await rpc("disable",selection(),true,webhookBase))));
+ async function loadReceivedEmails(){
+   options("comm-email-source",[],r=>r.subject);
+   el("comm-email-list-status").textContent="Checking received email in the selected account…";
+   try{
+     const data=await rpc("received_candidates",{...selection(),confirmation:"CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP"},true,emailBase);
+     for(const row of data.rows){
+       const option=new Option((row.subject||"(No subject)")+" · "+row.sender+" · "+row.received_at+" · "+row.status,row.name);
+       option.disabled=row.status!=="Ready to import";el("comm-email-source").append(option);
+     }
+     el("comm-email-list-status").textContent=data.rows.length+" eligible plain-text messages from "+data.checked+" recent records"+(data.limited?" (latest 50)":"")+". Already imported messages cannot be selected.";
+   }catch(error){el("comm-email-list-status").textContent=error.message;throw error;}
+ }
+ el("comm-email-list").addEventListener("click",()=>perform(async()=>{
+   if(!await window.ConnectUI.confirm("Confirm this dedicated mailbox belongs to the selected company. List recent received email metadata only."))return;
+   await loadReceivedEmails();
+ }));
+ el("comm-email-source").addEventListener("change",controls);
  el("comm-email-import").addEventListener("click",()=>perform(async()=>{
    if(!await window.ConnectUI.confirm("Confirm this dedicated mailbox and exact message belong to the selected company. Plain text only."))return;
-   await rpc("import_received",{company_scope:v("comm-company"),channel:v("comm-channel"),communication:v("comm-email-source"),confirmation:"CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP"},true,emailBase);channelProgress?.set("email-import",true,"Authorized import request completed");await loadInbox();
+   await rpc("import_received",{company_scope:v("comm-company"),channel:v("comm-channel"),communication:v("comm-email-source"),confirmation:"CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP"},true,emailBase);channelProgress?.set("email-import",true,"Authorized import request completed");el("comm-email-source").selectedOptions[0].disabled=true;el("comm-email-source").value="";el("comm-email-list-status").textContent="Email imported. Reload received emails to refresh statuses.";await loadInbox();
  }));
  el("comm-attachment-source").addEventListener("change",controls);
  el("comm-attachment-submit").addEventListener("click",()=>perform(async()=>{
@@ -350,6 +373,7 @@
    el("comm-license-status").textContent="";options("comm-call-member",[],r=>r.member);
  }
  function clearChannelDetails(){
+   options("comm-email-source",[],r=>r.subject);el("comm-email-list-status").textContent="";
    el("comm-email-auto-request").checked=false;el("comm-email-auto-result").textContent="";
    el("comm-twilio-window-recipient").value="";el("comm-twilio-window-url").value="";el("comm-twilio-window-result").textContent="";
    el("comm-twilio-live-sender").value="";el("comm-twilio-live-sid").value="";el("comm-twilio-live-status").textContent="";

@@ -10,3 +10,13 @@ def evidence(record,account):
         if not isinstance(value,str) or len(value)>maximum or (key!="subject" and not value.strip()) or any(ord(c)<32 and c not in "\r\n\t" or ord(c)==127 for c in value):
             raise ValueError("Unsupported or missing plain text email evidence")
     return values
+
+
+def candidate(record,account):
+    """Return bounded display metadata only for eligible received plain text."""
+    values=evidence(record,account)
+    identity=record.get("name")
+    if not isinstance(identity,str) or not 1<=len(identity)<=140:
+        raise ValueError("Invalid Communication ID")
+    return {"name":identity,"sender":values["sender"],"subject":values["subject"],
+            "received_at":str(record.get("creation") or "")[:40]}

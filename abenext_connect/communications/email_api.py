@@ -29,6 +29,38 @@ def _view(row):
 
 
 @frappe.whitelist(methods=["POST"])
+def received_candidates(company_scope,channel,confirmation):
+    """Select recent existing received mail from the exact dedicated account."""
+    probe._admin()
+    if confirmation!="CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP":
+        frappe.throw("Confirm dedicated mailbox and message ownership.",frappe.ValidationError)
+    with probe._lock():
+        ch,owner,company,cfg=_context(company_scope,channel)
+        entitlements.require_scoped("connect.mail",owner.name,company.name)
+        entitlements.require_scoped("connect.chat",owner.name,company.name)
+        if frappe.conf.get("abenext_connect_email_intake_verified") is not True:
+            frappe.throw("Email intake infrastructure not verified.",frappe.PermissionError)
+        records=frappe.get_all("Communication",filters={"email_account":ch.email_account,
+            "sent_or_received":"Received","communication_medium":"Email","communication_type":"Communication"},
+            fields=["name"],order_by="creation desc,name desc",limit_page_length=50)
+        result=[]
+        for record in records:
+            source=frappe.get_doc("Communication",record.name).as_dict()
+            try:
+                item=policy.candidate(source,ch.email_account)
+            except ValueError:
+                continue
+            key=c.rules.key("connect-email-import",ch.name,source["message_id"])
+            existing=frappe.db.get_value(DOCTYPE,key,["digest","channel_revision","configuration_revision"],as_dict=True)
+            item["status"]="Ready to import"
+            if existing:
+                item["status"]="Already imported" if (existing.digest==rules.fingerprint(policy.evidence(source,ch.email_account))
+                    and int(existing.channel_revision)==int(ch.revision) and existing.configuration_revision==str(cfg.modified)) else "Review required"
+            result.append(item)
+        return {"rows":result,"checked":len(records),"limited":len(records)==50}
+
+
+@frappe.whitelist(methods=["POST"])
 def import_received(company_scope,channel,communication,confirmation):
     probe._admin()
     if confirmation!="CONFIRM_DEDICATED_MAILBOX_AND_MESSAGE_OWNERSHIP":
