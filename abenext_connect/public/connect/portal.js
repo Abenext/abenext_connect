@@ -4,6 +4,7 @@
   const app=document.getElementById("client-app");if(!app)return;
   const el=id=>document.getElementById(id),base="/api/method/abenext_connect.portal_api.";
   let busy=false,folder=null,companyNext=null,docNext=null,submissionNext=null;
+  const folderButtons=new Map();
   const membership=()=>el("client-company").value;
   async function rpc(method,data={},post=false){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -30,27 +31,33 @@
     el("client-dashboard-note").textContent="";
   }
   function textNode(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
+  function downloadLink(grant){const a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant});a.textContent="Download";a.rel="noreferrer";return a;}
+  function resetFolderInputs(){
+    el("client-file").value="";el("client-consent").checked=false;
+    for(const id of ["client-doc-search","client-doc-type","client-doc-status","client-doc-sort"])el(id).value="";
+    docNext=null;submissionNext=null;el("client-more").hidden=true;el("client-submission-more").hidden=true;
+  }
   async function loadDashboard(){
     clearDashboard();if(!membership())return;
     const data=await rpc("dashboard",{membership:membership()});
     el("client-dashboard-name").textContent=data.customer+" · "+data.company;
     el("client-dashboard-shared").textContent=data.shared;el("client-dashboard-folders").textContent=data.folders;
     el("client-dashboard-note").textContent="Authorized overview · up to 100 grant and folder records, 25 recent intake records."+(data.limited?" More records may exist.":"");
-    for(const row of data.recent){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status);el("client-dashboard-recent").append(line);}
-    for(const row of data.submissions){el("client-dashboard-submissions").append(textNode("p",row.filename+" · "+row.status+" · "+row.submitted_at));}
+    for(const row of data.recent){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status);if(row.grant){const a=downloadLink(row.grant);a.setAttribute("aria-label","Download "+row.filename);a.addEventListener("click",e=>{if(busy)e.preventDefault();});line.append(document.createTextNode(" "),a);}el("client-dashboard-recent").append(line);}
+    for(const row of data.submissions){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status+" · "+row.submitted_at);if(folderButtons.has(row.folder)){const b=textNode("button","Open folder");b.type="button";b.setAttribute("aria-label","Open folder "+row.folder_name);b.addEventListener("click",()=>{if(!busy)folderButtons.get(row.folder)?.click();});line.append(document.createTextNode(" "),b);}el("client-dashboard-submissions").append(line);}
     if(!data.recent.length)el("client-dashboard-recent").append(textNode("p","No authorized shared documents in this overview."));
     if(!data.submissions.length)el("client-dashboard-submissions").append(textNode("p","No recent submissions."));
     el("client-dashboard").hidden=false;
   }
   el("client-refresh-dashboard").addEventListener("click",()=>perform(loadDashboard));
   async function loadFolders(){
-    clearDashboard();folder=null;el("client-folders").replaceChildren();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
+    clearDashboard();folder=null;folderButtons.clear();resetFolderInputs();el("client-folder-title").textContent="Documents";el("client-folders").replaceChildren();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
     if(!membership())return;
     const rows=await rpc("folders",{membership:membership()});
     for(const row of rows){const b=document.createElement("button");b.type="button";b.textContent=row.folder_name;b.addEventListener("click",()=>perform(async()=>{
       for(const node of el("client-folders").children)node.removeAttribute("aria-current");
-      b.setAttribute("aria-current","true");folder=row;el("client-folder-title").textContent=row.folder_name;await loadDocuments();await loadSubmissions();
-    }));el("client-folders").append(b);}
+      b.setAttribute("aria-current","true");resetFolderInputs();folder=row;el("client-folder-title").textContent=row.folder_name;await loadDocuments();await loadSubmissions();
+    }));folderButtons.set(row.name,b);el("client-folders").append(b);}
     await loadDashboard();el("client-status").textContent="Select a folder.";
   }
   function bytes(n){return n>=1048576?(n/1048576).toFixed(2)+" MiB":Math.ceil(n/1024)+" KiB";}
@@ -59,7 +66,7 @@
   async function loadDocuments(start=0){
     if(!folder)return;
     const data=await rpc("documents",{membership:membership(),folder:folder.name,start});
-    const rows=data.items.map(row=>{const tr=document.createElement("tr");for(const val of [row.filename,row.document_type,bytes(row.size),row.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}const td=document.createElement("td"),a=document.createElement("a");a.href=base+"download?"+new URLSearchParams({grant:row.grant});a.textContent="Download";a.rel="noreferrer";const download=document.createElement("button");download.type="button";download.textContent="Download";download.addEventListener("click",()=>{if(!busy)a.click();});td.append(window.ConnectTableActions.create("Actions for "+row.filename,[download]));tr.append(td);return tr;});
+    const rows=data.items.map(row=>{const tr=document.createElement("tr");for(const val of [row.filename,row.document_type,bytes(row.size),row.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}const td=document.createElement("td"),a=downloadLink(row.grant);const download=document.createElement("button");download.type="button";download.textContent="Download";download.addEventListener("click",()=>{if(!busy)a.click();});td.append(window.ConnectTableActions.create("Actions for "+row.filename,[download]));tr.append(td);return tr;});
     el("client-documents").replaceChildren(...rows); documentFilters();portalListSettings.apply();el("client-count").textContent=data.items.length;el("client-approved").textContent=data.items.filter(r=>r.status==="Approved for review").length;
     docNext=data.next;el("client-more").hidden=docNext===null;el("client-intake").hidden=!folder.allow_upload;
     el("client-status").textContent=data.items.length?"Shared documents loaded.":"No shared documents on this page.";

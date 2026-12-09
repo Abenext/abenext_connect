@@ -54,3 +54,18 @@ class PortalTests(unittest.TestCase):
         self.assertIn("limit_page_length=101",body)
         self.assertIn('clearDashboard();folder=null',js)
         self.assertIn('id="client-dashboard"',html)
+
+    def test_dashboard_activity_navigation_uses_existing_scope_and_resets_inputs(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"portal_api.py").read_text()
+        js=(root/"public/connect/portal.js").read_text()
+        dashboard=api.split("def dashboard(membership):",1)[1].split("def documents(",1)[0]
+        self.assertLess(dashboard.index("c.permitted_original(row.name,actor)"),dashboard.index('"grant":row.name'))
+        self.assertIn('"folder":r.folder',dashboard)
+        self.assertIn("if r.folder in allowed",dashboard)
+        self.assertIn('folderButtons.has(row.folder)',js)
+        self.assertIn('folderButtons.clear();resetFolderInputs()',js)
+        self.assertIn('resetFolderInputs();folder=row',js)
+        self.assertIn('el("client-file").value="";el("client-consent").checked=false',js)
+        self.assertIn('base+"download?"+new URLSearchParams({grant})',js)

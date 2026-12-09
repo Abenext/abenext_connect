@@ -76,7 +76,7 @@ def folders(membership):
     customer,company,member=_context(membership,actor)
     rows=frappe.get_all(admin.FOLDER,filters={"membership":member.name,"customer":customer.name,
         "company_scope":company.name,"enabled":1},fields=["name","folder_name","allow_upload"],
-        order_by="folder_name asc",limit_page_length=100)
+        order_by="folder_name asc,name asc",limit_page_length=100)
     return [{"name":"","folder_name":"Shared documents","allow_upload":False}]+[
         {"name":row.name,"folder_name":row.folder_name,"allow_upload":bool(row.allow_upload and _upload_ready(customer))}
         for row in rows]
@@ -107,14 +107,14 @@ def dashboard(membership):
             continue
         shared+=1
         if len(recent)<5:
-            recent.append({"filename":doc.original_name,
+            recent.append({"grant":row.name,"filename":doc.original_name,
                 "folder_name":allowed[row.folder].folder_name if row.folder else "Shared documents",
                 "status":doc.review_status})
     from .intelligence import portal_intake
     rows=frappe.get_all(portal_intake.DOCTYPE,filters={**scope,"configuration":company.configuration,
         "configuration_revision":revision,"submitted_by":actor},
         fields=["folder","filename","status","submitted_at"],order_by="creation desc,name desc",limit_page_length=26)
-    submissions=[{"filename":r.filename,"folder_name":allowed[r.folder].folder_name,
+    submissions=[{"folder":r.folder,"filename":r.filename,"folder_name":allowed[r.folder].folder_name,
         "status":r.status,"submitted_at":str(r.submitted_at)} for r in rows[:25] if r.folder in allowed]
     _context(membership,actor)
     return {"customer":customer.customer_name,"company":company.company_name,

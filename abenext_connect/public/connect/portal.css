@@ -8,3 +8,5 @@
 .client-dashboard-activity h3{font-size:14px;margin:8px 0}
 .client-dashboard-activity p{font-size:13px;border-top:1px solid #e2e8f0;padding:8px 0;margin:0;overflow-wrap:anywhere}
 @media(max-width:680px){.client-dashboard-activity{grid-template-columns:1fr}}
+
+.client-dashboard-activity p a,.client-dashboard-activity p button{display:inline-block;margin:4px 0 0 6px;font-size:12px;vertical-align:middle}
