@@ -40,6 +40,9 @@
   // server tracebacks, tokens, or storage redirect URLs.
   const fileErrors={
     "ShareFile download diagnostic is not enabled by the server operator.":"Import is disabled until the administrator enables approved ShareFile downloads.",
+    "Sync scope changed. Preview again.":"The customer or folder mapping changed. Run Sync Now again.",
+    "Current customer/company mapping and authorized ShareFile folder required.":"Assign this company to its customer and verify the ShareFile folder first.",
+    "Remote name conflict; review required":"A same-name remote file requires manual review.",
     "Invalid folder selection path":"Return to the top-level folders and choose a valid folder.",
     "Select a folder from the current folder listing":"Refresh the folder list before selecting.",
     "Folder selection changed":"The folder hierarchy changed. Refresh folders.",
@@ -81,7 +84,7 @@
     }catch(e){}
     return "ShareFile file action failed. Check the verified folder, server download settings and file access.";
   }
-  let folderPath=[], previewUrl=null, mappingPath=[], mappingData=null;
+  let folderPath=[], previewUrl=null, mappingPath=[], mappingData=null, syncPreview=null;
   const itemType=row=>String(row.type||"").toLowerCase().split(".").pop();
   function clearPreview(){
     if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
@@ -132,7 +135,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder"||method==="import_file"||method==="mapping_folders")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
+    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder"||method==="import_file"||method==="mapping_folders"||method==="sync_preview"||method==="prepare_upload")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
     const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
   }
   function controls(){
@@ -151,10 +154,13 @@
     const blocked=busy||!current?.connected||!current?.folder_id;
     for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
     el("sf-upload-prepare").disabled=blocked||!el("sf-upload-draft").value;
+    el("sf-sync-now").disabled=blocked;
+    el("sf-sync-direction-manual").disabled=blocked;
+    for(const button of el("sf-sync-preview-results").querySelectorAll("button"))button.disabled=busy||button.dataset.blocked==="1";
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;listed=false;folderPath=[];mappingPath=[];mappingData=null;el("sf-folder-browser").hidden=true;el("sf-folder-list").replaceChildren();el("sf-folder-search").value="";clearPreview();el("sf-import-status").replaceChildren();progress();
+    current=data;listed=false;folderPath=[];syncPreview=null;el("sf-sync-preview-results").replaceChildren();el("sf-sync-run-status").textContent="";mappingPath=[];mappingData=null;el("sf-folder-browser").hidden=true;el("sf-folder-list").replaceChildren();el("sf-folder-search").value="";clearPreview();el("sf-import-status").replaceChildren();progress();
     const option=el("sf-company").selectedOptions[0];
     if(option?.value&&data.configuration===option.value&&option.dataset.listFields){
       try{
@@ -354,6 +360,57 @@
     showUploads([await rpc("prepare_upload",{configuration:cfg(),draft:el("sf-upload-draft").value,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync)]);
   }));
   el("sf-upload-history").addEventListener("click",()=>perform(async()=>showUploads(await rpc("upload_history",{configuration:cfg()},false,sync))));
+  async function refreshSyncPreview(){
+    syncPreview=null;el("sf-sync-preview-results").replaceChildren();
+    el("sf-sync-run-status").textContent="Checking current mapped folder and approved documents…";
+    const data=await rpc("sync_preview",{configuration:cfg(),direction:el("sf-sync-direction-manual").value},true,sync);
+    syncPreview=data;
+    const host=el("sf-sync-preview-results");
+    el("sf-sync-run-status").textContent=data.folder+" · "+data.checked_at+(data.more?" · first 100 remote items only":"")+". No remote files changed.";
+    for(const [title,rows,kind] of [["ShareFile → Documents",data.incoming,"import"],["Documents → ShareFile",data.outgoing,"export"]]){
+      if(kind==="import"&&data.direction==="Export only"||kind==="export"&&data.direction==="Import only")continue;
+      const heading=document.createElement("h3");heading.textContent=title;host.append(heading);
+      if(!rows.length){const empty=document.createElement("p");empty.textContent="No candidates in this preview.";host.append(empty);continue;}
+      const wrap=document.createElement("div");wrap.className="accounting-table-wrap";
+      const table=document.createElement("table");table.className="accounting-table";
+      const head=table.createTHead().insertRow();
+      for(const label of ["File","Size","Status","Action"]){const cell=document.createElement("th");cell.textContent=label;head.append(cell);}
+      const body=table.createTBody();
+      for(const row of rows){
+        const tr=body.insertRow();
+        for(const value of [row.name,sizeText(row.size),row.status])tr.insertCell().textContent=value;
+        const action=tr.insertCell();
+        if(row.actionable){
+          const button=makeButton(kind==="import"?"Import":"Prepare export",async()=>{
+            if(syncPreview!==data||!await window.ConnectUI.confirm((kind==="import"?"Import into Documents for screened OCR: ":"Prepare approved export (no remote write): ")+row.name+"?"))return;
+            const status=el("sf-sync-run-status");
+            status.textContent=(kind==="import"?"Importing ":"Preparing ")+row.name+"…";
+            try{
+              const result=kind==="import"
+                ?await rpc("import_file",{configuration:cfg(),remote_id:row.id,folder_path:[],manual_scope:data.scope,confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports)
+                :await rpc("prepare_upload",{configuration:cfg(),draft:row.id,manual_scope:data.scope,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync);
+              if(kind==="export")showUploads([result]);
+              row.status=kind==="import"?(result.created?"Imported · OCR: "+result.ocr_status:"Existing document retained"):"Export prepared · authorization required";
+              row.actionable=false;tr.cells[2].textContent=row.status;action.replaceChildren();
+              status.textContent=row.name+" · "+row.status+". No remote file changed.";
+              window.ConnectUI.notify(row.status,"success");
+            }catch(error){status.textContent=row.name+" · "+error.message;throw error;}
+          });
+          button.dataset.blocked=kind==="import"&&!data.import_enabled?"1":"0";
+          button.disabled=button.dataset.blocked==="1";
+          action.append(button);
+          if(button.disabled)action.append(" Download not enabled");
+        }
+      }
+      wrap.append(table);host.append(wrap);
+    }
+  }
+  el("sf-sync-now").addEventListener("click",()=>perform(async()=>{
+    try{await refreshSyncPreview();}catch(error){el("sf-sync-run-status").textContent=error.message;throw error;}
+  }));
+  el("sf-sync-direction-manual").addEventListener("change",()=>{
+    syncPreview=null;el("sf-sync-preview-results").replaceChildren();el("sf-sync-run-status").textContent="Run Sync Now to refresh the selected direction.";
+  });
   function showSettings(data){
     el("sf-sync-direction").value=data.direction;el("sf-sync-frequency").value=data.frequency;el("sf-sync-requested").checked=data.requested;
     el("sf-sync-status").textContent=data.status+". "+data.blockers.join(" ");

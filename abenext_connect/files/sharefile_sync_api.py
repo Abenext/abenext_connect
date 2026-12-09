@@ -43,6 +43,47 @@ def _view(row):
             "auto_state":row.get("auto_state") or "", "auto_due":row.get("auto_due") or "", "dispatch_enabled":False}
 
 
+def _manual_scope(cfg,company,doc):
+    return rules.fingerprint("sharefile-manual-sync-v1",company.customer,company.name,cfg.name,
+                             str(cfg.modified),imports._scope(doc))
+
+
+def require_manual_scope(configuration,expected):
+    cfg,company,doc=_context(configuration)
+    if not isinstance(expected,str) or expected!=_manual_scope(cfg,company,doc):
+        frappe.throw("Sync scope changed. Preview again.",frappe.ValidationError)
+    return cfg,company,doc
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_preview(configuration,direction):
+    """Read the current mapped root only; prepare no writes or jobs."""
+    probe._admin()
+    if direction not in schedule.DIRECTIONS:
+        frappe.throw("Choose a valid sync direction",frappe.ValidationError)
+    with probe._lock():
+        cfg,company,doc=_context(configuration)
+        try:
+            bearer=api._access(doc)
+            origin=sf.origin(doc.subdomain,doc.control_plane)
+            folder=sf.item_id(doc.folder_id)
+            sf.folder(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")",bearer=bearer),folder)
+            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+        except (ValueError,TypeError) as exc:
+            frappe.throw(str(exc),frappe.ValidationError)
+        scope=imports._scope(doc)
+        remote_ids=[row["id"] for row in listing["items"] if row["type"]=="File"]
+        seen=frappe.get_all(imports.DOCTYPE,filters={"configuration":cfg.name,"scope_key":scope,
+            "remote_id":["in",remote_ids]},fields=["remote_id"],limit_page_length=100) if remote_ids else []
+        originals=approved_originals(cfg.name) if direction!="Import only" else []
+        plans=upload_history(cfg.name) if direction!="Import only" else []
+        result=schedule.preview_candidates(listing,[row.remote_id for row in seen],originals,plans,direction)
+        current,owner,live=require_manual_scope(cfg.name,_manual_scope(cfg,company,doc))
+        return {**result,"scope":_manual_scope(current,owner,live),"folder":doc.folder_name,
+                "direction":direction,"import_enabled":frappe.conf.get("abenext_connect_sharefile_download_enabled") is True,
+                "checked_at":str(now_datetime()),"remote_write":False}
+
+
 @frappe.whitelist(methods=["GET"])
 def approved_originals(configuration):
     cfg,company,doc=_context(configuration)
@@ -53,12 +94,12 @@ def approved_originals(configuration):
 
 
 @frappe.whitelist(methods=["POST"])
-def prepare_upload(configuration,draft,confirmation):
+def prepare_upload(configuration,draft,confirmation,manual_scope=None):
     probe._admin()
     if confirmation!="PREPARE_SHAREFILE_UPLOAD_ONLY":
         frappe.throw("Confirm preparation only. No remote write.",frappe.ValidationError)
     with probe._lock():
-        cfg,company,doc=_context(configuration)
+        cfg,company,doc=require_manual_scope(configuration,manual_scope) if manual_scope is not None else _context(configuration)
         original=drafts._doc(draft)
         if (original.configuration!=cfg.name or original.configuration_revision!=str(cfg.modified)
                 or original.review_status!="Approved for review"

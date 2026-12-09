@@ -28,7 +28,7 @@ def _view(row):
 
 
 @frappe.whitelist(methods=["POST"])
-def import_file(configuration,remote_id,confirmation,folder_path=None):
+def import_file(configuration,remote_id,confirmation,folder_path=None,manual_scope=None):
     probe._admin()
     if confirmation!="AUTHORIZED_SHAREFILE_IMPORT":
         frappe.throw("Confirm trusted authorized document import.",frappe.ValidationError)
@@ -36,8 +36,14 @@ def import_file(configuration,remote_id,confirmation,folder_path=None):
     if frappe.conf.get("abenext_connect_sharefile_download_enabled") is not True:
         frappe.throw("ShareFile download diagnostic is not enabled by the server operator.",frappe.ValidationError)
     with probe._lock():
-        cfg=api._cfg(configuration)
-        doc=api._doc(configuration)
+        if manual_scope is not None:
+            from . import sharefile_sync_api
+            cfg,_,doc=sharefile_sync_api.require_manual_scope(configuration,manual_scope)
+            if folder_path not in (None,[]):
+                frappe.throw("Sync preview supports the mapped root only.",frappe.ValidationError)
+        else:
+            cfg=api._cfg(configuration)
+            doc=api._doc(configuration)
         try:
             identity=sf.item_id(remote_id)
             bearer=api._access(doc)

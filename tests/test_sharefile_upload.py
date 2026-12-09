@@ -27,3 +27,38 @@ class UploadTests(unittest.TestCase):
         self.assertFalse(s.due(0,3599,60))
         with self.assertRaises(ValueError):
             s.normalize("Two-way","Manual",True)
+
+
+class ManualSyncTests(unittest.TestCase):
+
+
+    def test_manual_sync_candidate_classification(self):
+        from abenext_connect.files.sharefile_schedule_policy import preview_candidates
+        listing={"items":[{"type":"File","id":"fi12345","name":"Bank.pdf","size":200},
+            {"type":"File","id":"fi12346","name":"Invoice.xlsx","size":100},
+            {"type":"File","id":"fi12347","name":"Other.exe","size":100},
+            {"type":"Folder","id":"fo12345","name":"Client","size":0}],"more":False}
+        originals=[{"name":"draft1","original_name":"bank.PDF","byte_count":200},
+                   {"name":"draft2","original_name":"Report.pdf","byte_count":100},
+                   {"name":"draft3","original_name":"Other.pdf","byte_count":100}]
+        plans=[{"draft":"draft3","journal_state":"Unknown"}]
+        result=preview_candidates(listing,["fi12345"],originals,plans,"Two-way")
+        self.assertEqual([row["actionable"] for row in result["incoming"]],[False,True,False])
+        self.assertEqual([row["actionable"] for row in result["outgoing"]],[False,True,False])
+        listing["more"]=True
+        self.assertFalse(any(row["actionable"] for row in preview_candidates(listing,[],originals,plans,"Export only")["outgoing"]))
+        self.assertEqual(preview_candidates(listing,[],originals,plans,"Import only")["outgoing"],[])
+
+    def test_manual_sync_scope_and_no_dispatch(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"files/sharefile_sync_api.py").read_text()
+        imports=(root/"files/sharefile_import_api.py").read_text()
+        script=(root/"public/connect/sharefile.js").read_text()
+        body=api.split("def sync_preview(",1)[1].split("def approved_originals(",1)[0]
+        self.assertIn("with probe._lock()",body)
+        self.assertIn("require_manual_scope",body)
+        self.assertNotIn("dispatch.execute",body)
+        self.assertIn("sharefile_sync_api.require_manual_scope(configuration,manual_scope)",imports)
+        self.assertIn('manual_scope:data.scope',script)
+        self.assertIn('confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"',script)
