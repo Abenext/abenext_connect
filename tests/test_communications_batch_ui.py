@@ -41,3 +41,16 @@ class CommunicationBatchUITests(unittest.TestCase):
         self.assertNotIn("start_call(",api)
         self.assertIn('id="comm-engage-checks"',html)
         self.assertIn('confirmation:"CANCEL_LOCAL_CALL_HANDOFF"',js)
+
+
+    def test_engage_link_requires_exact_peer_and_scoped_gate(self):
+        api=(ROOT/"communications/call_handoff.py").read_text()
+        js=(ROOT/"public/connect/communications.js").read_text()
+        self.assertIn('entitlements.scoped_available("connect.voice",owner.name,company.name)',api)
+        self.assertIn('hmac.compare_digest(record["peer_hash"],digest)',api)
+        self.assertIn('record["state"]!="terminal"',api)
+        self.assertIn('created<prepared',api)
+        self.assertIn('if prior and prior!=row.name:',api)
+        self.assertIn('ledger.artifact(row.engage_request,"summary")',api)
+        self.assertIn('row.call_history_available',js)
+        self.assertNotIn("start_call(",api)

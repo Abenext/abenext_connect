@@ -417,7 +417,7 @@
  }));
  function clearExtended(){
    for(const id of ["comm-media-list","comm-call-list","comm-unified-rows","comm-license-rows"])el(id).replaceChildren();
-   el("comm-license-status").textContent="";options("comm-call-member",[],r=>r.member);
+   el("comm-license-status").textContent="";options("comm-call-member",[],r=>r.member);el("comm-call-detail").replaceChildren();el("comm-call-detail").hidden=true;el("comm-call-history-status").textContent="";
  }
  function clearChannelDetails(){
    options("comm-email-source",[],r=>r.subject);el("comm-email-list-status").textContent="";
@@ -440,7 +440,8 @@
      }));p.append(" ",b);}el("comm-media-list").append(p);
    }
    const handoffs=await rpc("history",scope,false,callBase);
-   const callList=el("comm-call-list");callList.replaceChildren();
+   const callList=el("comm-call-list");callList.replaceChildren();el("comm-call-detail").replaceChildren();el("comm-call-detail").hidden=true;
+   el("comm-call-history-status").textContent=handoffs.some(row=>row.call_history_available)?"Exact outgoing call linking available for review.":"Live call linking requires verified integration and scoped authorization.";
    if(!handoffs.length)callList.append(make("p","No local call handoffs."));
    else{
      const wrap=make("div",undefined,"accounting-table-wrap"),table=make("table",undefined,"accounting-table");
@@ -451,6 +452,24 @@
        const tr=body.insertRow();
        for(const value of [row.recipient_user,row.phone,row.purpose,row.prepared_at,row.status])tr.append(make("td",String(value||"")));
        const cell=tr.insertCell();
+       if(row.status==="Prepared - blocked"&&row.call_history_available){
+         const reference=make("input");reference.placeholder="out:…";reference.maxLength=36;reference.setAttribute("aria-label","Exact Engage outgoing request");
+         const link=make("button","Link call");link.type="button";
+         link.addEventListener("click",()=>perform(async()=>{
+           if(!/^out:[a-f0-9]{32}$/.test(reference.value.trim()))throw Error("Enter exact outgoing request reference from Engage history.");
+           if(!await window.ConnectUI.confirm("Confirm this completed call belongs to this customer and recipient. Link the exact reference only."))return;
+           await rpc("link_call",{...scope,handoff:row.name,request:reference.value.trim(),confirmation:"LINK_EXACT_COMPLETED_ENGAGE_CALL"},true,callBase);
+           await loadInbox();
+         }));cell.append(reference,link);
+       }
+       if(row.status==="Linked call"&&row.call_history_available){
+         const button=make("button","View call details");button.type="button";
+         button.addEventListener("click",()=>perform(async()=>{
+           if(!await window.ConnectUI.confirm("Review this linked call and retained AI draft summary?"))return;
+           const result=await rpc("call_details",{...scope,handoff:row.name,include_summary:true,confirmation:"VIEW_LINKED_ENGAGE_CALL"},true,callBase);
+           const panel=el("comm-call-detail");panel.replaceChildren(make("strong","Linked outgoing call"),make("p",result.created_at+" · "+result.carrier_status+" · Duration: "+(result.duration_seconds==null?"Not confirmed":result.duration_seconds+" seconds")),make("p",result.summary?"AI draft summary: "+result.summary:"Retained summary unavailable."));panel.hidden=false;
+         }));cell.append(button);
+       }
        if(row.status==="Prepared - blocked"){
          const button=make("button","Cancel handoff");button.type="button";
          button.addEventListener("click",()=>perform(async()=>{

@@ -17,7 +17,10 @@
     "consent_reference",
     "status",
     "prepared_by",
-    "prepared_at"
+    "prepared_at",
+    "engage_request",
+    "linked_by",
+    "linked_at"
   ],
   "fields": [
     {
@@ -88,7 +91,7 @@
       "label": "Status",
       "fieldtype": "Select",
       "read_only": 1,
-      "options": "Prepared - blocked\nCancelled"
+      "options": "Prepared - blocked\nCancelled\nLinked call"
     },
     {
       "fieldname": "prepared_by",
@@ -100,6 +103,25 @@
     {
       "fieldname": "prepared_at",
       "label": "Prepared at",
+      "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "engage_request",
+      "label": "Exact Engage request reference",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "linked_by",
+      "label": "Linked by",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "linked_at",
+      "label": "Linked at",
       "fieldtype": "Datetime",
       "read_only": 1
     }
