@@ -33,7 +33,7 @@
 <label class="qb-check"><input type="checkbox" id="sync_items" checked>Items</label>
 </div></fieldset>
 <div class="connect-field"><label for="frequency">Sync frequency</label><select id="frequency">{% for freq in frequencies %}<option>{{ freq }}</option>{% endfor %}</select></div>
-</div><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Company connection</h3><p>Assign this configuration to its customer once, then open the connection for this exact company.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-quickbooks">Open connection setup</a></div></div>
+</div><div class="qb-actions"><button class="cta" type="submit" id="save">Save company</button><button type="button" id="check" disabled>Check setup</button></div><div id="qb-message" role="status" aria-live="polite"></div><ul id="qb-blockers"></ul><div class="connect-qb-next" id="qb-next" hidden><h3>Company connection</h3><p>Assign this configuration to its customer once, then open the connection for this exact company.</p><div class="doc-actions"><a class="cta" href="/connect-customers">Assign to customer</a><a id="qb-connect-next" href="/connect-quickbooks">Open connection setup</a><a id="qb-master-next" href="/connect-masters">Master Data</a></div></div>
 </form></div></details>
 </article>
 <div id="qb-desktop-tools" hidden>
@@ -70,6 +70,6 @@
 </div>
 </div>
 </section></main>
-<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=list-performance-1" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=saved-settings-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=saved-settings-1" defer></script>
+<script src="/assets/abenext_connect/connect/ui-feedback.js?v=4" defer></script><script src="/assets/abenext_connect/connect/table-actions.js?v=list-performance-1" defer></script><script src="/assets/abenext_connect/connect/quickbooks.js?v=master-directory-1" defer></script><script src="/assets/abenext_connect/connect/record-directory.js?v=saved-settings-1" defer></script>
 {% else %}<main class="message"><h1>Access restricted</h1><p>Sign in as the site Administrator for this development setup.</p><a class="cta" href="/connect-login?next=/connect-quickbooks">Sign in</a></main>{% endif %}
 <script src="/assets/abenext_connect/connect/section-workspace.js?v=breadcrumb-return-3" defer></script></body></html>

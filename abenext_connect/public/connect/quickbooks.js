@@ -77,6 +77,7 @@
     el("saved").disabled = busy;
     el("save").disabled = busy;
     el("qb-connect-next").setAttribute("aria-disabled",String(busy||dirty||!current));
+    el("qb-master-next").setAttribute("aria-disabled",String(busy||dirty||!current));
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
     el("probe-company-file").disabled = busy; el("probe-mode").disabled = busy;
@@ -146,6 +147,7 @@
     const link=el("qb-connect-next");
     link.href=doc?(doc.provider==="Online"?"/connect-online":"/connect-desktop")+"?"+new URLSearchParams({configuration:doc.name}):"/connect-quickbooks";
     link.textContent=doc?.provider==="Online"?"Open Online connection":"Open Desktop connection";
+    el("qb-master-next").href=doc?"/connect-masters?"+new URLSearchParams({configuration:doc.name}):"/connect-masters";
     if (doc) for (const field of fields) {
       const input = el(field);
       if (input.type === "checkbox") input.checked = Boolean(doc[field]);
@@ -203,7 +205,7 @@
       report("Configuration deleted.");
     } catch (error) { report(error.message); }
   });
-  el("qb-connect-next").addEventListener("click",event=>{if(busy||dirty||!current){event.preventDefault();message("Save the company configuration before opening its connection.");}});
+  for(const id of ["qb-connect-next","qb-master-next"])el(id).addEventListener("click",event=>{if(busy||dirty||!current){event.preventDefault();message("Save the company configuration before opening its connection or master records.");}});
   el("saved").connectBeforeChoose = () => !dirty || window.ConnectUI.confirm("Discard unsaved changes?");
   el("saved").addEventListener("change", async () => {
     const name = el("saved").value;
