@@ -76,6 +76,7 @@
   function controls() {
     el("saved").disabled = busy;
     el("save").disabled = busy;
+    el("qb-connect-next").setAttribute("aria-disabled",String(busy||dirty||!current));
     el("check").disabled = busy || !current || dirty;
     for (const field of fields) el(field).disabled = busy;
     el("probe-company-file").disabled = busy; el("probe-mode").disabled = busy;
@@ -141,7 +142,9 @@
     sectionStatus("qb-history-state","idle","No snapshot selected");
     sectionStatus("qb-schedule-state","idle","Checking…");
     el("qb-next").hidden=!doc;
-    el("qb-connect-next").href=doc?.provider==="Online"?"/connect-online":"/connect-desktop";
+    const link=el("qb-connect-next");
+    link.href=doc?(doc.provider==="Online"?"/connect-online":"/connect-desktop")+"?"+new URLSearchParams({configuration:doc.name}):"/connect-quickbooks";
+    link.textContent=doc?.provider==="Online"?"Open Online connection":"Open Desktop connection";
     if (doc) for (const field of fields) {
       const input = el(field);
       if (input.type === "checkbox") input.checked = Boolean(doc[field]);
@@ -178,6 +181,7 @@
       report("Configuration deleted.");
     } catch (error) { report(error.message); }
   });
+  el("qb-connect-next").addEventListener("click",event=>{if(busy||dirty||!current){event.preventDefault();message("Save the company configuration before opening its connection.");}});
   el("saved").connectBeforeChoose = () => !dirty || window.ConnectUI.confirm("Discard unsaved changes?");
   el("saved").addEventListener("change", async () => {
     const name = el("saved").value;
@@ -400,5 +404,13 @@
   el("export-preview-history").addEventListener("click",()=>perform(async()=>{
     renderExportPreviews(await request("history",{review:el("check-review").value},false,exportEndpoint));
   }));
-  providerHelp(); perform(async () => { await refresh(); await refreshWindow(); await refreshSchedule(); });
+  providerHelp(); perform(async () => {
+    const selected=new URLSearchParams(location.search).get("configuration");
+    await refresh();
+    if(selected&&/^[A-Za-z0-9_-]{1,140}$/.test(selected)){
+      const doc=await request("get_configuration",{name:selected});
+      await refresh(doc.name);populate(doc);el("saved").connectShowDetail?.(doc.name);await refreshSnapshots();
+    }
+    await refreshWindow(); await refreshSchedule();
+  });
 })();

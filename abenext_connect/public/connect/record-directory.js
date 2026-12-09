@@ -50,6 +50,7 @@
       bar.append(detailTitle,back);detail.append(bar);
       for(const target of targets)detail.append(target);
       detail.hidden=true;
+      select.connectShowDetail=value=>{const opt=Array.from(select.options).find(o=>o.value===value);if(!opt)return;detailTitle.textContent=opt.textContent;panel.hidden=true;detail.hidden=false;render();};
     }else{
       const anchor=spec.anchor?byId(spec.anchor):null;
       (anchor||caption).before(panel);
@@ -371,11 +372,7 @@
   // Setup and connector pages open the selected company in a separate detail view.
   const qbFields=["business_name","provider","company_hint","frequency","sync_customers","sync_vendors","sync_accounts","sync_items","owner","creation","modified","name"];
   const qbLabels=["Business name","Provider","Company reference","Sync frequency","Sync customers","Sync vendors","Sync accounts","Sync items","Creator","Created on","Last modified","Configuration ID"];
-  const connectorFields=[qbFields[0],qbFields[2],qbFields[1],...qbFields.slice(3)];
-  const connectorLabels=[qbLabels[0],qbLabels[2],qbLabels[1],...qbLabels.slice(3)];
   directory("saved",{title:"QuickBooks configurations",columns:qbLabels,metadata:qbFields,defaults:[0,1,2],separator:" — ",newRecord:"Configuration",full:()=>[byId("qb-app").querySelector(".qb-grid")]});
-  directory("desktop-company",{title:"Desktop companies",columns:connectorLabels,metadata:connectorFields,defaults:[0,1],setupLink:true,full:articles("desktop-app")});
-  directory("online-company",{title:"Online companies",columns:connectorLabels,metadata:connectorFields,defaults:[0,1],setupLink:true,full:articles("online-app")});
   directory("sf-company",{title:"ShareFile businesses",columns:["Business name","Company reference","Provider","ShareFile subdomain","Connection status","Folder name","Last modified"],metadata:["business_name","company_hint","provider","subdomain","connection_status","folder_name","sharefile_modified"],defaults:[0,1],setupLink:true,full:articles("sf-app")});
   directory("doc-saved",{title:"Files",files:true,columns:["Name","Size","Last modified","Creator","OCR status","Review status","Document type"],metadata:["original_name","size_label","modified","owner","ocr_status","review_status","document_type"],defaults:[0,1,2,3,4,5],refresh:"doc-refresh",createDialog:"doc-upload-panel",createLabel:"Document"});
   directory("approval-list",{title:"Submitted documents",columns:["Submitted","Status","Company reference","Review ID","Document ID","Draft revision","Reviewer","Submitted by","Decided by","Decided at","Decision note"],metadata:["submitted_at","status","configuration","name","draft","revision","reviewer","submitted_by","decided_by","decided_at","decision_note"],defaults:[0,1,2],refresh:"approval-refresh"});

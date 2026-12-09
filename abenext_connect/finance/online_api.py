@@ -141,7 +141,7 @@ def callback():
             "connection_generation":secrets.token_hex(16)})
         row.save(ignore_permissions=True);frappe.db.commit()
     frappe.local.response["type"]="redirect"
-    frappe.local.response["location"]="/connect-online"
+    frappe.local.response["location"]="/connect-online?configuration="+cfg.name
 
 
 def _access(row):

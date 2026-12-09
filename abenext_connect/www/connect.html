@@ -35,7 +35,7 @@
           {% for item in setup_inventory %}<div><small>{{ item.label | e }}</small><strong>{% if item.count is none %}Unavailable{% else %}{{ item.count }}{% endif %}</strong><p>{{ item.status | e }}</p><a href="{{ item.route | e }}">Open setup</a></div>{% endfor %}
         </div></article>
         <article><h2>Release readiness</h2><p>Provider acceptance, production authorization and customer access require separate verification. Central licensing is not activated.</p><div class="cards connect-capabilities">{% for item in modules %}<article id="{{ item.code }}"><small class="connect-module-status">{{ item.status }}</small><h2>{{ item.title }}</h2><p>{{ item.description }}</p>{% if item.route %}<a class="connect-module-link" href="{{ item.route }}">Open workspace</a>{% else %}<span class="connect-module-pending">No workspace in this release</span>{% endif %}</article>{% endfor %}</div></article>
-        <article><h2>Advanced accounting tools</h2><div class="doc-actions"><a href="/connect-desktop">Desktop Connector</a><a href="/connect-online">QuickBooks Online</a><a href="/connect-masters">Master Data</a><a href="/connect-master-sync">Master Synchronization</a></div></article>
+        <article><h2>Advanced accounting tools</h2><div class="doc-actions"><a href="/connect-quickbooks">QuickBooks configurations</a><a href="/connect-masters">Master Data</a><a href="/connect-master-sync">Master Synchronization</a></div></article>
       </details>
     </section>
   </main>

@@ -259,6 +259,10 @@
     }
     function selection(id){const select=by(id);return select?.value?select.selectedOptions[0]?.textContent.trim()||"":"";}
     function context(){
+      if(app.id==="desktop-app"||app.id==="online-app"){
+        const prefix=app.id==="desktop-app"?"desktop":"online",target=by(prefix+"-workspace");
+        return {page:"QuickBooks configurations",name:selection(prefix+"-company"),target:visible(target)?target:section,backUrl:by(prefix+"-back")?.getAttribute("href")||"/connect-quickbooks"};
+      }
       const detail=app.querySelector(".connect-record-detail:not([hidden])");
       if(visible(detail)){
         const bar=detail.querySelector(":scope > .connect-record-detail-bar");
@@ -291,13 +295,14 @@
     let previous="",scheduled=false;
     function render(){
       scheduled=false;
-      const ctx=context(),name=ctx.name||"",key=JSON.stringify([name,ctx.page,ctx.target?.id,!!ctx.back,!!ctx.back?.disabled]);
+      const ctx=context(),name=ctx.name||"",key=JSON.stringify([name,ctx.page,ctx.target?.id,ctx.backUrl,!!ctx.back,!!ctx.back?.disabled]);
       if(key===previous)return;previous=key;
-      const base=make("a",ctx.page||pages[app.id],"connect-crumb-link");base.href=location.pathname+(ctx.page?location.hash:"");
+      const base=make("a",ctx.page||pages[app.id],"connect-crumb-link");base.href=ctx.backUrl||location.pathname+(ctx.page?location.hash:"");
       if(ctx.back?.disabled)base.setAttribute("aria-disabled","true");
-      if(ctx.back)base.title="Return to list";
+      if(ctx.back||ctx.backUrl)base.title="Return to QuickBooks configuration";
       base.addEventListener("click",event=>{
-        event.preventDefault();const current=context();
+        const current=context();if(current.backUrl)return;
+        event.preventDefault();
         if(current.back){if(!current.back.disabled){current.back.click();}}
         else if(current.target&&app.id==="review-app"){focusForm(by("doc-saved")?.closest("article")||section);}
         else if(current.target&&app.id==="approval-app"){focusForm(by("approval-list")?.closest("article")||section);}

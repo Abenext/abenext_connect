@@ -80,5 +80,16 @@
   }));
   el("desktop-hide").addEventListener("click",clear);
   window.addEventListener("pagehide",clear);
-  perform(async()=>{const rows=await rpc("list_configurations",{},false,"/api/method/abenext_connect.finance.setup_api.");el("desktop-company").replaceChildren(new Option("Select Desktop company",""),...rows.filter(r=>r.provider==="Desktop").map(r=>{const o=new Option(r.business_name+" · "+r.company_hint,r.name);o.dataset.listFields=JSON.stringify({...r,...Object.fromEntries(["sync_customers","sync_vendors","sync_accounts","sync_items"].map(k=>[k,r[k]?"Yes":"No"]))});return o;}));});
+  const selected=new URLSearchParams(location.search).get("configuration");
+  if(!selected||!/^[A-Za-z0-9_-]{1,140}$/.test(selected)){window.location.replace("/connect-quickbooks");return;}
+  perform(async()=>{
+    const row=await rpc("get_configuration",{name:selected},false,"/api/method/abenext_connect.finance.setup_api.");
+    if(row.name!==selected||row.provider!=="Desktop")throw Error("Open the correct provider from QuickBooks configurations.");
+    const data=await rpc("status",{configuration:selected});
+    el("desktop-company").replaceChildren(new Option(row.business_name+" · "+row.company_hint,row.name,true,true));
+    el("desktop-back").href="/connect-quickbooks?"+new URLSearchParams({configuration:row.name});
+    show(data);
+    el("desktop-workspace").hidden=false;
+    await loadPlans();
+  });
 })();
