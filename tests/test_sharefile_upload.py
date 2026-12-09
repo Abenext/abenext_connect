@@ -62,3 +62,25 @@ class ManualSyncTests(unittest.TestCase):
         self.assertIn("sharefile_sync_api.require_manual_scope(configuration,manual_scope)",imports)
         self.assertIn('manual_scope:data.scope',script)
         self.assertIn('confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"',script)
+
+
+    def test_recheck_previously_imported_version_is_not_batch_candidate(self):
+        listing={"items":[{"type":"File","id":"fi12345","name":"Bank.pdf","size":200},
+                          {"type":"File","id":"fi12346","name":"Large.pdf","size":999999999}],"more":False}
+        result=s.preview_candidates(listing,["fi12345","fi12346"],[],[],"Import only")
+        self.assertEqual([row["actionable"] for row in result["incoming"]],[False,False])
+        self.assertEqual([row["recheck"] for row in result["incoming"]],[True,False])
+
+    def test_batch_import_is_bounded_confirmed_and_stops_on_failure(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        script=(root/"public/connect/sharefile.js").read_text()
+        html=(root/"www/connect-sharefile.html").read_text()
+        body=script.split('el("sf-sync-batch").addEventListener',1)[1].split("async function refreshSyncPreview",1)[0]
+        self.assertIn("filter(row=>row.actionable).slice(0,5)",body)
+        self.assertIn("window.ConnectUI.confirm",body)
+        self.assertIn("await importSyncRow(data,row)",body)
+        self.assertIn("syncPreview=null",body)
+        self.assertNotIn("dispatch_production_upload",body)
+        self.assertIn('id="sf-sync-batch"',html)
+        self.assertIn("Content verified · existing document retained",script)

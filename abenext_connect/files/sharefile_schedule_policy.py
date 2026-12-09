@@ -45,7 +45,8 @@ def preview_candidates(listing, imported_ids, originals, plans, direction):
             else:
                 status="Import candidate"
             incoming.append({"id":row["id"],"name":row["name"],"size":size,"status":status,
-                             "actionable":status=="Import candidate"})
+                             "actionable":status=="Import candidate",
+                             "recheck":status=="Previously imported version" and supported and type(size) is int and 0<size<=MAX_FILE})
     if direction!="Import only":
         for row in originals:
             if row["name"] in by_draft:

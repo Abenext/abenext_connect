@@ -47,6 +47,7 @@
     "Select a folder from the current folder listing":"Refresh the folder list before selecting.",
     "Folder selection changed":"The folder hierarchy changed. Refresh folders.",
     "Folder changed during import":"The folder changed. Refresh files and retry.",
+    "Version identity conflict.":"Version conflict. Existing original was retained; review import history.",
     "Version identity conflict; prior local copy retained.":"Remote version identity changed. The prior local copy was retained.",
     "Document is in the recycle bin. Restore it first.":"This original already exists in the Documents recycle bin. Restore it first.",
     "ShareFile browser download is disabled by the server operator.":"View and download are disabled on this server. The administrator must enable approved ShareFile downloads.",
@@ -173,6 +174,7 @@
     el("sf-import-history").disabled=blocked;
     el("sf-sync-direction-manual").disabled=blocked;
     for(const button of el("sf-sync-preview-results").querySelectorAll("button"))button.disabled=busy||button.dataset.blocked==="1";
+    el("sf-sync-batch").disabled=blocked||!syncPreview?.import_enabled||!syncPreview.incoming.some(row=>row.actionable);
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
@@ -400,6 +402,33 @@
     showUploads([await rpc("prepare_upload",{configuration:cfg(),draft:el("sf-upload-draft").value,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync)]);
   }));
   el("sf-upload-history").addEventListener("click",()=>perform(async()=>showUploads(await rpc("upload_history",{configuration:cfg()},false,sync))));
+  async function importSyncRow(data,row){
+    if(syncPreview!==data||!data.import_enabled)throw Error("Refresh synchronization preview first.");
+    return withTransfer("Importing "+row.name,()=>rpc("import_file",{configuration:cfg(),remote_id:row.id,folder_path:[],manual_scope:data.scope,confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports));
+  }
+  el("sf-sync-batch").addEventListener("click",()=>perform(async()=>{
+    const data=syncPreview;
+    if(!data?.import_enabled)return;
+    const rows=data.incoming.filter(row=>row.actionable).slice(0,5);
+    if(!rows.length)return;
+    if(!await window.ConnectUI.confirm("Import these "+rows.length+" new candidate(s) into the selected company's Documents for screened OCR? No remote changes. "+rows.map(row=>row.name).join(" · ")))return;
+    let completed=0;
+    const status=el("sf-sync-run-status");
+    try{
+      for(const row of rows){
+        status.textContent=(completed+1)+"/"+rows.length+" · Importing "+row.name;
+        const result=await importSyncRow(data,row);
+        row.status=result.created?"Imported · OCR: "+result.ocr_status:"Existing document retained";
+        row.actionable=false;row.recheck=true;completed++;
+      }
+      await refreshSyncPreview();
+      status.textContent=completed+"/"+rows.length+" imports processed. New originals enter configured OCR. No remote files changed.";
+    }catch(error){
+      syncPreview=null;el("sf-sync-preview-results").replaceChildren();
+      status.textContent=completed+"/"+rows.length+" completed; stopped. "+error.message+" Run Sync Now before retrying.";
+      window.ConnectUI.notify(status.textContent);
+    }
+  }));
   async function refreshSyncPreview(){
     syncPreview=null;el("sf-sync-preview-results").replaceChildren();
     el("sf-sync-run-status").textContent="Checking current mapped folder and approved documents…";
@@ -420,21 +449,22 @@
         const tr=body.insertRow();
         for(const value of [row.name,sizeText(row.size),row.status])tr.insertCell().textContent=value;
         const action=tr.insertCell();
-        if(row.actionable){
-          const button=makeButton(kind==="import"?"Import":"Prepare export",async()=>{
-            if(syncPreview!==data||!await window.ConnectUI.confirm((kind==="import"?"Import into Documents for screened OCR: ":"Prepare approved export (no remote write): ")+row.name+"?"))return;
+        if(row.actionable||kind==="import"&&row.recheck){
+          const recheck=kind==="import"&&!row.actionable&&row.recheck;
+          const button=makeButton(kind==="import"?(recheck?"Recheck":"Import"):"Prepare export",async()=>{
+            if(syncPreview!==data||!await window.ConnectUI.confirm((kind==="import"?(recheck?"Verify this imported version against current remote content: ":"Import into Documents for screened OCR: "):"Prepare approved export (no remote write): ")+row.name+"?"))return;
             const status=el("sf-sync-run-status");
             status.textContent=(kind==="import"?"Importing ":"Preparing ")+row.name+"…";
             try{
               const result=kind==="import"
-                ?await withTransfer("Importing "+row.name,()=>rpc("import_file",{configuration:cfg(),remote_id:row.id,folder_path:[],manual_scope:data.scope,confirmation:"AUTHORIZED_SHAREFILE_IMPORT"},true,imports))
+                ?await importSyncRow(data,row)
                 :await rpc("prepare_upload",{configuration:cfg(),draft:row.id,manual_scope:data.scope,confirmation:"PREPARE_SHAREFILE_UPLOAD_ONLY"},true,sync);
               if(kind==="export")showUploads([result]);
-              row.status=kind==="import"?(result.created?"Imported · OCR: "+result.ocr_status:"Existing document retained"):"Export prepared · authorization required";
+              row.status=kind==="import"?(result.created?"Imported · OCR: "+result.ocr_status:recheck?"Content verified · existing document retained":"Existing document retained"):"Export prepared · authorization required";
               row.actionable=false;tr.cells[2].textContent=row.status;action.replaceChildren();
               status.textContent=row.name+" · "+row.status+". No remote file changed.";
               window.ConnectUI.notify(row.status,"success");
-            }catch(error){status.textContent=row.name+" · "+error.message;throw error;}
+            }catch(error){status.textContent=row.name+" · "+error.message;tr.cells[2].textContent="Review required · "+error.message;action.replaceChildren();row.actionable=false;throw error;}
           });
           button.dataset.blocked=kind==="import"&&!data.import_enabled?"1":"0";
           button.disabled=button.dataset.blocked==="1";
