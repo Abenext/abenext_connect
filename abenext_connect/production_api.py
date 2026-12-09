@@ -2,7 +2,7 @@
 import frappe
 from . import customer_api as customers
 from .finance import desktop_probe as probe
-from .entitlements import scoped_available
+from .entitlements import scoped_available, FEATURE_IDS
 from .files import storage_api as storage
 
 
@@ -34,7 +34,7 @@ def readiness(company_scope):
     uploads=frappe.db.count("Abenext Connect ShareFile Upload Plan",scoped)
     jobs=frappe.db.count("Abenext Connect Sync Run",scoped)
     storage_status=storage._status(owner.name)
-    features={k:scoped_available(k,owner.name,company.name) for k in ("connect.finance","connect.documents","connect.intelligence","connect.files","connect.portal","connect.automation")}
+    features={k:scoped_available(k,owner.name,company.name) for k in sorted(FEATURE_IDS)}
     infrastructure={"private_storage_verified":storage_status["operator_verified"],"ocr_worker_enabled":frappe.conf.get("abenext_connect_ocr_worker_enabled") is True,"scanner_verified_flag":frappe.conf.get("abenext_connect_full_ocr_verified") is True,"read_scheduler_verified":frappe.conf.get("abenext_connect_read_scheduler_verified") is True,"desktop_registration_verified":frappe.conf.get("abenext_connect_desktop_registration_verified") is True}
     return {"customer":owner.customer_name,"company":company.company_name,
         "provider":cfg.provider,"production_ready":False,
@@ -49,7 +49,7 @@ def readiness(company_scope):
           {"phase":"C3","label":"Accounting","status":"Partial","detail":"Frozen review, duplicate checks and blocked export previews; actual posting and live register matching remain."},
           {"phase":"C4","label":"Documents / OCR","status":"Partial","detail":"Private storage, bounded full OCR and scanner code; actual sandbox verification, secure customer intake and AI contract remain."},
           {"phase":"C5","label":"ShareFile","status":"Partial","detail":"OAuth, direct-file import, upload preparation and read-job scheduler code; actual file transfer scheduling and provider verification remain."},
-          {"phase":"C6","label":"Client portal","status":"Started","detail":"Customer sign-in, company membership and document grants exist; scoped entitlement and secure uploads blocked."},
-          {"phase":"C7","label":"Multi-customer onboarding","status":"Started","detail":"Explicit ownership records; signup, tenant-wide endpoint isolation and onboarding tests remain."},
+          {"phase":"C6","label":"Client portal","status":"Partial","detail":"Member folders, preview, multi-file intake, requests, activity, branding and reporting code exist; scoped entitlement, migration and live screening tests remain."},
+          {"phase":"C7","label":"Multi-customer onboarding","status":"Partial","detail":"Explicit ownership, existing-user assignment, onboarding checklist and welcome draft; live tenant isolation and account lifecycle tests remain."},
           {"phase":"C8","label":"Central licensing","status":"Blocked","detail":"Published v1 contract is AI-specific; approved tenant-scoped Connect contract required."}
         ]}

@@ -13,3 +13,7 @@ python tools/check_qb_baseline.py --source /path/to/abenext_client_portal/abenex
 The source argument is the QuickBooks integration directory, not a database. The checker prints only relative paths, digests and state. It does not apply the patch. No legacy code is included.
 
 Do not deploy to customers. Installation ZIP releases must be generated from a verified committed revision, with manifest, out-of-band checksum, backup, locking, journal, explicit recovery and exact ZIP cleanup after verified success. See master quality standard. The earlier uncommitted prototype ZIP is not a GitHub release.
+
+## Development verification
+
+Run `python tools/check_release.py` from the checkout (Python 3.10+ and Node.js required), then `python -m unittest discover -s tests -q`. The checker is read-only: syntax, DocType metadata, local asset references, and an inventory of whitelisted APIs. It is not an authorization proof or a live integration test. See [development readiness and staging validation](docs/development-readiness.md). Central licensing remains blocked; do not deploy commercially.

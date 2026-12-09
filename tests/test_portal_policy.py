@@ -165,3 +165,13 @@ class PortalTests(unittest.TestCase):
         for fn in ("branding_settings","save_branding","onboarding","welcome_invitation"):
             self.assertIn("probe._admin()",admin.split("def "+fn+"(",1)[1].split("def ",1)[0])
         self.assertIn('"sent":False,"account_created":False',admin)
+
+    def test_legacy_history_respects_current_revision(self):
+        from pathlib import Path
+        api=(Path(__file__).resolve().parents[1]/"abenext_connect/portal_api.py").read_text()
+        for fn in ("intake_status","submissions","submission_history"):
+            body=api.split("def "+fn+"(",1)[1].split("def ",1)[0]
+            self.assertIn("_context(membership,actor)",body)
+            self.assertIn("_folder(folder,customer,company,member)",body)
+            self.assertIn('"submitted_by":actor',body)
+            self.assertIn('"configuration_revision":revision',body)

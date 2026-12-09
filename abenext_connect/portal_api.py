@@ -67,7 +67,7 @@ def companies(start=0):
         except frappe.PermissionError:
             continue
         result.append({"membership":member.name,"customer":customer.customer_name,"company":company.company_name})
-    return {"items":result,"next":start+PAGE if len(rows)>PAGE else None}
+    return {"items":result,"next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -77,8 +77,9 @@ def folders(membership):
     rows=frappe.get_all(admin.FOLDER,filters={"membership":member.name,"customer":customer.name,
         "company_scope":company.name,"enabled":1},fields=["name","folder_name","allow_upload","portal_category"],
         order_by="folder_name asc,name asc",limit_page_length=100)
+    upload_ready=_upload_ready(customer)
     return [{"name":"","folder_name":"Shared documents","allow_upload":False,"category":"General"}]+[
-        {"name":row.name,"folder_name":row.folder_name,"category":row.portal_category or "General","allow_upload":bool(row.allow_upload and _upload_ready(customer))}
+        {"name":row.name,"folder_name":row.folder_name,"category":row.portal_category or "General","allow_upload":bool(row.allow_upload and upload_ready)}
         for row in rows]
 
 
@@ -150,7 +151,7 @@ def documents(membership,folder="",start=0):
             continue
         output.append({"grant":row.name,"filename":doc.original_name,"document_type":doc.document_type,
                        "size":doc.byte_count,"media_type":doc.media_type,"status":doc.review_status})
-    return {"items":output,"next":start+PAGE if len(rows)>PAGE else None}
+    return {"items":output,"next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -187,8 +188,10 @@ def intake_status(membership,folder):
     customer,company,member=_context(membership,actor)
     record=_folder(folder,customer,company,member)
     from .intelligence import portal_intake
+    revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
     rows=frappe.get_all(portal_intake.DOCTYPE,filters={"customer":customer.name,"company_scope":company.name,
-        "membership":member.name,"folder":record.name,"submitted_by":actor},fields=["name","filename","status","submitted_at"],
+        "membership":member.name,"folder":record.name,"submitted_by":actor,"configuration":company.configuration,
+        "configuration_revision":revision},fields=["name","filename","status","submitted_at"],
         order_by="creation desc",limit_page_length=25)
     return [{"receipt":r.name,"filename":r.filename,"status":r.status,"submitted_at":str(r.submitted_at)} for r in rows]
 
@@ -199,13 +202,14 @@ def submissions(membership,folder,start=0):
     customer,company,member=_context(membership,actor)
     record=_folder(folder,customer,company,member)
     start=drafts._validate(policy.offset,start)
+    revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
     rows=frappe.get_all(admin.RECEIPT,filters={"customer":customer.name,"company_scope":company.name,
-        "membership":member.name,"folder":record.name,"submitted_by":actor},
+        "membership":member.name,"folder":record.name,"submitted_by":actor,"configuration_revision":revision},
         fields=["name","filename","byte_count","submitted_at"],order_by="creation desc, name asc",
         limit_start=start,limit_page_length=PAGE+1)
     return {"items":[{"receipt":r.name,"filename":r.filename,"size":r.byte_count,
         "submitted_at":str(r.submitted_at),"status":"Received"} for r in rows[:PAGE]],
-        "next":start+PAGE if len(rows)>PAGE else None}
+        "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -242,10 +246,11 @@ def activity(membership):
             order_by="modified desc,name desc",limit_page_length=26)
         open_rows=frappe.get_all(admin.REQUEST,filters={**request_filters,"status":"Open"},fields=["name","folder","request_title","status","requested_at","closed_at","due_date"],
             order_by="creation desc,name desc",limit_page_length=26)
+        upload_ready=_upload_ready(customer)
         for r in open_rows[:25]:
             requests.append({"title":r.request_title,"folder":r.folder,"folder_name":allowed[r.folder].folder_name,
                 "status":r.status,"at":str(r.requested_at),"due_date":str(r.due_date or ""),
-                "overdue":policy.overdue(r.status,r.due_date,frappe.utils.nowdate()),"can_upload":bool(allowed[r.folder].allow_upload and _upload_ready(customer))})
+                "overdue":policy.overdue(r.status,r.due_date,frappe.utils.nowdate()),"can_upload":bool(allowed[r.folder].allow_upload and upload_ready)})
     else:
         rows=[];open_rows=[]
     events=[{"title":r.request_title,"kind":"Document request","status":r.status,"at":str(r.closed_at or r.requested_at),

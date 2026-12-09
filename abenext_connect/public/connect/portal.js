@@ -92,7 +92,7 @@
     el("client-dashboard-shared").textContent=data.shared;el("client-dashboard-folders").textContent=data.folders;
     const brand=data.branding||{};el("client-hero-title").textContent=brand.title||"Documents & accounting";el("client-hero-welcome").textContent=brand.welcome||"Access documents shared with your assigned company.";
     app.dataset.accent=["Abenext","Blue","Teal","Slate"].includes(brand.accent)?brand.accent:"Abenext";
-    const categories=new Map();for(const row of data.folder_stats||[]){categories.set(row.category,(categories.get(row.category)||0)+row.count);const b=folderButtons.get(row.folder);if(b)b.textContent=row.name+" · "+row.category+" ("+row.count+")";}
+    const categories=new Map();for(const row of data.folder_stats||[]){categories.set(row.category,(categories.get(row.category)||0)+row.count);const b=folderButtons.get(row.folder);if(b)b.textContent=row.name+" · "+row.category+" ("+row.count+(data.limited? " in overview":"")+")";}
     drawBars("client-folder-chart",data.folder_stats||[],data.shared);drawBars("client-category-chart",Array.from(categories,([name,count])=>({name,count})),data.shared);
     drawBars("client-status-chart",Object.entries(data.status_counts||{}).map(([name,count])=>({name,count})),data.shared);
     el("client-dashboard-note").textContent="Authorized overview · up to 100 grant and folder records, 25 recent intake records."+(data.limited?" More records may exist.":"");
@@ -214,7 +214,7 @@
       try{await loadSubmissions();await loadDashboard();}
       catch(error){el("client-status").textContent="Batch finished. History refresh failed; reload before retrying.";window.ConnectUI.notify("History refresh failed. Check submissions before retrying.");return;}
       el("client-status").textContent=summary;
-    }finally{currentUpload=null;if(typeof uploadDialog.close==="function")uploadDialog.close();else uploadDialog.removeAttribute("open");}
+    }finally{currentUpload=null;if(typeof uploadDialog.close==="function"&&uploadDialog.open)uploadDialog.close();else uploadDialog.removeAttribute("open");}
   }));
   perform(async()=>{const access=await rpc("access_status");if(!access.available){el("client-status").textContent=access.message;return;}await loadCompanies();});
 
