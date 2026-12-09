@@ -269,10 +269,18 @@
    updateWorkspace(selected);renderConversations();
  }
  async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{el("comm-status").textContent="";await fn();if(!el("comm-status").textContent&&v("comm-company"))el("comm-status").textContent="Request completed. Check the specific operation status.";}catch(e){window.ConnectUI.notify(e.message);el("comm-status").textContent=e.message;}finally{finish();busy=false;controls();}}
+ function filterOutbox(){
+   const status=v("comm-outbox-status"),query=v("comm-outbox-search").trim().toLowerCase();
+   const rows=[...el("comm-outbox").children];let visible=0;
+   for(const row of rows){row.hidden=!!((status&&row.dataset.deliveryState!==status)||(query&&!String(row.dataset.search||"").includes(query)));if(!row.hidden)visible++;}
+   el("comm-outbox-count").textContent=visible+" of "+rows.length+" loaded replies";
+ }
+ el("comm-outbox-status").addEventListener("change",filterOutbox);
+ el("comm-outbox-search").addEventListener("input",filterOutbox);
  async function loadInbox(){
    const prior=inboxScope===v("comm-company")?openedConversation:null;
    clearConversations();inboxScope=v("comm-company");openedConversation=prior;
-   const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();
+   const target=el("comm-inbox"),live=el("comm-live-inbox"),outbox=el("comm-outbox"),emails=el("comm-imported-email");target.replaceChildren();live.replaceChildren();outbox.replaceChildren();emails.replaceChildren();el("comm-outbox-count").textContent="";
    el("comm-attachment-history").replaceChildren();el("comm-delivery-history").replaceChildren();options("comm-attachment-source",[],r=>r.subject);
    clearExtended();el("comm-bot-turn-history").replaceChildren();
    if(!v("comm-company"))return;
@@ -297,12 +305,16 @@
      const botButton=document.createElement("button");botButton.textContent="Prepare bot review draft";botButton.addEventListener("click",()=>perform(async()=>{await rpc("prepare",{company_scope:v("comm-company"),inbound:row.name,confirmation:"PREPARE_LOCAL_BOT_TURN_ONLY"},true,conversationBase);await loadInbox();}));const actions=make("details",undefined,"connect-message-actions");actions.append(make("summary","Reply & consent"),reply,note,button,consentButton(true),consentButton(false),botButton);article.append(actions);appendConversation(row,article);
    }
    renderConversations();
-   for(const row of await rpc("outbox",{company_scope:v("comm-company")},false,replyBase)){
-     const p=document.createElement("p");p.textContent=row.recipient+" · "+row.status+" · "+row.body+(row.provider_status?" · Provider: "+row.provider_status:"");
+   const replyRows=await rpc("outbox",{company_scope:v("comm-company")},false,replyBase);
+   for(const row of replyRows){
+     const p=document.createElement("article");p.className="doc-toolbar";p.dataset.deliveryState=row.delivery_state;p.dataset.search=(row.recipient+" "+row.provider+" "+row.body).toLowerCase();
+     p.append(make("strong",row.recipient+" · "+row.provider),make("p",row.body),make("small",row.delivery_state+" · "+row.prepared_at),make("p","Provider: "+(row.provider_status||"Not recorded")+" · Journal: "+(row.journal_state||"Not recorded")));
+     if(row.delivery_state==="Review required")p.append(make("p","Review the existing operation. Do not resend an uncertain result."));
      if(row.commissioning_send_enabled&&!row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send live reply";b.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Send this exact approved WhatsApp reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send_reply",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_COMMISSIONING_REPLY"},true,liveTwilioBase);await loadInbox();}));p.append(" ",b);}
      if(row.dispatch_enabled){const b=document.createElement("button");b.textContent="Send one approved reply";b.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Send this exact consented reply to "+row.recipient+"? Provider charges may apply."))return;await rpc("send",{company_scope:v("comm-company"),draft:row.name,confirmation:"AUTHORIZE_ONE_CONSENTED_WHATSAPP_REPLY"},true,row.provider==="360dialog WhatsApp"?"/api/method/abenext_connect.communications.extra_send_api.":sendBase);await loadInbox();}));p.append(" ",b);}
      if(row.delivery_refresh_enabled){const b=document.createElement("button");b.textContent="Refresh Twilio delivery";b.addEventListener("click",()=>perform(async()=>{await rpc("refresh_twilio_delivery",{company_scope:v("comm-company"),draft:row.name},true,sendBase);await loadInbox();}));p.append(" ",b);}outbox.append(p);
    }
+   filterOutbox();
    const imported=await rpc("inbox",{company_scope:v("comm-company")},false,emailBase);
    options("comm-attachment-source",imported,r=>r.subject+" · "+r.sender);
    for(const row of imported){
@@ -328,7 +340,7 @@
    clearConversations();channels=[];options("comm-channel",[],r=>r.provider);clearWebhook();clearChannelDetails();
    for(const id of ["comm-inbox","comm-outbox","comm-imported-email","comm-bot-turn-history","comm-attachment-history","comm-delivery-history"])el(id).replaceChildren();
    options("comm-attachment-source",[],r=>r.subject);clearExtended();
-   el("comm-inbox-search").value="";el("comm-inbox-status").value="";
+   el("comm-inbox-search").value="";el("comm-inbox-status").value="";el("comm-outbox-search").value="";el("comm-outbox-status").value="";el("comm-outbox-count").textContent="";
    el("comm-inbox-channel").replaceChildren(new Option("All channels",""));
    const rows=v("comm-company")?await rpc("channels",{company_scope:v("comm-company")}):[];
    el("comm-inbox-channel").append(...rows.filter(r=>r.provider!=="Frappe Email").map(r=>new Option(r.provider+" · "+r.identity,r.name)));
@@ -527,7 +539,7 @@
  function clearExtra(){clearExtraCallback();extraGeneration=null;extraConfigured=false;el("comm-extra-fields").replaceChildren();el("comm-extra-secret").value="";el("comm-extra-status").textContent="";}
  function showExtra(result){channelProgress?.set("extra",result.configured===true,result.configured?"Credentials saved · "+(result.last_check||"Not tested"):"Not configured");extraGeneration=result.generation;extraConfigured=result.configured;el("comm-extra-fields").replaceChildren();
    for(const field of result.fields){const label=document.createElement("label"),input=document.createElement("input");label.textContent=field.label;input.dataset.providerField=field.name;input.maxLength=140;input.value=result.settings[field.name]||"";label.append(input);el("comm-extra-fields").append(label);}
-   el("comm-extra-secret").value="";el("comm-extra-status").textContent=(result.last_check||"Not tested")+(result.checked_at?" · "+result.checked_at:"")+" · Live send and receive remain unavailable.";
+   el("comm-extra-secret").value="";el("comm-extra-status").textContent=(result.configured?"Credentials saved":"Credentials not configured")+" · "+(result.last_check||"Not tested")+(result.checked_at?" · "+result.checked_at:"")+" · Read-only check; live delivery is not verified.";
  }
  el("comm-extra-load").addEventListener("click",()=>perform(async()=>showExtra(await rpc("load",selection(),false,extraBase))));
  el("comm-extra-save").addEventListener("click",()=>perform(async()=>{

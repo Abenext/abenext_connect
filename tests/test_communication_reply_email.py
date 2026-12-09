@@ -39,3 +39,31 @@ class ReplyEmailTests(unittest.TestCase):
         self.assertIn("limit_page_length=50",body)
         self.assertIn('option.disabled=row.status!=="Ready to import"',js)
         self.assertIn('id="comm-email-list"',html)
+
+
+    def test_delivery_state_uses_journal_and_provider_evidence(self):
+        for state,provider,journal,expected in (
+            ("Prepared - blocked","","Pending","Draft"),
+            ("Accepted - delivery pending","accepted","Unknown outcome","Delivery pending"),
+            ("Accepted - delivery pending","queued","Succeeded","Delivery pending"),
+            ("Sent","sent","Succeeded","Sent"),
+            ("Delivered","delivered","Succeeded","Delivered"),
+            ("Read","read","Succeeded","Read"),
+            ("Provider failed","undelivered","Succeeded","Failed"),
+            ("Unknown outcome","","Unknown outcome","Review required"),
+            ("Delivered","delivered","Pending","Review required")):
+            self.assertEqual(r.delivery_state(state,provider,journal),expected)
+        self.assertEqual(r.delivery_state("Delivered","delivered","Succeeded",False),"Review required")
+
+    def test_outbox_filters_and_stale_channel_actions(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"communications/reply_api.py").read_text()
+        js=(root/"public/connect/communications.js").read_text()
+        html=(root/"www/connect-communications.html").read_text()
+        self.assertIn("int(channel.revision)==int(row.channel_revision)",api)
+        self.assertIn("bool(current and can_send)",api)
+        self.assertIn("bool(current and refresh)",api)
+        self.assertIn("policy.delivery_state(",api)
+        self.assertIn("Do not resend an uncertain result.",js)
+        self.assertIn('id="comm-outbox-status"',html)
