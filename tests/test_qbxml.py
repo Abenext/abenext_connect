@@ -21,6 +21,7 @@ class MasterProtocolTests(unittest.TestCase):
                 req = ET.fromstring(query(kind, "R1", iterator="Start", limit=25))[0][0]
                 self.assertEqual(req.tag, kind + "QueryRq")
                 self.assertEqual(req.findtext("MaxReturned"), "25")
+                self.assertEqual(req.get("iterator"), None if kind=="Account" else "Start")
 
     def test_escaped_name(self):
         req = ET.fromstring(query("Customer", "R1", full_name="A & B"))[0][0]

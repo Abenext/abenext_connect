@@ -1,5 +1,6 @@
 """Bounded read-only preview for isolated Desktop diagnostics."""
 import ntpath
+import re
 from .qbxml import query, parse_query
 
 FIELDS = (("sync_customers", "Customer"), ("sync_vendors", "Vendor"),
@@ -28,9 +29,29 @@ def start(kind, ref):
 def summarize(xml, kind, ref):
     result = parse_query(xml, kind, ref)
     if not result["ok"] and not result.get("not_found"):
-        raise ValueError("Master preview query failed")
+        raise ValueError("Master preview query failed (QuickBooks status "+result["code"]+")")
     if len(result["records"]) > PAGE_SIZE:
         raise ValueError("Oversized master preview page")
     return {"kind": kind, "count": len(result["records"]),
             "remaining": result["remaining"], "skipped": result["skipped_percent"],
             "names": [row["name"][:140] for row in result["records"]]}
+
+
+def failure_detail(kind, hresult, response, ref):
+    """Return bounded protocol metadata only, never raw QBXML or contacts."""
+    from .desktop_probe_protocol import safe_xml
+    if kind not in dict(FIELDS).values():
+        kind="Unknown"
+    details=[kind]
+    if isinstance(hresult,str) and re.fullmatch(r"(?:0[xX][0-9A-Fa-f]{1,8}|-?[0-9]{1,12})",hresult.strip()):
+        details.append("HRESULT "+hresult.strip())
+    try:
+        root=safe_xml(response)
+        if root.tag=="QBXML" and len(root)==1 and root[0].tag=="QBXMLMsgsRs" and len(root[0])==1:
+            rs=root[0][0]
+            code=rs.get("statusCode","")
+            if rs.tag==kind+"QueryRs" and rs.get("requestID")==ref and re.fullmatch(r"[0-9]{1,8}",code):
+                details.append("QuickBooks status "+code)
+    except (ValueError,UnicodeError):
+        pass
+    return "Master preview failed; no records were imported. ("+"; ".join(details)+")"

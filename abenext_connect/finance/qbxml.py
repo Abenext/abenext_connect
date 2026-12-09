@@ -46,7 +46,13 @@ def query(kind, ref, *, list_id=None, full_name=None, iterator=None,
             raise ValueError("Invalid iterator mode")
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("Page limit must be 1-100")
-        req.set("iterator", iterator)
+        # AccountQuery supports MaxReturned but not iterator attributes.
+        # A bounded first-page preview is not a complete account snapshot.
+        if kind == "Account":
+            if iterator != "Start" or iterator_id is not None:
+                raise ValueError("AccountQuery does not support continuation")
+        else:
+            req.set("iterator", iterator)
         if iterator == "Continue":
             req.set("iteratorID", _match(iterator_id, r"[0-9A-Za-z{}-]{4,160}", "iterator ID"))
         elif iterator_id is not None:

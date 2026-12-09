@@ -20,3 +20,18 @@ class MasterPreviewTests(unittest.TestCase):
         result = summarize(xml, "Customer", "R1")
         self.assertEqual(result["names"], ["Example"])
         self.assertNotIn("email", result)
+
+    def test_account_preview_is_bounded_without_iterator(self):
+        req=ET.fromstring(start("Account","R1"))[0][0]
+        self.assertEqual(req.tag,"AccountQueryRq")
+        self.assertIsNone(req.get("iterator"))
+        self.assertEqual(req.findtext("MaxReturned"),"20")
+
+    def test_safe_failure_metadata(self):
+        from abenext_connect.finance.master_preview import failure_detail
+        response='<QBXML><QBXMLMsgsRs><AccountQueryRs requestID="R1" statusCode="3140" statusMessage="private name"/></QBXMLMsgsRs></QBXML>'
+        result=failure_detail("Account","0x80040400",response,"R1")
+        self.assertIn("Account",result)
+        self.assertIn("3140",result)
+        self.assertNotIn("private name",result)
+        self.assertNotIn("3140",failure_detail("Account","",response,"R2"))

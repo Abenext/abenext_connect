@@ -513,7 +513,7 @@ def _callback(operation, params):
                 row = preview.summarize(params["response"], state["current_kind"], state["ref"])
                 state["preview"].append(row)
             except (ValueError, UnicodeError):
-                state.update(status="Failed", error="Master preview failed; no records were imported.")
+                state.update(status="Failed", error=preview.failure_detail(state["current_kind"],params["hresult"],params["response"],state["ref"]))
                 _write(user, state)
                 return -1
             done = len(state["preview"]) == len(state["kinds"])
