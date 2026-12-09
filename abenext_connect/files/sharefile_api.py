@@ -194,6 +194,35 @@ def _access(doc):
 
 
 @frappe.whitelist(methods=["POST"])
+def mapping_folders(configuration,folder_path=None):
+    """Administrator-only metadata picker; does not change the saved mapping."""
+    probe._admin()
+    with probe._lock():
+        doc=_doc(configuration)
+        try:
+            path=sf.mapping_path(folder_path)
+            bearer=_access(doc)
+            origin=sf.origin(doc.subdomain,doc.control_plane)
+            result=sf.mapping_folders(sf.request_json("GET",origin+"/sf/v3/Items?$top=100",bearer=bearer))
+            trail=[]
+            parent=None
+            for identity in path:
+                if not any(row["id"]==identity for row in result["folders"]):
+                    raise ValueError("Select a folder from the current folder listing")
+                url=origin+"/sf/v3/Items("+identity+")"
+                if parent:
+                    metadata=sf.request_json("GET",url+"/Parent",bearer=bearer)
+                    if not isinstance(metadata,dict) or metadata.get("Id")!=parent:
+                        raise ValueError("Folder selection changed")
+                trail.append(sf.folder(sf.request_json("GET",url,bearer=bearer),identity))
+                result=sf.mapping_folders(sf.request_json("GET",url+"/Children?$top=100",bearer=bearer))
+                parent=identity
+            return {**result,"trail":trail}
+        except (ValueError,TypeError) as exc:
+            _error(exc)
+
+
+@frappe.whitelist(methods=["POST"])
 def map_folder(configuration,folder_id):
     probe._admin()
     with probe._lock():

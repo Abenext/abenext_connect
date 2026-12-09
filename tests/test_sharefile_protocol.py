@@ -61,3 +61,32 @@ class ShareFileProtocolTests(unittest.TestCase):
         self.assertIn('el("sf-secret").placeholder=data.has_secret?',js)
         self.assertIn('!el("sf-secret").value',js)
         self.assertIn('id="sf-secret" type="password"',html)
+
+
+    def test_mapping_picker_only_returns_folders(self):
+        rows=[{"Id":"fo12345","Name":"Customer A","odata.type":"ShareFile.Api.Models.Folder"},
+              {"Id":"fi12345","Name":"Private.pdf","odata.type":"ShareFile.Api.Models.File"},
+              {"Id":"co12345","Name":"Connector","odata.type":"ShareFile.Api.Models.Connector"}]
+        result=s.mapping_folders({"value":rows,"odata.nextLink":"untrusted"})
+        self.assertEqual(result,{"folders":[{"id":"fo12345","name":"Customer A"}],"more":True})
+
+    def test_mapping_path_is_bounded_and_no_cycles(self):
+        self.assertEqual(s.mapping_path(None),[])
+        self.assertEqual(s.mapping_path(["fo12345","fo12346"]),["fo12345","fo12346"])
+        for value in ("fo12345",["fo12345","fo12345"],["../escape"],["fo1234"+str(i) for i in range(7)]):
+            with self.assertRaises(ValueError):
+                s.mapping_path(value)
+
+    def test_folder_picker_keeps_mapping_explicit(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"files/sharefile_api.py").read_text()
+        js=(root/"public/connect/sharefile.js").read_text()
+        html=(root/"www/connect-sharefile.html").read_text()
+        body=api.split("def mapping_folders(",1)[1].split("def map_folder(",1)[0]
+        self.assertIn("probe._admin()",body)
+        self.assertIn('origin+"/sf/v3/Items?$top=100"',body)
+        self.assertIn('metadata.get("Id")!=parent',body)
+        self.assertNotIn("doc.save(",body)
+        self.assertIn("Verify and assign this exact ShareFile folder to ",js)
+        self.assertIn('id="sf-folder-picker"',html)

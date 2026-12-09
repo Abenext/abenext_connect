@@ -166,3 +166,22 @@ def secret_suffix(value):
     if not isinstance(value,str) or len(value)<=6:
         return ""
     return value[-6:]
+
+
+def mapping_folders(payload):
+    """Expose only ordinary folder names and IDs, not files or provider URLs."""
+    result=children(payload)
+    return {"folders":[{"id":row["id"],"name":row["name"]}
+                       for row in result["items"] if row["type"]=="Folder"],
+            "more":result["more"]}
+
+
+def mapping_path(value):
+    if value is None:
+        return []
+    if not isinstance(value,list) or len(value)>6:
+        raise ValueError("Invalid folder selection path")
+    path=[item_id(part) for part in value]
+    if len(set(path))!=len(path):
+        raise ValueError("Invalid folder selection path")
+    return path

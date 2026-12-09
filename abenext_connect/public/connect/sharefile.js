@@ -40,6 +40,9 @@
   // server tracebacks, tokens, or storage redirect URLs.
   const fileErrors={
     "ShareFile download diagnostic is not enabled by the server operator.":"Import is disabled until the administrator enables approved ShareFile downloads.",
+    "Invalid folder selection path":"Return to the top-level folders and choose a valid folder.",
+    "Select a folder from the current folder listing":"Refresh the folder list before selecting.",
+    "Folder selection changed":"The folder hierarchy changed. Refresh folders.",
     "Folder changed during import":"The folder changed. Refresh files and retry.",
     "Version identity conflict; prior local copy retained.":"Remote version identity changed. The prior local copy was retained.",
     "Document is in the recycle bin. Restore it first.":"This original already exists in the Documents recycle bin. Restore it first.",
@@ -78,7 +81,7 @@
     }catch(e){}
     return "ShareFile file action failed. Check the verified folder, server download settings and file access.";
   }
-  let folderPath=[], previewUrl=null;
+  let folderPath=[], previewUrl=null, mappingPath=[], mappingData=null;
   const itemType=row=>String(row.type||"").toLowerCase().split(".").pop();
   function clearPreview(){
     if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
@@ -129,7 +132,7 @@
     let url=endpoint+method;
     if(post){opts.headers["Content-Type"]="application/json";opts.headers["X-Frappe-CSRF-Token"]=app.dataset.csrf;opts.body=JSON.stringify(data);}
     else url+="?"+new URLSearchParams(data);
-    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder"||method==="import_file")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
+    const response=await window.ConnectUI.request(url,opts);if(!response.ok)throw Error((method==="browser_file"||method==="preview_folder"||method==="import_file"||method==="mapping_folders")?await fileFailure(response):"Request failed. Check authorization, configuration and folder access.");
     const body=await response.json();if(!("message" in body))throw Error("Unexpected response.");return body.message;
   }
   function controls(){
@@ -139,6 +142,11 @@
     el("sf-connect").disabled=busy||!current?.has_secret;
     el("sf-disconnect").disabled=busy||!current?.has_secret;
     el("sf-map").disabled=busy||!current?.connected||!el("sf-folder").value;
+    el("sf-folder-picker").disabled=busy||!current?.connected;
+    el("sf-folder-search").disabled=busy;
+    el("sf-folder-up").disabled=busy||!mappingPath.length;
+    el("sf-folder-choose").disabled=busy||!mappingData?.trail.length;
+    el("sf-folder-close").disabled=busy;
     el("sf-preview").disabled=busy||!current?.connected||!current?.folder_id;
     const blocked=busy||!current?.connected||!current?.folder_id;
     for(const id of ["sf-upload-refresh","sf-upload-draft","sf-upload-history","sf-sync-direction","sf-sync-frequency","sf-sync-requested","sf-sync-load","sf-sync-save"])el(id).disabled=blocked;
@@ -146,7 +154,7 @@
   }
   async function perform(fn){if(busy)return;busy=true;failed=-1;phase=actionStages[document.activeElement?.id]??-1;progress();const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){failed=phase;window.ConnectUI.notify(e.message);el("sf-status").textContent=e.message;}finally{phase=-1;progress();finish();busy=false;controls();}}
   function show(data){
-    current=data;listed=false;folderPath=[];clearPreview();el("sf-import-status").replaceChildren();progress();
+    current=data;listed=false;folderPath=[];mappingPath=[];mappingData=null;el("sf-folder-browser").hidden=true;el("sf-folder-list").replaceChildren();el("sf-folder-search").value="";clearPreview();el("sf-import-status").replaceChildren();progress();
     const option=el("sf-company").selectedOptions[0];
     if(option?.value&&data.configuration===option.value&&option.dataset.listFields){
       try{
@@ -161,7 +169,7 @@
     el("sf-secret").value="";
     el("sf-secret").placeholder=data.has_secret?"••••••••"+(data.secret_suffix||""):"Enter client secret";
     el("sf-consent").checked=false;el("sf-callback").value=data.redirect_uri||"";
-    el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
+    el("sf-folder-selection").textContent="";el("sf-folder").value=data.folder_id||"";el("sf-mapping").textContent=data.folder_name?"Mapped: "+data.folder_name+" · "+data.folder_id:"No verified folder";
     el("sf-status").textContent=data.connected&&data.status==="Authorized; map a folder"?authorizationNext:data.status||"Select business";el("sf-results").replaceChildren();el("sf-upload-draft").replaceChildren(new Option("Select original",""));el("sf-upload-results").replaceChildren();el("sf-sync-status").textContent="Not activated.";el("sf-sync-requested").checked=false;el("sf-sync-frequency").value="Manual";el("sf-sync-direction").value="Two-way";
   }
   async function load(){const configuration=el("sf-company").value;show(configuration?await rpc("status",{configuration}):{});}
@@ -182,7 +190,44 @@
     if(!await window.ConnectUI.confirm("Remove local ShareFile access tokens? External files remain unchanged."))return;
     await rpc("disconnect",{configuration:el("sf-company").value},true);await load();
   }));
-  el("sf-map").addEventListener("click",()=>perform(async()=>show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:el("sf-folder").value.trim()},true))));
+  async function loadMappingFolders(path){
+    const data=await rpc("mapping_folders",{configuration:el("sf-company").value,folder_path:path},true);
+    mappingPath=path.slice();mappingData=data;
+    el("sf-folder-browser").hidden=false;
+    el("sf-folder-search").value="";
+    el("sf-folder-trail").textContent=["Top-level folders",...data.trail.map(row=>row.name)].join(" / ");
+    renderMappingFolders();
+  }
+  function renderMappingFolders(){
+    const host=el("sf-folder-list");host.replaceChildren();
+    if(!mappingData)return;
+    const query=el("sf-folder-search").value.trim().toLocaleLowerCase();
+    const rows=mappingData.folders.filter(row=>row.name.toLocaleLowerCase().includes(query)).sort((a,b)=>a.name.localeCompare(b.name));
+    for(const row of rows){
+      const line=document.createElement("div");line.className="doc-actions";
+      const button=makeButton(row.name,()=>loadMappingFolders([...mappingPath,row.id]));
+      button.className="connect-record-name";line.append(itemIcon({type:"Folder",name:row.name}),button);
+      const use=makeButton("Select",async()=>{el("sf-folder").value=row.id;el("sf-folder-browser").hidden=true;el("sf-folder-selection").textContent="Selected: "+row.name+" · Verify folder to save.";});
+      line.append(use);host.append(line);
+    }
+    if(!rows.length){const empty=document.createElement("p");empty.textContent="No folders found.";host.append(empty);}
+    el("sf-folder-list-status").textContent=rows.length+" folder(s)"+(mappingData.more?" · first 100 items only; use exact folder ID if not listed":"");
+  }
+  el("sf-folder-picker").addEventListener("click",()=>perform(()=>loadMappingFolders([])));
+  el("sf-folder-search").addEventListener("input",renderMappingFolders);
+  el("sf-folder-up").addEventListener("click",()=>perform(()=>loadMappingFolders(mappingPath.slice(0,-1))));
+  el("sf-folder-choose").addEventListener("click",()=>{
+    const selected=mappingData?.trail.at(-1);if(!selected||busy)return;
+    el("sf-folder").value=selected.id;el("sf-folder-selection").textContent="Selected: "+selected.name+" · Verify folder to save.";el("sf-folder-browser").hidden=true;controls();
+  });
+  el("sf-folder-close").addEventListener("click",()=>{el("sf-folder-browser").hidden=true;});
+  el("sf-map").addEventListener("click",()=>perform(async()=>{
+    const company=el("sf-company").selectedOptions[0]?.textContent||"selected company";
+    const folder=el("sf-folder").value.trim();
+    if(!await window.ConnectUI.confirm("Verify and assign this exact ShareFile folder to "+company+"? Existing sync scope will change if the folder differs."))return;
+    show(await rpc("map_folder",{configuration:el("sf-company").value,folder_id:folder},true));
+    el("sf-folder-selection").textContent="";
+  }));
   function itemIcon(row){
     const folder=itemType(row)==="folder";
     const ext=String(row.name||"").split(".").pop().toLowerCase();
