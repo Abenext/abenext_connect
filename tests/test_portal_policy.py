@@ -144,3 +144,24 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(p.export_cell(12),12)
         self.assertIn("due 2026-12-09",p.reminder_text("Bank statement","2026-12-09","Email"))
         with self.assertRaises(ValueError):p.reminder_text("Test","","SMS")
+
+    def test_portal_branding_and_category_validation(self):
+        self.assertEqual(p.category(" Invoices "),"Invoices")
+        self.assertEqual(p.category(""),"General")
+        self.assertEqual(p.branding("My portal","Welcome","Teal")["portal_accent"],"Teal")
+        for invalid in ("#fff","url(evil)",""):
+            with self.assertRaises(ValueError):p.branding("Title","Hello",invalid)
+        with self.assertRaises(ValueError):p.category("a"*81)
+        with self.assertRaises(ValueError):p.branding("Bad\nname","","Abenext")
+        self.assertIn("existing authorized account",p.welcome_draft("Customer","Company"))
+
+    def test_dashboard_statistics_follow_grant_authorization(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]/"abenext_connect"
+        api=(root/"portal_api.py").read_text().split("def dashboard(membership):",1)[1].split("def documents(",1)[0]
+        self.assertLess(api.index("c.permitted_original(row.name,actor)"),api.index('by_folder[row.folder or ""]["count"]+=1'))
+        self.assertLess(api.index('doc.get("library_recycled_at")'),api.index("shared+=1"))
+        admin=(root/"portal_admin.py").read_text()
+        for fn in ("branding_settings","save_branding","onboarding","welcome_invitation"):
+            self.assertIn("probe._admin()",admin.split("def "+fn+"(",1)[1].split("def ",1)[0])
+        self.assertIn('"sent":False,"account_created":False',admin)

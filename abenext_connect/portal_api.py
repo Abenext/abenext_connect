@@ -75,10 +75,10 @@ def folders(membership):
     actor=_actor()
     customer,company,member=_context(membership,actor)
     rows=frappe.get_all(admin.FOLDER,filters={"membership":member.name,"customer":customer.name,
-        "company_scope":company.name,"enabled":1},fields=["name","folder_name","allow_upload"],
+        "company_scope":company.name,"enabled":1},fields=["name","folder_name","allow_upload","portal_category"],
         order_by="folder_name asc,name asc",limit_page_length=100)
-    return [{"name":"","folder_name":"Shared documents","allow_upload":False}]+[
-        {"name":row.name,"folder_name":row.folder_name,"allow_upload":bool(row.allow_upload and _upload_ready(customer))}
+    return [{"name":"","folder_name":"Shared documents","allow_upload":False,"category":"General"}]+[
+        {"name":row.name,"folder_name":row.folder_name,"category":row.portal_category or "General","allow_upload":bool(row.allow_upload and _upload_ready(customer))}
         for row in rows]
 
 
@@ -89,13 +89,16 @@ def dashboard(membership):
     customer,company,member=_context(membership,actor)
     scope={"membership":member.name,"customer":customer.name,"company_scope":company.name}
     folder_rows=frappe.get_all(admin.FOLDER,filters={**scope,"enabled":1},
-        fields=["name","folder_name"],order_by="folder_name asc,name asc",limit_page_length=101)
+        fields=["name","folder_name","portal_category"],order_by="folder_name asc,name asc",limit_page_length=101)
     allowed={r.name:r for r in folder_rows[:100]}
     revision=str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))
     grants=frappe.get_all(c.GRANT,filters={**scope,"enabled":1,"configuration_revision":revision},
         fields=["name","folder"],order_by="creation desc,name desc",limit_page_length=101)
     recent=[]
     shared=0
+    by_folder={"":{"folder":"","name":"Shared documents","category":"General","count":0}}
+    by_folder.update({key:{"folder":key,"name":row.folder_name,"category":row.portal_category or "General","count":0} for key,row in allowed.items()})
+    by_status={}
     for row in grants[:100]:
         if row.folder and row.folder not in allowed:
             continue
@@ -106,6 +109,9 @@ def dashboard(membership):
         if doc.get("library_recycled_at"):
             continue
         shared+=1
+        by_folder[row.folder or ""]["count"]+=1
+        status=doc.review_status or "Unknown"
+        by_status[status]=by_status.get(status,0)+1
         if len(recent)<5:
             recent.append({"grant":row.name,"filename":doc.original_name,"media_type":doc.media_type,
                 "folder_name":allowed[row.folder].folder_name if row.folder else "Shared documents",
@@ -119,6 +125,7 @@ def dashboard(membership):
     _context(membership,actor)
     return {"customer":customer.customer_name,"company":company.company_name,
         "folders":len(allowed)+1,"shared":shared,"recent":recent,"submissions":submissions[:5],
+        "branding":admin._branding_view(customer),"folder_stats":list(by_folder.values()),"status_counts":by_status,
         "limited":len(folder_rows)>100 or len(grants)>100 or len(rows)>25}
 
 

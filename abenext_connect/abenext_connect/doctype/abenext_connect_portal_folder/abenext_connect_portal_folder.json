@@ -10,6 +10,7 @@
     "company_scope",
     "membership",
     "folder_name",
+    "portal_category",
     "enabled",
     "allow_upload",
     "changed_by",
@@ -73,6 +74,12 @@
       "fieldname": "changed_at",
       "label": "Changed at",
       "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "portal_category",
+      "label": "Portal category",
+      "fieldtype": "Data",
       "read_only": 1
     }
   ],

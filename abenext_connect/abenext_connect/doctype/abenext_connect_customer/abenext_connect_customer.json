@@ -11,7 +11,10 @@
     "enabled",
     "server_customer_id",
     "registered_by",
-    "registered_at"
+    "registered_at",
+    "portal_title",
+    "portal_welcome",
+    "portal_accent"
   ],
   "fields": [
     {
@@ -54,6 +57,25 @@
       "label": "Registered at",
       "fieldtype": "Datetime",
       "read_only": 1
+    },
+    {
+      "fieldname": "portal_title",
+      "label": "Portal title",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "portal_welcome",
+      "label": "Portal welcome",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "portal_accent",
+      "label": "Portal accent",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "options": "Abenext\nBlue\nTeal\nSlate"
     }
   ],
   "permissions": [],

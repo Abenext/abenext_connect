@@ -92,3 +92,26 @@ def reminder_text(title,due,channel):
     title=request_title(title)
     due=due_date(due)
     return "Please sign in to your Abenext Connect customer portal to submit the requested document: "+title+(" (due "+due+")" if due else "")+". Thank you."
+
+
+PORTAL_ACCENTS=("Abenext","Blue","Teal","Slate")
+
+
+def portal_text(value,limit):
+    if not isinstance(value,str) or len(value)>limit or any(ord(c)<32 or ord(c)==127 for c in value):
+        raise ValueError("Invalid portal text")
+    return value.strip()
+
+
+def branding(title,welcome,accent):
+    if accent not in PORTAL_ACCENTS:
+        raise ValueError("Select an approved portal accent")
+    return {"portal_title":portal_text(title,100),"portal_welcome":portal_text(welcome,240),"portal_accent":accent}
+
+
+def category(value):
+    return portal_text(value,80) or "General"
+
+
+def welcome_draft(customer,company):
+    return ("Welcome to "+portal_text(customer,140)+". Your Abenext Connect membership is assigned for "+portal_text(company,140)+". Sign in to the customer portal using your existing authorized account when your administrator confirms access is active. Never share your password or upload documents outside your assigned folders.")

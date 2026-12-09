@@ -28,6 +28,8 @@
   }
   function clearDashboard(){
     el("client-dashboard").hidden=true;el("client-dashboard-name").textContent="";
+    el("client-folder-chart").replaceChildren();el("client-status-chart").replaceChildren();el("client-category-chart").replaceChildren();
+    app.dataset.accent="Abenext";el("client-hero-title").textContent="Documents & accounting";el("client-hero-welcome").textContent="Access documents shared with your assigned company.";
     el("client-dashboard-shared").textContent="—";el("client-dashboard-folders").textContent="—";
     el("client-dashboard-recent").replaceChildren();el("client-dashboard-submissions").replaceChildren();
     el("client-dashboard-note").textContent="";el("client-request-list").replaceChildren();el("client-activity-list").replaceChildren();el("client-activity-note").textContent="";
@@ -74,11 +76,25 @@
     render("client-request-list",data.requests,"No open document requests.");render("client-activity-list",data.activity,"No recent activity.");
     el("client-activity-note").textContent="Current configuration · latest record states, not a full audit log."+(data.limited?" More records may exist.":"");
   }
+  function drawBars(id,rows,total){
+    const host=el(id);host.replaceChildren();
+    if(!rows.length){host.append(textNode("p","No records in this overview."));return;}
+    for(const row of rows){
+      const wrap=document.createElement("div");wrap.className="client-chart-row";
+      const label=textNode("span",row.name+" · "+row.count),bar=document.createElement("progress");bar.max=Math.max(1,total);bar.value=row.count;bar.setAttribute("aria-label",row.name+" "+row.count+" of "+total);
+      wrap.append(label,bar);host.append(wrap);
+    }
+  }
   async function loadDashboard(){
     clearDashboard();if(!membership())return;
     const data=await rpc("dashboard",{membership:membership()});
     el("client-dashboard-name").textContent=data.customer+" · "+data.company;
     el("client-dashboard-shared").textContent=data.shared;el("client-dashboard-folders").textContent=data.folders;
+    const brand=data.branding||{};el("client-hero-title").textContent=brand.title||"Documents & accounting";el("client-hero-welcome").textContent=brand.welcome||"Access documents shared with your assigned company.";
+    app.dataset.accent=["Abenext","Blue","Teal","Slate"].includes(brand.accent)?brand.accent:"Abenext";
+    const categories=new Map();for(const row of data.folder_stats||[]){categories.set(row.category,(categories.get(row.category)||0)+row.count);const b=folderButtons.get(row.folder);if(b)b.textContent=row.name+" · "+row.category+" ("+row.count+")";}
+    drawBars("client-folder-chart",data.folder_stats||[],data.shared);drawBars("client-category-chart",Array.from(categories,([name,count])=>({name,count})),data.shared);
+    drawBars("client-status-chart",Object.entries(data.status_counts||{}).map(([name,count])=>({name,count})),data.shared);
     el("client-dashboard-note").textContent="Authorized overview · up to 100 grant and folder records, 25 recent intake records."+(data.limited?" More records may exist.":"");
     for(const row of data.recent){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status);if(row.grant){const a=downloadLink(row.grant);a.setAttribute("aria-label","Download "+row.filename);a.addEventListener("click",e=>{if(busy)e.preventDefault();});if(previewTypes.has(row.media_type))line.append(document.createTextNode(" "),previewButton(row));line.append(document.createTextNode(" "),a);}el("client-dashboard-recent").append(line);}
     for(const row of data.submissions){const line=textNode("p",row.filename+" · "+row.folder_name+" · "+row.status+" · "+row.submitted_at);if(folderButtons.has(row.folder)){const b=textNode("button","Open folder");b.type="button";b.setAttribute("aria-label","Open folder "+row.folder_name);b.addEventListener("click",()=>{if(!busy)folderButtons.get(row.folder)?.click();});line.append(document.createTextNode(" "),b);}el("client-dashboard-submissions").append(line);}
@@ -91,7 +107,7 @@
     clearDashboard();folder=null;folderButtons.clear();resetFolderInputs();el("client-folder-title").textContent="Documents";el("client-folders").replaceChildren();el("client-documents").replaceChildren();documentRows=[];el("client-doc-match").textContent="";el("client-submissions").replaceChildren();el("client-intake").hidden=true;el("client-receipts").hidden=true;el("client-more").hidden=true;el("client-count").textContent="0";el("client-approved").textContent="0";
     if(!membership())return;
     const rows=await rpc("folders",{membership:membership()});
-    for(const row of rows){const b=document.createElement("button");b.type="button";b.textContent=row.folder_name;b.addEventListener("click",()=>perform(async()=>{
+    for(const row of rows){const b=document.createElement("button");b.type="button";b.textContent=row.folder_name+" · "+(row.category||"General");b.addEventListener("click",()=>perform(async()=>{
       for(const node of el("client-folders").children)node.removeAttribute("aria-current");
       b.setAttribute("aria-current","true");resetFolderInputs();folder=row;el("client-folder-title").textContent=row.folder_name;await loadDocuments();await loadSubmissions();
     }));folderButtons.set(row.name,b);el("client-folders").append(b);}

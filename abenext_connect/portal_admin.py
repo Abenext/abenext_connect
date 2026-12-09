@@ -19,7 +19,7 @@ def _context(membership):
 
 
 @frappe.whitelist(methods=["POST"])
-def save_folder(membership,folder_name,allow_upload=False,enabled=True):
+def save_folder(membership,folder_name,allow_upload=False,enabled=True,category=None):
     probe._admin()
     if type(allow_upload) is not bool or type(enabled) is not bool:
         frappe.throw("Invalid folder settings.",frappe.ValidationError)
@@ -30,6 +30,8 @@ def save_folder(membership,folder_name,allow_upload=False,enabled=True):
         values={"customer":customer.name,"company_scope":company.name,"membership":member.name,
             "folder_name":title,"allow_upload":int(allow_upload),"enabled":int(enabled),
             "changed_by":frappe.session.user,"changed_at":frappe.utils.now_datetime()}
+        if category is not None:
+            values["portal_category"]=drafts._validate(policy.category,category)
         if frappe.db.exists(FOLDER,name):
             frappe.db.set_value(FOLDER,name,values)
         else:
@@ -43,7 +45,7 @@ def folders(membership):
     probe._admin()
     customer,company,member=_context(membership)
     return frappe.get_all(FOLDER,filters={"membership":member.name,"customer":customer.name,"company_scope":company.name},
-        fields=["name","folder_name","enabled","allow_upload"],order_by="folder_name asc",limit_page_length=100)
+        fields=["name","folder_name","enabled","allow_upload","portal_category"],order_by="folder_name asc",limit_page_length=100)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -254,3 +256,54 @@ def submission_report(customer,company_scope,status="All",format="preview"):
         raw=make_xlsx(table,"Submissions").getvalue();mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return Response(raw,content_type=mime,headers={"Content-Disposition":'attachment; filename="portal-submissions.'+format+'"',
         "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+
+
+def _branding_view(customer):
+    return {"title":customer.get("portal_title") or "Documents & accounting",
+        "welcome":customer.get("portal_welcome") or "Access documents shared with your assigned company.",
+        "accent":customer.get("portal_accent") or "Abenext"}
+
+
+@frappe.whitelist(methods=["GET"])
+def branding_settings(customer):
+    probe._admin()
+    return _branding_view(c._active(c._get(c.CUSTOMER,customer)))
+
+
+@frappe.whitelist(methods=["POST"])
+def save_branding(customer,title,welcome,accent,confirmation):
+    probe._admin()
+    if confirmation!="SAVE_CUSTOMER_PORTAL_BRANDING":
+        frappe.throw("Confirm customer branding settings.",frappe.ValidationError)
+    values=drafts._validate(policy.branding,title,welcome,accent)
+    with probe._lock():
+        owner=c._active(c._get(c.CUSTOMER,customer))
+        frappe.db.set_value(c.CUSTOMER,owner.name,values)
+        frappe.db.commit()
+    return _branding_view(c._get(c.CUSTOMER,customer))
+
+
+@frappe.whitelist(methods=["GET"])
+def onboarding(membership):
+    probe._admin()
+    customer,company,member=_context(membership)
+    from . import entitlements
+    from .intelligence import portal_intake
+    scope={"customer":customer.name,"company_scope":company.name,"membership":member.name,"enabled":1}
+    folder_count=frappe.db.count(FOLDER,scope)
+    upload_count=frappe.db.count(FOLDER,{**scope,"allow_upload":1})
+    portal_ready=entitlements.scoped_available("connect.portal",customer.name,company.name)
+    documents_ready=entitlements.scoped_available("connect.documents",customer.name,company.name)
+    return {"steps":[{"label":"Customer and company assigned","ready":True},{"label":"Existing enabled user assigned","ready":True},
+        {"label":"At least one member folder","ready":folder_count>0},{"label":"Upload folder configured","ready":upload_count>0},
+        {"label":"Private storage and screening readiness flags","ready":portal_intake.ready(customer.name)},
+        {"label":"Portal entitlement","ready":bool(portal_ready)},{"label":"Document entitlement","ready":bool(documents_ready)}],
+        "folders":folder_count,"upload_folders":upload_count,"portal_access_verified":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def welcome_invitation(membership):
+    probe._admin()
+    customer,company,member=_context(membership)
+    return {"subject":"Welcome to Abenext Connect","body":drafts._validate(policy.welcome_draft,customer.customer_name,company.company_name),
+        "sent":False,"account_created":False}

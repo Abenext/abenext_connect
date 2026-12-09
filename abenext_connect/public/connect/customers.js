@@ -32,6 +32,8 @@
     el("grant-revoke").disabled=busy||!value("grant-select");
     for(const id of ["portal-folder-save","portal-folder-load","portal-folder-select"])el(id).disabled=busy||!value("member-select");
     el("portal-folder-place").disabled=busy||!value("member-select")||!value("grant-select");
+    for(const id of ["portal-onboard-load","portal-welcome-draft"])el(id).disabled=busy||!value("member-select");
+    for(const id of ["portal-brand-load","portal-brand-save"])el(id).disabled=busy||!value("customer-select");
     for(const id of ["portal-request-load","portal-monitor-load","portal-monitor-filter"])el(id).disabled=busy||!value("member-select");
     el("portal-request-create").disabled=busy||!value("member-select")||!value("portal-folder-select");
     el("portal-audit-load").disabled=busy||!value("member-select");el("portal-audit-prev").disabled=busy||!value("member-select")||auditStart===0;el("portal-audit-next").disabled=busy||!value("member-select")||auditNext===null;
@@ -83,7 +85,8 @@
     el("customer-detail-title").textContent=row.customer_name;
     el("customer-detail-code").textContent=row.customer_code+" · "+(row.enabled?"Active":"Disabled");
     screen("detail");
-    await refreshCompanies();await loadStorage();
+    el("portal-brand-title").value="";el("portal-brand-welcome").value="";el("portal-brand-accent").value="Abenext";el("portal-brand-status").textContent="";
+    await refreshCompanies();await loadStorage();await loadBranding();
   }
   async function backToList(){screen("list");el("customer-select").replaceChildren();await loadDirectory();}
   el("customer-new").addEventListener("click",()=>{el("customer-name").value="";el("customer-code").value="";screen("new");el("customer-name").focus();});
@@ -115,6 +118,7 @@
   async function refreshGrants(){
     const membership=value("member-select");
     resetPortalActivity();
+    el("portal-onboard-steps").replaceChildren();el("portal-welcome-copy").value="";el("portal-welcome-copy").hidden=true;el("portal-folder-category").value="";
     options("portal-folder-select",[],r=>r.folder_name);el("portal-folder-status").textContent="";el("portal-folder-name").value="";el("portal-folder-enabled").checked=true;el("portal-folder-upload").checked=false;
     options("grant-select",membership?await rpc("grants",{membership}):[],r=>r.draft.slice(0,12)+(r.enabled?" · Granted":" · Revoked"));
     options("grant-draft",[],r=>r.name);
@@ -177,12 +181,13 @@
   }));
   async function loadPortalFolders(selected=""){
     const rows=await rpc("folders",{membership:value("member-select")},false,portalBase);
-    options("portal-folder-select",rows,r=>r.folder_name+(r.enabled?"":" · Disabled"),selected);
+    options("portal-folder-select",rows,r=>r.folder_name+" · "+(r.portal_category||"General")+(r.enabled?"":" · Disabled"),selected);
+    fillFolderEditor();
     el("portal-folder-status").textContent=rows.length+" folders for selected member.";
   }
   el("portal-folder-load").addEventListener("click",()=>perform(()=>loadPortalFolders()));
   el("portal-folder-save").addEventListener("click",()=>perform(async()=>{
-    const row=await rpc("save_folder",{membership:value("member-select"),folder_name:value("portal-folder-name"),allow_upload:el("portal-folder-upload").checked,enabled:el("portal-folder-enabled").checked},true,portalBase);
+    const row=await rpc("save_folder",{membership:value("member-select"),folder_name:value("portal-folder-name"),category:value("portal-folder-category"),allow_upload:el("portal-folder-upload").checked,enabled:el("portal-folder-enabled").checked},true,portalBase);
     await loadPortalFolders(row.name);
   }));
   el("portal-folder-place").addEventListener("click",()=>perform(async()=>{
@@ -229,7 +234,32 @@
     for(const row of data.items){const tr=document.createElement("tr");for(const v of [row.filename,row.status,Math.ceil(row.size/1024)+" KiB",row.submitted_at,row.finished_at])cell(tr,v);host.append(tr);}
     monitorNext=data.next;el("portal-monitor-status").textContent=Object.entries(data.counts).map(([k,v])=>k+": "+v).join(" · ")+" | Page "+(Math.floor(start/25)+1);
   }
-  el("portal-folder-select").addEventListener("change",controls);
+  function fillFolderEditor(){
+    const option=el("portal-folder-select").selectedOptions[0];if(!option?.dataset.listFields)return;
+    const row=JSON.parse(option.dataset.listFields);
+    el("portal-folder-name").value=row.folder_name||"";el("portal-folder-category").value=row.portal_category||"General";
+    el("portal-folder-enabled").checked=row.enabled==="Active";el("portal-folder-upload").checked=Boolean(row.allow_upload);
+  }
+  el("portal-folder-select").addEventListener("change",()=>{fillFolderEditor();controls();});
+  async function loadBranding(){
+    const data=await rpc("branding_settings",{customer:value("customer-select")},false,portalBase);
+    el("portal-brand-title").value=data.title;el("portal-brand-welcome").value=data.welcome;el("portal-brand-accent").value=data.accent;
+  }
+  el("portal-brand-load").addEventListener("click",()=>perform(loadBranding));
+  el("portal-brand-save").addEventListener("click",()=>perform(async()=>{
+    if(!await window.ConnectUI.confirm("Save branding for this customer only?"))return;
+    await rpc("save_branding",{customer:value("customer-select"),title:value("portal-brand-title"),welcome:value("portal-brand-welcome"),accent:value("portal-brand-accent"),confirmation:"SAVE_CUSTOMER_PORTAL_BRANDING"},true,portalBase);
+    await loadBranding();el("portal-brand-status").textContent="Customer branding saved.";
+  }));
+  el("portal-onboard-load").addEventListener("click",()=>perform(async()=>{
+    const host=el("portal-onboard-steps");host.replaceChildren();
+    const data=await rpc("onboarding",{membership:value("member-select")},false,portalBase);
+    for(const step of data.steps){const li=document.createElement("li");li.textContent=(step.ready?"Configured: ":"Pending: ")+step.label;host.append(li);}
+  }));
+  el("portal-welcome-draft").addEventListener("click",()=>perform(async()=>{
+    const data=await rpc("welcome_invitation",{membership:value("member-select")},false,portalBase);
+    el("portal-welcome-copy").value="Subject: "+data.subject+"\n\n"+data.body;el("portal-welcome-copy").hidden=false;
+  }));
   el("portal-request-load").addEventListener("click",()=>perform(()=>loadRequests()));
   el("portal-request-prev").addEventListener("click",()=>perform(()=>loadRequests(Math.max(0,requestStart-25))));
   el("portal-request-next").addEventListener("click",()=>{if(requestNext!==null)perform(()=>loadRequests(requestNext));});
