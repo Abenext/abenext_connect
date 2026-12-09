@@ -5,7 +5,7 @@
   const storageBase="/api/method/abenext_connect.files.storage_api.";
   const portalBase="/api/method/abenext_connect.portal_admin.";
   const jobBase="/api/method/abenext_connect.sync.scheduler.";
-  let busy=false, directoryStart=0, directoryTotal=0, requestStart=0,requestNext=null,monitorStart=0,monitorNext=null;
+  let busy=false, directoryStart=0, directoryTotal=0, requestStart=0,requestNext=null,monitorStart=0,monitorNext=null,auditStart=0,auditNext=null;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
     let url=endpoint+method;
@@ -34,6 +34,8 @@
     el("portal-folder-place").disabled=busy||!value("member-select")||!value("grant-select");
     for(const id of ["portal-request-load","portal-monitor-load","portal-monitor-filter"])el(id).disabled=busy||!value("member-select");
     el("portal-request-create").disabled=busy||!value("member-select")||!value("portal-folder-select");
+    el("portal-audit-load").disabled=busy||!value("member-select");el("portal-audit-prev").disabled=busy||!value("member-select")||auditStart===0;el("portal-audit-next").disabled=busy||!value("member-select")||auditNext===null;
+    for(const id of ["portal-report-load","portal-report-csv","portal-report-xlsx"])el(id).disabled=busy||!value("customer-select")||!value("company-select");
     for(const [id,off] of [["portal-request-prev",requestStart===0],["portal-request-next",requestNext===null],["portal-monitor-prev",monitorStart===0],["portal-monitor-next",monitorNext===null]])el(id).disabled=busy||!value("member-select")||off;
   }
   async function perform(fn){if(busy)return;busy=true;const finish=window.ConnectUI.begin();controls();try{await fn();}catch(e){window.ConnectUI.notify(e.message);el("customer-status").textContent=e.message;}finally{finish();busy=false;controls();}}
@@ -189,7 +191,8 @@
     el("portal-folder-status").textContent="Grant placement saved.";
   }));
   function resetPortalActivity(){
-    requestStart=monitorStart=0;requestNext=monitorNext=null;
+    requestStart=monitorStart=auditStart=0;requestNext=monitorNext=auditNext=null;
+    el("portal-audit-rows").replaceChildren();el("portal-report-rows").replaceChildren();el("portal-audit-status").textContent="";el("portal-report-status").textContent="";el("portal-reminder-text").value="";el("portal-reminder").hidden=true;el("portal-request-due").value="";
     for(const id of ["portal-request-rows","portal-monitor-rows"])el(id).replaceChildren();
     el("portal-request-title").value="";
     el("portal-request-status").textContent="Select a member and load requests.";el("portal-monitor-status").textContent="Select a member and load submissions.";
@@ -201,12 +204,20 @@
     const membership=value("member-select");if(!membership)return;
     const data=await rpc("requests",{membership,start},false,portalBase);
     for(const row of data.items){
-      const tr=document.createElement("tr");for(const v of [row.title,row.status,row.requested_at,row.closed_at])cell(tr,v);
+      const tr=document.createElement("tr");for(const v of [row.title,row.overdue?"Overdue":row.status,row.due_date||"—",row.requested_at,row.closed_at])cell(tr,v);
       const td=cell(tr,"");if(row.status==="Open")for(const state of ["Completed","Cancelled"]){
         const button=document.createElement("button");button.type="button";button.textContent=state==="Completed"?"Complete":"Cancel";
         button.addEventListener("click",()=>perform(async()=>{if(!await window.ConnectUI.confirm("Mark this request "+state.toLowerCase()+"? This does not change any submission or screening state."))return;
           await rpc("close_request",{membership,request:row.name,status:state,confirmation:"CLOSE_PORTAL_DOCUMENT_REQUEST"},true,portalBase);await loadRequests(requestStart);
         }));td.append(button);
+      }
+      if(row.status==="Open"){
+        const due=document.createElement("input");due.type="date";due.value=row.due_date||"";due.setAttribute("aria-label","Due date for "+row.title);td.append(due);
+        const save=document.createElement("button");save.type="button";save.textContent="Save due date";save.addEventListener("click",()=>perform(async()=>{await rpc("set_due_date",{membership,request:row.name,due_date:due.value,confirmation:"UPDATE_PORTAL_REQUEST_DUE_DATE"},true,portalBase);await loadRequests(requestStart);}));td.append(save);
+        for(const channel of ["Email","WhatsApp"]){const b=document.createElement("button");b.type="button";b.textContent=channel+" draft";b.addEventListener("click",()=>perform(async()=>{
+          const data=await rpc("prepare_reminder",{membership,request:row.name,channel,confirmation:"PREPARE_PORTAL_REMINDER_ONLY"},true,portalBase);
+          el("portal-reminder-text").value=(channel==="Email"?"Subject: "+data.subject+"\n\n":"")+data.body;el("portal-reminder").hidden=false;
+        }));td.append(b);}
       }host.append(tr);
     }
     requestNext=data.next;el("portal-request-status").textContent=data.items.length?"Page "+(Math.floor(start/25)+1)+" · "+data.items.length+" requests":"No requests on this page.";
@@ -224,13 +235,35 @@
   el("portal-request-next").addEventListener("click",()=>{if(requestNext!==null)perform(()=>loadRequests(requestNext));});
   el("portal-request-create").addEventListener("click",()=>perform(async()=>{
     if(!await window.ConnectUI.confirm("Assign this document request to the selected member and folder?"))return;
-    const result=await rpc("create_request",{membership:value("member-select"),folder:value("portal-folder-select"),title:value("portal-request-title"),confirmation:"ASSIGN_PORTAL_DOCUMENT_REQUEST"},true,portalBase);
-    el("portal-request-title").value="";await loadRequests();el("portal-request-status").textContent=result.duplicate?"Request already exists · "+result.status:"Document request assigned.";
+    const result=await rpc("create_request",{membership:value("member-select"),folder:value("portal-folder-select"),title:value("portal-request-title"),due_date:value("portal-request-due"),confirmation:"ASSIGN_PORTAL_DOCUMENT_REQUEST"},true,portalBase);
+    el("portal-request-title").value="";el("portal-request-due").value="";await loadRequests();el("portal-request-status").textContent=result.duplicate?"Request already exists · "+result.status:"Document request assigned.";
   }));
   el("portal-monitor-load").addEventListener("click",()=>perform(()=>loadMonitor()));
   el("portal-monitor-filter").addEventListener("change",()=>perform(()=>loadMonitor()));
   el("portal-monitor-prev").addEventListener("click",()=>perform(()=>loadMonitor(Math.max(0,monitorStart-25))));
   el("portal-monitor-next").addEventListener("click",()=>{if(monitorNext!==null)perform(()=>loadMonitor(monitorNext));});
+  async function loadAudit(start=0){
+    const host=el("portal-audit-rows");host.replaceChildren();auditStart=start;auditNext=null;
+    const data=await rpc("audit",{membership:value("member-select"),start},false,portalBase);
+    for(const row of data.items){const tr=document.createElement("tr");for(const v of [row.action,row.request.slice(0,12),row.detail,row.actor,row.at])cell(tr,v);host.append(tr);}
+    auditNext=data.next;el("portal-audit-status").textContent="Page "+(Math.floor(start/25)+1)+" · "+data.items.length+" events";
+  }
+  el("portal-audit-load").addEventListener("click",()=>perform(()=>loadAudit()));
+  el("portal-audit-prev").addEventListener("click",()=>perform(()=>loadAudit(Math.max(0,auditStart-25))));
+  el("portal-audit-next").addEventListener("click",()=>{if(auditNext!==null)perform(()=>loadAudit(auditNext));});
+  const reportArgs=()=>({customer:value("customer-select"),company_scope:value("company-select"),status:value("portal-monitor-filter")});
+  el("portal-report-load").addEventListener("click",()=>perform(async()=>{
+    const host=el("portal-report-rows");host.replaceChildren();
+    const data=await rpc("submission_report",{...reportArgs(),format:"preview"},false,portalBase);
+    for(const row of data.items){const tr=document.createElement("tr");for(const v of row)cell(tr,v);host.append(tr);}
+    el("portal-report-status").textContent=data.customer+" · "+data.company+" · "+data.count+(data.limited?"+":"")+" records (first 25 shown)";
+  }));
+  for(const format of ["csv","xlsx"])el("portal-report-"+format).addEventListener("click",()=>perform(async()=>{
+    const url=portalBase+"submission_report?"+new URLSearchParams({...reportArgs(),format});
+    const response=await window.ConnectUI.request(url,{credentials:"same-origin",cache:"no-store",redirect:"error"});
+    if(!response.ok||!(response.headers.get("Content-Disposition")||"").includes("attachment"))throw Error("Export unavailable. Check access or narrow status filter.");
+    const blob=await response.blob();const href=URL.createObjectURL(blob);const a=document.createElement("a");a.href=href;a.download="portal-submissions."+format;a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
+  }));
   async function loadJobs(){
     const company_scope=value("company-select");
     el("job-state").textContent="";el("job-history").replaceChildren();el("job-frequency").value="Manual";el("job-requested").checked=false;

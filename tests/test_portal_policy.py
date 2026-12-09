@@ -130,3 +130,17 @@ class PortalTests(unittest.TestCase):
             self.assertIn("probe._admin()",admin.split("def "+fn+"(",1)[1].split("def ",1)[0])
         self.assertIn('"configuration_revision":str(',admin)
         self.assertIn("policy.request_transition",admin)
+
+    def test_due_and_export_safety(self):
+        self.assertEqual(p.due_date("2026-12-09"),"2026-12-09")
+        self.assertEqual(p.due_date(""),"")
+        for value in ("2026-02-30","20261209",42):
+            with self.assertRaises(ValueError):p.due_date(value)
+        self.assertTrue(p.overdue("Open","2026-12-08","2026-12-09"))
+        self.assertFalse(p.overdue("Open","2026-12-09","2026-12-09"))
+        self.assertFalse(p.overdue("Completed","2026-12-08","2026-12-09"))
+        self.assertEqual(p.export_cell(" =1+1"),"' =1+1")
+        self.assertEqual(p.export_cell("invoice.pdf"),"invoice.pdf")
+        self.assertEqual(p.export_cell(12),12)
+        self.assertIn("due 2026-12-09",p.reminder_text("Bank statement","2026-12-09","Email"))
+        with self.assertRaises(ValueError):p.reminder_text("Test","","SMS")

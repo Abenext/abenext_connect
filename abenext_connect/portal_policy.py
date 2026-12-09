@@ -55,3 +55,40 @@ def request_transition(current,target):
     if current!="Open" or target not in ("Completed","Cancelled"):
         raise ValueError("Only an open request can be completed or cancelled")
     return target
+
+
+def due_date(value):
+    from datetime import date
+    if value in (None,""):
+        return ""
+    if not isinstance(value,str) or len(value)!=10:
+        raise ValueError("Use a valid due date (YYYY-MM-DD)")
+    try:
+        parsed=date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("Use a valid due date (YYYY-MM-DD)") from None
+    if parsed.isoformat()!=value:
+        raise ValueError("Use a valid due date (YYYY-MM-DD)")
+    return value
+
+
+def overdue(status,due,today):
+    return bool(status=="Open" and due and str(due)<str(today))
+
+
+def export_cell(value):
+    # Prevent spreadsheet formula injection, including leading whitespace/control characters.
+    if isinstance(value,(int,float)) and not isinstance(value,bool):
+        return value
+    text=str(value if value is not None else "")
+    if text.lstrip().startswith(("=","+","-","@")) or text.startswith(("\t","\r","\n")):
+        return "'"+text
+    return text
+
+
+def reminder_text(title,due,channel):
+    if channel not in ("Email","WhatsApp"):
+        raise ValueError("Select Email or WhatsApp")
+    title=request_title(title)
+    due=due_date(due)
+    return "Please sign in to your Abenext Connect customer portal to submit the requested document: "+title+(" (due "+due+")" if due else "")+". Thank you."

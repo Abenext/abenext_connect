@@ -14,6 +14,7 @@
     "recipient",
     "folder",
     "request_title",
+    "due_date",
     "status",
     "requested_by",
     "requested_at",
@@ -117,6 +118,12 @@
       "fieldname": "closed_at",
       "label": "Closed at",
       "fieldtype": "Datetime",
+      "read_only": 1
+    },
+    {
+      "fieldname": "due_date",
+      "label": "Due date",
+      "fieldtype": "Date",
       "read_only": 1
     }
   ],

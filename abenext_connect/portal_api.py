@@ -231,13 +231,14 @@ def activity(membership):
     request_filters={**scope,"folder":["in",list(allowed)]}
     requests=[]
     if allowed:
-        rows=frappe.get_all(admin.REQUEST,filters=request_filters,fields=["name","folder","request_title","status","requested_at","closed_at"],
+        rows=frappe.get_all(admin.REQUEST,filters=request_filters,fields=["name","folder","request_title","status","requested_at","closed_at","due_date"],
             order_by="modified desc,name desc",limit_page_length=26)
-        open_rows=frappe.get_all(admin.REQUEST,filters={**request_filters,"status":"Open"},fields=["name","folder","request_title","status","requested_at","closed_at"],
+        open_rows=frappe.get_all(admin.REQUEST,filters={**request_filters,"status":"Open"},fields=["name","folder","request_title","status","requested_at","closed_at","due_date"],
             order_by="creation desc,name desc",limit_page_length=26)
         for r in open_rows[:25]:
             requests.append({"title":r.request_title,"folder":r.folder,"folder_name":allowed[r.folder].folder_name,
-                "status":r.status,"at":str(r.requested_at),"can_upload":bool(allowed[r.folder].allow_upload and _upload_ready(customer))})
+                "status":r.status,"at":str(r.requested_at),"due_date":str(r.due_date or ""),
+                "overdue":policy.overdue(r.status,r.due_date,frappe.utils.nowdate()),"can_upload":bool(allowed[r.folder].allow_upload and _upload_ready(customer))})
     else:
         rows=[];open_rows=[]
     events=[{"title":r.request_title,"kind":"Document request","status":r.status,"at":str(r.closed_at or r.requested_at),

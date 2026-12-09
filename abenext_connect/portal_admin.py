@@ -75,19 +75,21 @@ def _request_scope(customer,company,member):
 
 
 def _request_rows(scope,start=0):
-    rows=frappe.get_all(REQUEST,filters=scope,fields=["name","folder","request_title","status","requested_at","closed_at"],
+    rows=frappe.get_all(REQUEST,filters=scope,fields=["name","folder","request_title","status","requested_at","closed_at","due_date"],
         order_by="creation desc,name desc",limit_start=start,limit_page_length=PAGE+1)
     return {"items":[{"name":r.name,"folder":r.folder,"title":r.request_title,"status":r.status,
-        "requested_at":str(r.requested_at),"closed_at":str(r.closed_at) if r.closed_at else ""} for r in rows[:PAGE]],
+        "requested_at":str(r.requested_at),"closed_at":str(r.closed_at) if r.closed_at else "",
+        "due_date":str(r.due_date or ""),"overdue":policy.overdue(r.status,r.due_date,frappe.utils.nowdate())} for r in rows[:PAGE]],
         "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
 
 
 @frappe.whitelist(methods=["POST"])
-def create_request(membership,folder,title,confirmation):
+def create_request(membership,folder,title,confirmation,due_date=""):
     probe._admin()
     if confirmation!="ASSIGN_PORTAL_DOCUMENT_REQUEST":
         frappe.throw("Confirm document request assignment.",frappe.ValidationError)
     title=drafts._validate(policy.request_title,title)
+    due_date=drafts._validate(policy.due_date,due_date)
     with probe._lock():
         customer,company,member=_context(membership)
         record=c._get(FOLDER,folder)
@@ -103,7 +105,8 @@ def create_request(membership,folder,title,confirmation):
         if frappe.db.count(REQUEST,{**scope,"status":"Open"})>=100:
             frappe.throw("Open request limit reached for this member.",frappe.ValidationError)
         c._insert(REQUEST,name,{**scope,"folder":record.name,"request_title":title,"status":"Open",
-            "requested_by":frappe.session.user,"requested_at":frappe.utils.now_datetime()})
+            "requested_by":frappe.session.user,"requested_at":frappe.utils.now_datetime(),"due_date":due_date or None})
+        _audit(scope,name,"Request assigned",due_date or "")
         frappe.db.commit()
         return {"name":name,"status":"Open","duplicate":False}
 
@@ -128,6 +131,7 @@ def close_request(membership,request,status,confirmation):
             frappe.throw("Request scope differs.",frappe.PermissionError)
         status=drafts._validate(policy.request_transition,row.status,status)
         frappe.db.set_value(REQUEST,row.name,{"status":status,"closed_by":frappe.session.user,"closed_at":frappe.utils.now_datetime()})
+        _audit(scope,row.name,"Request "+status.lower(),"")
         frappe.db.commit()
     return {"name":row.name,"status":status}
 
@@ -150,3 +154,103 @@ def monitor_submissions(membership,start=0,status="All"):
         "items":[{"name":r.name,"filename":r.filename,"folder":r.folder,"status":r.status,"size":r.byte_count,
         "submitted_at":str(r.submitted_at),"finished_at":str(r.finished_at) if r.finished_at else ""} for r in rows[:PAGE]],
         "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
+
+
+AUDIT="Abenext Connect Portal Audit"
+
+
+def _audit(scope,request,action,detail):
+    import secrets
+    name=c.rules.key("portal-audit",request,secrets.token_hex(16))
+    c._insert(AUDIT,name,{**scope,"request":request,"action":action,"detail":detail,
+        "actor":frappe.session.user,"event_at":frappe.utils.now_datetime()})
+
+
+def _open_request(membership,request):
+    customer,company,member=_context(membership)
+    scope=_request_scope(customer,company,member)
+    row=c._get(REQUEST,request)
+    if any(row.get(k)!=v for k,v in scope.items()) or row.status!="Open":
+        frappe.throw("Open request scope differs.",frappe.PermissionError)
+    folder=c._get(FOLDER,row.folder)
+    if not policy.folder_allowed(folder.as_dict(),customer.as_dict(),company.as_dict(),member.as_dict(),upload=True):
+        frappe.throw("Request folder is not available.",frappe.PermissionError)
+    return scope,row
+
+
+@frappe.whitelist(methods=["POST"])
+def set_due_date(membership,request,due_date,confirmation):
+    probe._admin()
+    if confirmation!="UPDATE_PORTAL_REQUEST_DUE_DATE":
+        frappe.throw("Confirm due date change.",frappe.ValidationError)
+    due=drafts._validate(policy.due_date,due_date)
+    with probe._lock():
+        scope,row=_open_request(membership,request)
+        before=str(row.due_date or "")
+        if before!=due:
+            frappe.db.set_value(REQUEST,row.name,"due_date",due or None)
+            _audit(scope,row.name,"Due date changed",(before or "None")+" -> "+(due or "None"))
+            frappe.db.commit()
+    return {"due_date":due}
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare_reminder(membership,request,channel,confirmation):
+    probe._admin()
+    if confirmation!="PREPARE_PORTAL_REMINDER_ONLY":
+        frappe.throw("Confirm reminder preparation only.",frappe.ValidationError)
+    with probe._lock():
+        scope,row=_open_request(membership,request)
+        body=drafts._validate(policy.reminder_text,row.request_title,str(row.due_date or ""),channel)
+        # No recipient address inferred, provider call, dispatch, or delivery claim.
+        _audit(scope,row.name,channel+" reminder prepared","Draft only; not sent")
+        frappe.db.commit()
+    return {"subject":"Abenext Connect document request","body":body,"channel":channel,"sent":False}
+
+
+@frappe.whitelist(methods=["GET"])
+def audit(membership,start=0):
+    probe._admin()
+    customer,company,member=_context(membership)
+    scope=_request_scope(customer,company,member)
+    start=drafts._validate(policy.offset,start)
+    rows=frappe.get_all(AUDIT,filters=scope,fields=["request","action","detail","actor","event_at"],
+        order_by="creation desc,name desc",limit_start=start,limit_page_length=PAGE+1)
+    return {"items":[{"request":r.request,"action":r.action,"detail":r.detail,"actor":r.actor,"at":str(r.event_at)} for r in rows[:PAGE]],
+        "next":start+PAGE if len(rows)>PAGE and start+PAGE<=10000 else None}
+
+
+@frappe.whitelist(methods=["GET"])
+def submission_report(customer,company_scope,status="All",format="preview"):
+    probe._admin()
+    owner=c._active(c._get(c.CUSTOMER,customer))
+    company=c._active(c._get(c.COMPANY,company_scope))
+    if company.customer!=owner.name:
+        frappe.throw("Company does not belong to selected customer.",frappe.PermissionError)
+    if status not in ("All",)+policy.INTAKE_STATES or format not in ("preview","csv","xlsx"):
+        frappe.throw("Invalid report filters.",frappe.ValidationError)
+    from .intelligence import portal_intake
+    scope={"customer":owner.name,"company_scope":company.name,"configuration":company.configuration,
+        "configuration_revision":str(frappe.db.get_value(probe.DOCTYPE,company.configuration,"modified"))}
+    if status!="All":scope["status"]=status
+    rows=frappe.get_all(portal_intake.DOCTYPE,filters=scope,
+        fields=["filename","submitted_by","status","byte_count","submitted_at","finished_at"],order_by="creation desc,name desc",limit_page_length=1001)
+    data=[[r.filename,r.submitted_by,r.status,r.byte_count,str(r.submitted_at),str(r.finished_at or "")] for r in rows[:1000]]
+    if format=="preview":
+        return {"customer":owner.customer_name,"company":company.company_name,"count":len(data),"limited":len(rows)>1000,"items":data[:25]}
+    if len(rows)>1000:
+        frappe.throw("Report exceeds 1000 records. Narrow the status filter before exporting.",frappe.ValidationError)
+    header=["Customer","Company","Document","Submitted by","Status","Bytes","Submitted at","Finished at"]
+    table=[header]+[[policy.export_cell(v) for v in [owner.customer_name,company.company_name,*r]] for r in data]
+    from werkzeug.wrappers import Response
+    if format=="csv":
+        import csv
+        from io import StringIO
+        output=StringIO(newline="")
+        csv.writer(output).writerows(table)
+        raw=output.getvalue().encode("utf-8-sig");mime="text/csv; charset=utf-8"
+    else:
+        from frappe.utils.xlsxutils import make_xlsx
+        raw=make_xlsx(table,"Submissions").getvalue();mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(raw,content_type=mime,headers={"Content-Disposition":'attachment; filename="portal-submissions.'+format+'"',
+        "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})

@@ -70,7 +70,7 @@
   }
   async function loadActivity(){
     const data=await rpc("activity",{membership:membership()});
-    const render=(id,items,empty)=>{const host=el(id);host.replaceChildren();for(const row of items){const line=textNode("p",row.title+" · "+row.folder_name+" · "+(row.kind?row.kind+" · ":"")+row.status+" · "+row.at);if(folderButtons.has(row.folder)){const b=textNode("button",row.can_upload?"Open upload folder":"Open folder");b.type="button";b.addEventListener("click",()=>{if(!busy)folderButtons.get(row.folder)?.click();});line.append(document.createTextNode(" "),b);}host.append(line);}if(!items.length)host.append(textNode("p",empty));};
+    const render=(id,items,empty)=>{const host=el(id);host.replaceChildren();for(const row of items){const line=textNode("p",row.title+" · "+row.folder_name+" · "+(row.kind?row.kind+" · ":"")+(row.overdue?"Overdue":row.status)+(row.due_date?" · Due "+row.due_date:"")+" · "+row.at);if(folderButtons.has(row.folder)){const b=textNode("button",row.can_upload?"Open upload folder":"Open folder");b.type="button";b.addEventListener("click",()=>{if(!busy)folderButtons.get(row.folder)?.click();});line.append(document.createTextNode(" "),b);}host.append(line);}if(!items.length)host.append(textNode("p",empty));};
     render("client-request-list",data.requests,"No open document requests.");render("client-activity-list",data.activity,"No recent activity.");
     el("client-activity-note").textContent="Current configuration · latest record states, not a full audit log."+(data.limited?" More records may exist.":"");
   }
