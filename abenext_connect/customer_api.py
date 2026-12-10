@@ -43,18 +43,35 @@ def _insert(doctype,name,values):
 
 
 @frappe.whitelist(methods=["POST"])
-def create_customer(customer_name, customer_code):
+def create_customer(customer_name, customer_code, mobile_number=None):
     probe._admin()
     customer_name=drafts._validate(rules.label,customer_name)
     customer_code=drafts._validate(rules.code,customer_code)
+    mobile_number=drafts._validate(rules.mobile_number,mobile_number)
     name=rules.key("customer",customer_code)
     with probe._lock():
         if frappe.db.exists(CUSTOMER,name):
             frappe.throw("Customer code already exists.",frappe.ValidationError)
-        _insert(CUSTOMER,name,{"customer_name":customer_name,"customer_code":customer_code,"enabled":1,
+        _insert(CUSTOMER,name,{"customer_name":customer_name,"customer_code":customer_code,"mobile_number":mobile_number,"enabled":1,
                 "registered_by":frappe.session.user,"registered_at":now_datetime()})
         frappe.db.commit()
-    return {"name":name,"customer_name":customer_name,"customer_code":customer_code}
+    return {"name":name,"customer_name":customer_name,"customer_code":customer_code,"mobile_number":mobile_number}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_customer_mobile(customer,mobile_number,expected_modified,confirmation=None):
+    probe._admin()
+    if confirmation!="SAVE_CUSTOMER_MOBILE":
+        frappe.throw("Confirm the customer mobile update.")
+    value=drafts._validate(rules.mobile_number,mobile_number)
+    with probe._lock():
+        owner=_active(_get(CUSTOMER,customer))
+        current=frappe.db.get_value(CUSTOMER,owner.name,["modified","enabled"],as_dict=True,for_update=True)
+        if not current or not current.enabled or str(current.modified)!=str(expected_modified):
+            return {"saved":False,"reason":"Customer changed. Reload before saving."}
+        frappe.db.set_value(CUSTOMER,owner.name,"mobile_number",value)
+        frappe.db.commit()
+        return {"saved":True,"mobile_number":value,"modified":str(frappe.db.get_value(CUSTOMER,owner.name,"modified"))}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -93,7 +110,7 @@ def customer_list(search="",start=0,page_size=25,status="All",sort="name_asc",co
         params["code"]=code.strip().lower()
     where=" WHERE "+" AND ".join(conditions) if conditions else ""
     total=frappe.db.sql("SELECT COUNT(*) FROM `tabAbenext Connect Customer`"+where,params)[0][0]
-    rows=frappe.db.sql("SELECT name, customer_name, customer_code, enabled, modified FROM `tabAbenext Connect Customer`"+where+
+    rows=frappe.db.sql("SELECT name, customer_name, customer_code, mobile_number, enabled, modified FROM `tabAbenext Connect Customer`"+where+
         " ORDER BY "+orders[sort]+" LIMIT %(page_size)s OFFSET %(start)s",
         {**params,"page_size":page_size,"start":start},as_dict=True)
     return {"rows":rows,"total":total,"start":start,"page_size":page_size}
