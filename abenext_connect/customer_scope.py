@@ -24,6 +24,14 @@ def code(value):
     return value
 
 
+def mobile_number(value):
+    if value in (None,""):
+        return ""
+    if not isinstance(value,str) or not re.fullmatch(r"\+[1-9][0-9]{7,14}",value):
+        raise ValueError("Enter an international mobile number in E.164 format.")
+    return value
+
+
 def allows_document(actor, customer, company, membership, grant, draft, current_revision, user_enabled):
     if not actor or actor in ("Guest","Administrator") or not user_enabled:
         return False
