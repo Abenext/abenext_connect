@@ -5,6 +5,7 @@
   const storageBase="/api/method/abenext_connect.files.storage_api.";
   const portalBase="/api/method/abenext_connect.portal_admin.";
   const jobBase="/api/method/abenext_connect.sync.scheduler.";
+  let selectedCustomer=null;
   let busy=false, directoryStart=0, directoryTotal=0, requestStart=0,requestNext=null,monitorStart=0,monitorNext=null,auditStart=0,auditNext=null;
   async function rpc(method,data={},post=false,endpoint=base){
     const opts={method:post?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}};
@@ -23,6 +24,7 @@
     for(const node of app.querySelectorAll("button,input,select"))node.disabled=busy;
     el("customer-prev").disabled=busy||directoryStart===0;
     el("customer-next").disabled=busy||directoryStart+Number(value("customer-page-size"))>=directoryTotal;
+    el("customer-mobile-save").disabled=busy||!selectedCustomer?.enabled;
     el("storage-save").disabled=busy||!value("customer-select");
     el("company-bind").disabled=busy||!value("customer-select")||!value("company-config");
     for(const id of ["job-save","job-refresh","job-integration","job-frequency","job-requested"])el(id).disabled=busy||!value("company-select");
@@ -81,6 +83,7 @@
     customerListSettings.apply();
   }
   async function openCustomer(row){
+    selectedCustomer={...row};el("customer-detail-mobile").value=row.mobile_number||"";el("customer-mobile-status").textContent="";
     options("customer-select",[row],r=>r.customer_name,row.name);
     el("customer-detail-title").textContent=row.customer_name;
     el("customer-detail-code").textContent=row.customer_code+" · "+(row.enabled?"Active":"Disabled");
@@ -88,8 +91,8 @@
     el("portal-brand-title").value="";el("portal-brand-welcome").value="";el("portal-brand-accent").value="Abenext";el("portal-brand-status").textContent="";
     await refreshCompanies();await loadStorage();await loadBranding();
   }
-  async function backToList(){screen("list");el("customer-select").replaceChildren();await loadDirectory();}
-  el("customer-new").addEventListener("click",()=>{el("customer-name").value="";el("customer-code").value="";screen("new");el("customer-name").focus();});
+  async function backToList(){selectedCustomer=null;screen("list");el("customer-select").replaceChildren();await loadDirectory();}
+  el("customer-new").addEventListener("click",()=>{el("customer-name").value="";el("customer-code").value="";el("customer-mobile").value="";screen("new");el("customer-name").focus();});
   el("customer-cancel").addEventListener("click",()=>perform(backToList));
   el("customer-back").addEventListener("click",()=>perform(backToList));
   function search(){return perform(async()=>{directoryStart=0;await loadDirectory();});}
@@ -157,8 +160,15 @@
   el("company-select").addEventListener("change",()=>perform(async()=>{await refreshMembers();await readiness();await loadJobs();}));
   el("member-select").addEventListener("change",()=>perform(refreshGrants));
   el("grant-draft").addEventListener("change",controls);el("grant-select").addEventListener("change",controls);el("company-config").addEventListener("change",controls);
+  el("customer-mobile-save").addEventListener("click",()=>perform(async()=>{
+    if(!selectedCustomer?.enabled)return;
+    const result=await rpc("set_customer_mobile",{customer:selectedCustomer.name,mobile_number:value("customer-detail-mobile").trim(),expected_modified:selectedCustomer.modified,confirmation:"SAVE_CUSTOMER_MOBILE"},true);
+    if(!result.saved)throw Error(result.reason||"Mobile save unconfirmed.");
+    selectedCustomer={...selectedCustomer,mobile_number:result.mobile_number,modified:result.modified};
+    el("customer-mobile-status").textContent="Mobile saved. Existing call approvals are not changed.";
+  }));
   el("customer-create").addEventListener("click",()=>perform(async()=>{
-    const row=await rpc("create_customer",{customer_name:value("customer-name"),customer_code:value("customer-code")},true);
+    const row=await rpc("create_customer",{customer_name:value("customer-name"),customer_code:value("customer-code"),mobile_number:value("customer-mobile").trim()},true);
     el("customer-name").value="";el("customer-code").value="";el("customer-search").value="";el("customer-filter").value="All";directoryStart=0;await backToList();el("customer-status").textContent="Customer registered.";
   }));
   el("company-bind").addEventListener("click",()=>perform(async()=>{
