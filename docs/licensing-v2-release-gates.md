@@ -1,0 +1,14 @@
+# Connect v2 release acceptance — review branch
+
+## Implemented in Connect
+Approved registry, signed activation/refresh/offline state, single guard, local read-only routes, durable operation IDs, usage grants, grant renewal only before dispatch, settlement and provider adapters. Offline CI includes the official fixture verifier and application tests. The central server owns licensing, usage and reconciliation; no new local billing system.
+
+## Must be verified before merging or deploying
+- Central server: the current develop api_v2.py _grant checks registered product actions and compute_state, but does not visibly compare the supplied scope_digest to an authorized installation scope list or check per-plan feature membership before issuance. Confirm/fix with Server owner against contract section 7; no client bypass or replacement server.
+- On a disposable Frappe v15 site, exercise activation with a non-production code issued by a deployed staging v2 server. Verify active/grace/read-only transitions, request aliases, document hooks, ACL, scheduler/worker pauses and existing authorized downloads. Do not use abenext.com production activation.
+- Use dedicated provider sandbox accounts, verify exact scope and consent, grant expiry immediately before operation, accepted/rejected results, dropped response, process restart, no duplicate external write, and settlement retry after expiry.
+- Signed opt-out and in-flight delivery reconciliation on expiry require provider-side acceptance. Do not enable live send until verified.
+- Central AI task endpoint is not available in the reviewed server; leave external AI disabled. Do not route to v1.
+- Review the registry approval, central scope policy, production configuration and staging results before release. Production main remains unchanged.
+
+No live test or deployment was performed by this change. Offline test doubles exercise the actual client journal but do not substitute for Frappe/provider acceptance.

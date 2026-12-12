@@ -136,8 +136,7 @@ _register(WRITES,"files.sharefile_api","connect.files","configure connect mappin
 _register(WRITES,"files.sharefile_import_api","connect.files","import_file")
 _register(WRITES,"files.scheduled_export","connect.automation","request cancel")
 SHAREFILE_CALLBACK="abenext_connect.files.sharefile_api.callback"
-# Existing authorized Online connection only; OAuth exchange, external posting
-# and scheduled sync remain blocked until their separate adapters are audited.
+# Online external methods retain their own scope, approval and grant fences.
 _register(WRITES,"finance.online_api","connect.finance","configure connect disconnect begin_capture capture_page")
 _register(WRITES,"finance.online_master_preflight_api","connect.finance","prepare")
 _register(WRITES,"finance.statement_check_api","connect.finance","check_online")

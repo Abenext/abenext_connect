@@ -83,17 +83,23 @@ def reserve(*,customer,company_scope,feature,action,operation_id,payload,units=0
         if (record.operation_json!=frozen or record.customer!=customer or record.company_scope!=company_scope
                 or record.installation_id!=doc.installation_id or not policy.can_reserve(record.state)):
             raise client.ClientError("Existing operation requires reconciliation; no repeat")
-        # Always request centrally on an explicit attempt. This renews an
-        # expired RESERVED grant with the original operation ID, not a new ID.
-        reply=service.signed("grant",op)
-        envelope=reply["grant"]
-        p=_verify(service.row(),op,envelope)
-        if record.grant_id and (record.grant_id!=p["grant_id"] or record.reservation_id!=p["reservation_id"]):
-            raise client.ClientError("Central reservation identity changed")
-        frappe.db.set_value(DOCTYPE,name,{"state":"Reserved","grant_id":p["grant_id"],"reservation_id":p["reservation_id"],
-            "grant_json":json.dumps(envelope),"expires_epoch":str(p["expires_at"])})
-        frappe.db.commit()
-        return name
+        return _request_reserved(record,op)
+
+
+def _request_reserved(record,op):
+    """Caller holds the installation lock; only never-started records."""
+    if not policy.can_reserve(record.state):raise client.ClientError("Operation already started")
+    # Always request centrally on an explicit attempt. This renews an
+    # expired RESERVED grant with the original operation ID, not a new ID.
+    reply=service.signed("grant",op)
+    envelope=reply["grant"]
+    p=_verify(service.row(),op,envelope)
+    if record.grant_id and (record.grant_id!=p["grant_id"] or record.reservation_id!=p["reservation_id"]):
+        raise client.ClientError("Central reservation identity changed")
+    frappe.db.set_value(DOCTYPE,record.name,{"state":"Reserved","grant_id":p["grant_id"],"reservation_id":p["reservation_id"],
+        "grant_json":json.dumps(envelope),"expires_epoch":str(p["expires_at"])})
+    frappe.db.commit()
+    return record.name
 
 
 def begin(name,*,customer,company_scope,feature,action,operation_id,payload,units=0):
@@ -106,14 +112,25 @@ def begin(name,*,customer,company_scope,feature,action,operation_id,payload,unit
                 or record.customer!=customer or record.company_scope!=company_scope
                 or record.operation_json!=canonical(op).decode() or name!=_key(doc.licence_id,operation_id)):
             raise client.ClientError("Operation is not dispatchable")
+        # A delay between reserve and begin can expire an otherwise unused
+        # grant. Renew the same operation/reservation under the same lock.
+        if int(record.expires_epoch or 0)<=int(time.time()):
+            _active(feature)
+            _request_reserved(record,op)
+            doc=service.row();record=_load(name)
         p=_verify(doc,op,json.loads(record.grant_json))
         if p["grant_id"]!=record.grant_id or p["reservation_id"]!=record.reservation_id:
             raise client.ClientError("Reservation mismatch")
         frappe.db.set_value(DOCTYPE,name,{"state":"Started","started_epoch":str(int(time.time()))})
         frappe.db.commit()
-    # Check again after committing the fence. If this fails, do not dispatch;
-    # a conservative unknown can later be reconciled without repeating.
-    _verify(service.row(),op,json.loads(record.grant_json))
+    # No provider call has happened yet. If the post-commit check fails,
+    # release only this provably unused grant. Never renew a Started record.
+    try:
+        _verify(service.row(),op,json.loads(record.grant_json))
+    except Exception:
+        try:finish(name,"unused")
+        except Exception:frappe.db.rollback()
+        raise
     return p
 
 
