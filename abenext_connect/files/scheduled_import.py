@@ -7,8 +7,8 @@ No remote mutation, recursive traversal or overwrite.
 """
 import base64
 import frappe
+from abenext_connect.licensing_v2 import guard
 from frappe.utils import now_datetime
-from abenext_connect import entitlements
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import draft_api as drafts, draft_policy
 from abenext_connect.intelligence.approval_policy import fingerprint
@@ -30,7 +30,7 @@ def _allowed(owner,company,cfg,conn,schedule):
         or saved.scope_key!=imports._scope(conn) or saved.frequency!=schedule.frequency):
         raise ValueError("ShareFile import policy changed")
     for feature in ("connect.files","connect.documents","connect.automation"):
-        entitlements.require_scoped(feature,owner.name,company.name)
+        guard.require_scope(feature,owner.name,company.name)
     settings=storage._policy(owner.name)
     if not (settings and settings.enabled and storage._operator_ready()
         and frappe.conf.get("abenext_connect_sharefile_download_enabled") is True

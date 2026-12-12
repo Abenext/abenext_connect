@@ -1,7 +1,7 @@
 """Durable read-only jobs. No impersonation, financial writes or file transfers.
 
-Current central entitlement adapter denies every schedule. A tenant-scoped
-approved contract and operator worker verification are required to activate.
+Central entitlements, exact company scope and operator worker verification
+are required. Every provider page has a durable grant fence.
 """
 import hashlib
 import json
@@ -9,7 +9,8 @@ import secrets
 import time
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c, entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard, usage
 from abenext_connect.customer_scope import key
 from abenext_connect.finance import desktop_probe as probe, online_api as online, online_protocol as q
 from abenext_connect.files import sharefile_api as sf, sharefile_import_api as imports, sharefile_protocol as protocol
@@ -32,11 +33,12 @@ def _operator():
     return frappe.conf.get("abenext_connect_read_scheduler_verified") is True
 
 
-def _entitled(integration):
-    # Do not replace with local flags or site-wide grants. Future adapter
-    # must independently authorize this specific customer and company.
-    a=entitlements.UnconfiguredEntitlements()
-    return a.allows("connect.automation") and a.allows(p.INTEGRATIONS[integration])
+def _entitled(integration,customer=None,company_scope=None):
+    features=("connect.automation",p.INTEGRATIONS[integration])
+    if customer is None and company_scope is None:
+        # Coarse prefilter only, never a dispatch authorization.
+        return all(guard.allowed(k) for k in features)
+    return all(guard.scoped_available(k,customer,company_scope) for k in features)
 
 
 def _scope(company_scope,integration):
@@ -66,7 +68,7 @@ def _current(row):
 
 
 def _view(row):
-    active=bool(row.requested and _operator() and _entitled(row.integration))
+    active=bool(row.requested and _operator() and _entitled(row.integration,row.customer,row.company_scope))
     return {"name":row.name,"integration":row.integration,"frequency":row.frequency,
         "requested":bool(row.requested),"effective_enabled":active,"state":row.state,
         "next_due_epoch":_epoch(row.next_due) if active else None,"last_run":row.last_run or ""}
@@ -77,7 +79,7 @@ def schedules(company_scope):
     probe._admin()
     company=c._get(c.COMPANY,company_scope)
     rows=frappe.get_all(SCHEDULE,filters={"customer":company.customer,"company_scope":company.name},
-        fields=["name","integration","frequency","requested","state","next_due","last_run"],limit_page_length=2)
+        fields=["name","customer","company_scope","integration","frequency","requested","state","next_due","last_run"],limit_page_length=2)
     return [_view(r) for r in rows]
 
 
@@ -96,7 +98,7 @@ def configure(company_scope,integration,frequency,requested):
             "configuration_revision":str(cfg.modified),"integration":integration,"mapping_digest":digest,
             "frequency":frequency,"requested":int(requested),"generation":secrets.token_hex(16),
             "next_due":str(p.next_slot(_now(),frequency)) if requested else "",
-            "state":"Requested; activation blocked" if requested and not (_operator() and _entitled(integration)) else "Requested" if requested else "Disabled",
+            "state":"Requested; activation blocked" if requested and not (_operator() and _entitled(integration,owner.name,company.name)) else "Requested" if requested else "Disabled",
             "changed_by":frappe.session.user,"changed_at":now_datetime()}
         if frappe.db.exists(SCHEDULE,name):frappe.db.set_value(SCHEDULE,name,data)
         else:c._insert(SCHEDULE,name,data)
@@ -133,7 +135,7 @@ def tick():
 def _queue(name,now):
     with probe._lock():
         row=frappe.get_doc(SCHEDULE,name)
-        if not (_operator() and _entitled(row.integration) and p.due(row.requested,row.frequency,_epoch(row.next_due),now)):
+        if not (_operator() and _entitled(row.integration,row.customer,row.company_scope) and p.due(row.requested,row.frequency,_epoch(row.next_due),now)):
             return
         if row.last_run:
             old=frappe.get_doc(RUN,row.last_run)
@@ -170,7 +172,7 @@ def _active(run_name,lease):
     row=frappe.get_doc(SCHEDULE,job.schedule)
     if (job.state!="Running" or job.lease!=lease or row.last_run!=job.name or row.generation!=job.generation
         or job.customer!=row.customer or job.company_scope!=row.company_scope or job.configuration!=row.configuration
-        or job.integration!=row.integration or not row.requested or not _operator() or not _entitled(row.integration)
+        or job.integration!=row.integration or not row.requested or not _operator() or not _entitled(row.integration,row.customer,row.company_scope)
         or p.stale(job.state,_epoch(job.started_epoch),_now())):
         raise ValueError("Job fence expired")
     return job,row,_current(row)
@@ -196,7 +198,7 @@ def run(run_name):
         job=frappe.get_doc(RUN,run_name)
         row=frappe.get_doc(SCHEDULE,job.schedule)
         if job.state!="Queued" or row.last_run!=job.name or row.generation!=job.generation:return
-        if not (_operator() and row.requested and _entitled(row.integration)):
+        if not (_operator() and row.requested and _entitled(row.integration,row.customer,row.company_scope)):
             frappe.db.set_value(RUN,job.name,{"state":"Blocked","reason":"Authorization unavailable","ended_epoch":str(_now())})
             frappe.db.set_value(SCHEDULE,row.name,{"requested":0,"state":"Blocked"})
             frappe.db.commit();return
@@ -222,8 +224,17 @@ def _online_read(run_name,lease):
                 kinds=[k for k,f in zip(q.KINDS,("sync_customers","sync_vendors","sync_accounts","sync_items")) if cfg.get(f)]
                 if not kinds:raise ValueError("No selected masters")
                 state={"kinds":kinds,"index":0,"start":1,"rows":[],"done":False}
-            bearer=online._access(conn)
-            q.append_page(state,q.page(conn.environment,conn.realm_id,bearer,state["kinds"][state["index"]],state["start"]))
+            kind=state["kinds"][state["index"]];start=state["start"]
+            def read_page():
+                _active(run_name,lease)
+                bearer=online._access(conn)
+                return q.page(conn.environment,conn.realm_id,bearer,kind,start)
+            rows=usage.execute(customer=owner.name,company_scope=company.name,
+                feature="connect.finance",action="sync",
+                operation_id=key("online-scheduled-page-v2",job.name,kind,start),
+                payload={"run":job.name,"mapping":row.mapping_digest,"kind":kind,"start":start},
+                invoke=read_page)
+            q.append_page(state,rows)
             job,row,(owner,company,cfg,conn)=_active(run_name,lease)
             if state["done"]:
                 data=q.canonical(state["rows"])

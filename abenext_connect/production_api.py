@@ -2,7 +2,9 @@
 import frappe
 from . import customer_api as customers
 from .finance import desktop_probe as probe
-from .entitlements import scoped_available, FEATURE_IDS
+from .entitlements import FEATURE_IDS
+from .licensing_v2.guard import scoped_available
+from .licensing_v2.service import public_status
 from .files import storage_api as storage
 from . import module_readiness
 
@@ -40,7 +42,7 @@ def readiness(company_scope):
     module_rows=module_readiness.collect(owner,company,cfg,features)
     return {"customer":owner.customer_name,"company":company.company_name,
         "module_readiness":module_rows,
-        "provider":cfg.provider,"production_ready":False,
+        "provider":cfg.provider,"production_ready":False,"licence":public_status(),
         "evidence":{"master_snapshots":snapshots,"document_drafts":drafts,
                     "approved_reviews":approved,"sharefile_mapping_saved":mapped,
                     "enabled_memberships":members,"enabled_document_grants":grants,
@@ -54,5 +56,5 @@ def readiness(company_scope):
           {"phase":"C5","label":"ShareFile","status":"Partial","detail":"OAuth, direct-file import, upload preparation and read-job scheduler code; actual file transfer scheduling and provider verification remain."},
           {"phase":"C6","label":"Client portal","status":"Partial","detail":"Member folders, preview, multi-file intake, requests, activity, branding and reporting code exist; scoped entitlement, migration and live screening tests remain."},
           {"phase":"C7","label":"Multi-customer onboarding","status":"Partial","detail":"Explicit ownership, existing-user assignment, onboarding checklist and welcome draft; live tenant isolation and account lifecycle tests remain."},
-          {"phase":"C8","label":"Central licensing","status":"Blocked","detail":"Published v1 contract is AI-specific; approved tenant-scoped Connect contract required."}
+          {"phase":"C8","label":"Central licensing","status":"Staging","detail":"V2 contract integrated in review branch; registry approved, full provider and runtime verification required."}
         ]}

@@ -104,6 +104,7 @@ def connect(configuration):
     with probe._lock():
         cfg,company,owner=_context(configuration)
         row=_doc(cfg,company,owner)
+        guard.require_scope("connect.finance",owner.name,company.name)
         state=secrets.token_hex(32)
         cache=probe._cache()
         old=cache.get_value(PREFIX+row.name+":active")
@@ -133,9 +134,17 @@ def callback():
         cache.delete_value(PREFIX+row.name+":active")
         try:
             code=q.callback_params(frappe.request.query_string,state,row.realm_id)
-            access,refresh,expiry=q.exchange(row.client_id,row.get_password("client_secret"),code,_redirect())
-            actual=q.company_info(row.environment,row.realm_id,access,cfg.company_hint)
-        except (ValueError,UnicodeError):
+            def exchange_and_verify():
+                access,refresh,expiry=q.exchange(row.client_id,row.get_password("client_secret"),code,_redirect())
+                actual=q.company_info(row.environment,row.realm_id,access,cfg.company_hint)
+                return access,refresh,expiry,actual
+            access,refresh,expiry,actual=usage.execute(customer=owner.name,company_scope=company.name,
+                feature="connect.finance",action="sync",operation_id=key("online-oauth-v2",state),
+                payload={"configuration":cfg.name,"revision":str(cfg.modified),"generation":row.connection_generation,
+                         "realm":row.realm_id,"environment":row.environment},invoke=exchange_and_verify)
+            guard.require_scope("connect.finance",owner.name,company.name)
+        except Exception:
+            frappe.db.rollback()
             _fail()
         row.update({"access_token":access,"refresh_token":refresh,"expires_epoch":str(int(time.time())+expiry),
             "authorized":1,"verified_name":actual,"connection_status":"Company verified",

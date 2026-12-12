@@ -1,11 +1,10 @@
-"""Customer portal endpoints. All remain denied until central licensing exists.
+"""Customer portal endpoints. Membership reads remain independent of licence state.
 
 Session identity, exact membership, explicit folder and grant scope enforced
 independently of the entitlement check. No administrator draft APIs exposed.
 """
 import frappe
 from . import customer_api as c
-from . import entitlements
 from .licensing_v2 import guard
 from . import portal_policy as policy
 from . import portal_admin as admin
@@ -176,7 +175,7 @@ def upload(membership,folder,filename,content_base64,confirmation):
     with probe._lock():
         customer,company,member=_context(membership,actor,write=True)
         record=_folder(folder,customer,company,member,upload=True)
-        entitlements.require_scoped("connect.documents",customer.name,company.name)
+        guard.require_scope("connect.documents",customer.name,company.name)
         if not _upload_ready(customer):
             frappe.throw("Customer uploads are not activated; isolated malware screening is required.",frappe.PermissionError)
         from .intelligence import portal_intake

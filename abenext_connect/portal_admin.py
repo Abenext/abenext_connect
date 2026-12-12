@@ -1,5 +1,6 @@
 """Explicit per-membership logical portal folders and grant placement."""
 import frappe
+from .licensing_v2 import guard
 from . import customer_api as c
 from . import portal_policy as policy
 from .finance import desktop_probe as probe
@@ -292,8 +293,8 @@ def onboarding(membership):
     scope={"customer":customer.name,"company_scope":company.name,"membership":member.name,"enabled":1}
     folder_count=frappe.db.count(FOLDER,scope)
     upload_count=frappe.db.count(FOLDER,{**scope,"allow_upload":1})
-    portal_ready=entitlements.scoped_available("connect.portal",customer.name,company.name)
-    documents_ready=entitlements.scoped_available("connect.documents",customer.name,company.name)
+    portal_ready=guard.scoped_available("connect.portal",customer.name,company.name)
+    documents_ready=guard.scoped_available("connect.documents",customer.name,company.name)
     return {"steps":[{"label":"Customer and company assigned","ready":True},{"label":"Existing enabled user assigned","ready":True},
         {"label":"At least one member folder","ready":folder_count>0},{"label":"Upload folder configured","ready":upload_count>0},
         {"label":"Private storage and screening readiness flags","ready":portal_intake.ready(customer.name)},
