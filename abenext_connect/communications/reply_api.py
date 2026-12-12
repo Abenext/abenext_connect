@@ -19,15 +19,19 @@ def _view(row):
         and channel.configuration==row.configuration and channel.configuration_revision==row.configuration_revision
         and int(channel.revision)==int(row.channel_revision))
     journal_state=frappe.db.get_value(store.DOCTYPE,row.operation_key,"state") or ""
-    can_send=(provider in ("Meta WhatsApp","Twilio WhatsApp") and row.status=="Prepared - blocked" and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
+    can_send=(provider in ("Meta WhatsApp","Twilio WhatsApp","360dialog WhatsApp") and row.status=="Prepared - blocked" and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
         and all(guard.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat","connect.whatsapp.send"))
-        and journal_state=="Pending")
+        and journal_state=="Pending"
+        and (provider!="360dialog WhatsApp" or frappe.conf.get("abenext_connect_360dialog_send_verified") is True))
     refresh=(provider=="Twilio WhatsApp" and bool(row.remote_id and row.webhook_generation and row.provider_status)
         and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
         and all(guard.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
         and journal_state=="Succeeded")
-    # The separate commissioning receive/import routes are not ported yet.
-    commissioning=False
+    from . import live_twilio
+    commissioning=(current and provider=="Twilio WhatsApp" and row.status=="Prepared - blocked"
+        and journal_state=="Pending"
+        and guard.scoped_available("connect.whatsapp.send",row.customer,row.company_scope)
+        and live_twilio.available(row.company_scope,row.channel,row.recipient))
     return {"name":row.name,"inbound":row.inbound,"recipient":row.recipient,"delivery_refresh_enabled":bool(current and refresh),
         "commissioning_send_enabled":bool(current and commissioning),"channel":row.channel,"prepared_at":str(row.prepared_at or ""),
         "journal_state":journal_state,"delivery_state":policy.delivery_state(row.status,row.provider_status,journal_state,current),

@@ -9,7 +9,9 @@ import time
 import frappe
 from frappe.utils import now_datetime
 from werkzeug.wrappers import Response
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
+from . import licensing
 from abenext_connect.finance import desktop_probe as probe,desktop_probe_protocol as protocol
 from . import api,provider_connection_api as connections,extra_inbound as policy,webhook_api as web
 
@@ -65,7 +67,7 @@ def configure(company_scope,channel,callback_user,signing_secret,requested,expec
 
 def _gate(ch,owner,company,conn,row):
     if not _current(row,conn) or not row.requested:raise PermissionError("Callback disabled")
-    for feature in ("connect.whatsapp","connect.chat"):entitlements.require_scoped(feature,owner.name,company.name)
+    for feature in ("connect.whatsapp","connect.chat"):guard.require_scope(feature,owner.name,company.name)
     verified=frappe.conf.get("abenext_connect_extra_receive_verified_channels")
     if frappe.conf.get("abenext_connect_extra_receive_verified") is not True or not isinstance(verified,list) or ch.name not in verified:raise PermissionError("Ingress and sender binding not verified")
 
@@ -103,13 +105,22 @@ def receive(**kwargs):
                     if old.body_digest!=digest or old.channel!=ch.name:raise PermissionError("Conflicting replay")
                     return _response(200)
                 if frappe.db.count(NONCE,{"customer":owner.name})>=2000:raise ValueError("Replay store limit reached")
-                c._insert(NONCE,key,{"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
-                    "configuration_revision":str(cfg.modified),"channel":ch.name,"channel_revision":int(ch.revision),
-                    "body_digest":digest,"received_at":now_datetime()})
             from . import extra_send_api
-            extra_send_api.status_events([x for x in events if "status_event" in x],ch,owner,company,cfg,conn,row)
-            web._persist([x for x in events if "status_event" not in x],ch,owner,company,cfg,
-                callback_generation=generation,connection_generation=connection_generation)
+            def apply_verified():
+                if nonce:
+                    c._insert(NONCE,key,{"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
+                        "configuration_revision":str(cfg.modified),"channel":ch.name,"channel_revision":int(ch.revision),
+                        "body_digest":digest,"received_at":now_datetime()})
+                extra_send_api.status_events([x for x in events if "status_event" in x],ch,owner,company,cfg,conn,row)
+                web._persist([x for x in events if "status_event" not in x],ch,owner,company,cfg,
+                    callback_generation=generation,connection_generation=connection_generation)
+            # Never write a nonce before the grant is durable. Preserve exact
+            # callback generation, provider connection and payload binding.
+            evidence=hashlib.sha256(raw).hexdigest()
+            licensing.receive(owner,company,ch,cfg,"extra-signed-inbound",
+                {"generation":generation,"connection_generation":connection_generation,"body_digest":evidence},
+                apply_verified,operation_id=c.rules.key("extra-receive-v2",ch.name,generation,connection_generation,evidence),
+                duplicate=True)
         return _response(200)
     except PermissionError:
         frappe.db.rollback();return _response(403)

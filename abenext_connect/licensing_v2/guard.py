@@ -76,11 +76,15 @@ _register(WRITES,"intelligence.folder_api","connect.documents","create move rena
 _register(WRITES,"intelligence.library_api","connect.documents","set_favorite recycle restore")
 _register(WRITES,"communications.attachment_api","connect.documents","submit")
 _register(WRITES,"communications.delivery_api","connect.chat","prepare")
-_register(WRITES,"communications.call_handoff","connect.voice","prepare cancel")
+_register(WRITES,"communications.call_handoff","connect.voice","prepare cancel link_call")
 _register(WRITES,"communications.bot_conversation","connect.chat","prepare approve_reply")
-_register(WRITES,"communications.provider_connection_api","connect.whatsapp","save")
+_register(WRITES,"communications.provider_connection_api","connect.whatsapp","save test_connection")
 _register(WRITES,"communications.extra_receive_api","connect.whatsapp","configure")
-_register(WRITES,"communications.interactive_api","connect.whatsapp","preview_buttons")
+_register(WRITES,"communications.interactive_api","connect.whatsapp","preview_buttons check_template")
+_register(WRITES,"communications.extra_send_api","connect.whatsapp.send","send")
+_register(WRITES,"communications.live_twilio","connect.whatsapp","import_message arm disarm")
+_register(WRITES,"communications.live_twilio","connect.whatsapp.send","send_reply")
+_register(WRITES,"communications.call_handoff","connect.voice","call_details")
 _register(WRITES,"intelligence.approval_api","connect.documents","assign revoke submit decide withdraw")
 _register(WRITES,"files.storage_api","connect.documents","configure")
 _register(WRITES,"communications.api","connect.chat","configure create_sample mark_reviewed delete_channel")
@@ -98,7 +102,8 @@ _register(WRITES,"communications.media_api","connect.whatsapp","configure config
 _register(WRITES,"communications.consent_api","connect.whatsapp","update")
 _register(WRITES,"communications.send_api","connect.whatsapp.send","send")
 _register(WRITES,"communications.send_api","connect.whatsapp","refresh_twilio_delivery")
-WHATSAPP_CALLBACK="abenext_connect.communications.webhook_api.receive"
+WHATSAPP_CALLBACKS={"abenext_connect.communications.webhook_api.receive",
+    "abenext_connect.communications.extra_receive_api.receive","abenext_connect.communications.live_twilio.receive"}
 _register(WRITES,"sync.scheduler","connect.automation","configure")
 _register(WRITES,"files.sharefile_sync_api","connect.files","save_sync_settings sync_preview prepare_upload dispatch_test_upload dispatch_production_upload")
 _register(WRITES,"files.sharefile_api","connect.files","configure connect mapping_folders map_folder preview_folder browser_file disconnect")
@@ -125,7 +130,7 @@ def decision(method,http_method,state,features):
     # after expiry. The SOAP engine checks scope and grants before each query.
     if method==DESKTOP_SOAP:return http_method in ("GET","HEAD","POST")
     if method in DESKTOP_CANCEL:return http_method=="POST"
-    if method==WHATSAPP_CALLBACK:return http_method in ("GET","POST") and state in ("active","grace") and {"connect.whatsapp","connect.chat"}.issubset(features)
+    if method in WHATSAPP_CALLBACKS:return http_method in ("GET","POST") and state in ("active","grace") and {"connect.whatsapp","connect.chat"}.issubset(features)
     if method==ONLINE_CALLBACK:return http_method=="GET" and state in ("active","grace") and "connect.finance" in features
     if method==SHAREFILE_CALLBACK:return http_method=="GET" and state in ("active","grace") and "connect.files" in features
     if method in READS:return http_method in ("GET","HEAD") or method in READ_POSTS and http_method=="POST"
