@@ -2,7 +2,9 @@
 import secrets
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
+from . import licensing
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.files import storage_api as storage
 from abenext_connect.intelligence import draft_api as drafts,approval_policy as rules
@@ -71,7 +73,7 @@ def _scope(row):
     api._bound(setting,row.company_scope)
     if rules.fingerprint({k:row.get(k) for k in FIELDS})!=row.digest:raise ValueError("Media receipt integrity differs")
     for feature in ("connect.whatsapp","connect.chat","connect.documents"):
-        entitlements.require_scoped(feature,owner.name,company.name)
+        guard.require_scope(feature,owner.name,company.name)
     p=storage._policy(owner.name)
     if not(p and p.enabled and storage._operator_ready() and
         all(frappe.conf.get(k) is True for k in (("abenext_connect_meta_media_verified" if ch.provider=="Meta WhatsApp" else "abenext_connect_twilio_media_verified"),"abenext_connect_full_ocr_verified","abenext_connect_ocr_worker_enabled"))):
@@ -123,7 +125,11 @@ def run(receipt,token):
             graph_version=setting.graph_version;phone=ch.identity
             provider=ch.provider;account=web._setting(ch).provider_account;key=setting.api_key_sid
             frappe.db.set_value(RECEIPT,row.name,"status","Screening");frappe.db.commit()
-        name,mime,raw,digest=(policy.download(values,phone,graph_version,credential) if provider=="Meta WhatsApp" else twilio.download(values,account,phone,key,credential))
+            owner,company,cfg=api._bound(row,row.company_scope)
+            name,mime,raw,digest=licensing.receive(owner,company,ch,cfg,"media-download",
+                {"receipt":row.name,"digest":row.digest,"credential_generation":int(setting.generation)},
+                lambda:(policy.download(values,phone,graph_version,credential) if provider=="Meta WhatsApp" else twilio.download(values,account,phone,key,credential)),
+                operation_id=c.rules.key("whatsapp-media-download-v2",row.name))
         scan_original(raw,runner=sandbox_runner)
         with probe._lock():
             row,cfg,ch,setting=_state(receipt,token,"Screening")

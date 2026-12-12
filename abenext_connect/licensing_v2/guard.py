@@ -44,11 +44,15 @@ _register(READS,"portal_admin",None,"folders requests monitor_submissions audit 
 _register(READS,"portal_api",None,"access_status companies folders dashboard documents download intake_status submissions submission_history activity")
 _register(READS,"intelligence.history_api",None,"recent search timeline version")
 _register(READS,"intelligence.ocr_jobs",None,"status preview_page")
-_register(READS,"communications.email_api",None,"inbox")
+_register(READS,"communications.email_api",None,"inbox received_candidates")
+_register(READS,"communications.webhook_api",None,"status inbox")
+_register(READS,"communications.media_api",None,"history")
+_register(READS,"communications.live_twilio",None,"status")
 _register(READS,"communications.email_schedule",None,"status")
 _register(READS,"sync.scheduler",None,"schedules history")
 _register(READS,"files.sharefile_sync_api",None,"approved_originals upload_history sync_settings production_approval_reference")
-READ_POSTS={"abenext_connect.intelligence.draft_api.download_archive",
+READ_POSTS={"abenext_connect.communications.email_api.received_candidates",
+            "abenext_connect.intelligence.draft_api.download_archive",
             "abenext_connect.intelligence.ocr_jobs.preview_page",
             "abenext_connect.files.sharefile_sync_api.production_approval_reference"}
 
@@ -69,6 +73,13 @@ _register(WRITES,"portal_admin","connect.portal","save_folder place_grant create
 _register(WRITES,"intelligence.history_api","connect.documents","remember")
 _register(WRITES,"intelligence.ocr_jobs","connect.intelligence","start")
 _register(WRITES,"communications.email_schedule","connect.automation","configure")
+_register(WRITES,"communications.email_api","connect.mail","import_received")
+_register(WRITES,"communications.webhook_api","connect.whatsapp","configure disable mark_reviewed")
+_register(WRITES,"communications.media_api","connect.whatsapp","configure configure_twilio queue")
+_register(WRITES,"communications.consent_api","connect.whatsapp","update")
+_register(WRITES,"communications.send_api","connect.whatsapp.send","send")
+_register(WRITES,"communications.send_api","connect.whatsapp","refresh_twilio_delivery")
+WHATSAPP_CALLBACK="abenext_connect.communications.webhook_api.receive"
 _register(WRITES,"sync.scheduler","connect.automation","configure")
 _register(WRITES,"files.sharefile_sync_api","connect.files","save_sync_settings sync_preview prepare_upload dispatch_test_upload dispatch_production_upload")
 _register(WRITES,"files.sharefile_api","connect.files","configure connect mapping_folders map_folder preview_folder browser_file disconnect")
@@ -94,6 +105,7 @@ def decision(method,http_method,state,features):
     # after expiry. The SOAP engine checks scope and grants before each query.
     if method==DESKTOP_SOAP:return http_method in ("GET","HEAD","POST")
     if method in DESKTOP_CANCEL:return http_method=="POST"
+    if method==WHATSAPP_CALLBACK:return http_method in ("GET","POST") and state in ("active","grace") and {"connect.whatsapp","connect.chat"}.issubset(features)
     if method==SHAREFILE_CALLBACK:return http_method=="GET" and state in ("active","grace") and "connect.files" in features
     if method in READS:return http_method in ("GET","HEAD") or method in READ_POSTS and http_method=="POST"
     return state in ("active","grace") and http_method=="POST" and method in WRITES and WRITES[method] in features

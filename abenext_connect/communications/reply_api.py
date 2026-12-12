@@ -1,7 +1,8 @@
 """Prepare a single blocked reply for a verified inbound message. No send."""
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import draft_api as drafts, approval_policy as rules
 from abenext_connect.sync import store
@@ -18,16 +19,16 @@ def _view(row):
         and channel.configuration==row.configuration and channel.configuration_revision==row.configuration_revision
         and int(channel.revision)==int(row.channel_revision))
     journal_state=frappe.db.get_value(store.DOCTYPE,row.operation_key,"state") or ""
-    can_send=(provider in ("Meta WhatsApp","Twilio WhatsApp","360dialog WhatsApp") and row.status=="Prepared - blocked" and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
-        and all(entitlements.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
+    can_send=(provider in ("Meta WhatsApp","Twilio WhatsApp") and row.status=="Prepared - blocked" and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
+        and all(guard.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat","connect.whatsapp.send"))
         and journal_state=="Pending"
         and (provider!="360dialog WhatsApp" or frappe.conf.get("abenext_connect_360dialog_send_verified") is True))
     refresh=(provider=="Twilio WhatsApp" and bool(row.remote_id and row.webhook_generation and row.provider_status)
         and frappe.conf.get("abenext_connect_whatsapp_send_verified") is True
-        and all(entitlements.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
+        and all(guard.scoped_available(feature,row.customer,row.company_scope) for feature in ("connect.whatsapp","connect.chat"))
         and journal_state=="Succeeded")
     from . import live_twilio
-    commissioning=(current and provider=="Twilio WhatsApp" and row.status=="Prepared - blocked"
+    commissioning=(False and current and provider=="Twilio WhatsApp" and row.status=="Prepared - blocked"
         and journal_state=="Pending"
         and live_twilio.available(row.company_scope,row.channel,row.recipient))
     return {"name":row.name,"inbound":row.inbound,"recipient":row.recipient,"delivery_refresh_enabled":bool(current and refresh),

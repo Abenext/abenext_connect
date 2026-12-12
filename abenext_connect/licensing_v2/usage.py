@@ -45,6 +45,26 @@ def _load(key):
     return frappe.get_doc(DOCTYPE,key)
 
 
+def completed_used(*,customer,company_scope,feature,action,operation_id,payload,units=0):
+    """Acknowledge an exact, durably completed receive without reapplying it.
+
+    Never returns true for uncertain, reserved, or mismatched operations.
+    """
+    _context(customer,company_scope)
+    _active(feature)
+    op=policy.operation(feature,action,operation_id,company_scope,payload,units)
+    with service.lock():
+        doc=service.row()
+        name=_key(doc.licence_id,operation_id)
+        if not frappe.db.exists(DOCTYPE,name):return False
+        record=_load(name)
+        if (record.operation_json!=canonical(op).decode() or record.customer!=customer
+                or record.company_scope!=company_scope or record.installation_id!=doc.installation_id
+                or record.licence_id!=doc.licence_id):
+            raise client.ClientError("Existing operation binding differs")
+        return (record.state=="Settled" or record.state=="Settlement pending") and record.outcome=="used" and int(record.units_used or 0)==units
+
+
 def reserve(*,customer,company_scope,feature,action,operation_id,payload,units=0):
     _context(customer,company_scope)
     op=policy.operation(feature,action,operation_id,company_scope,payload,units)
