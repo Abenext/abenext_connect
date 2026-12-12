@@ -1,0 +1,22 @@
+{
+  "currency": "PKR",
+  "updated_at": 1797076800,
+  "products": [
+    {
+      "product": "abenext_engage",
+      "name": "Abenext Engage",
+      "summary": "Example entry for the fixture.",
+      "plans": [
+        {
+          "plan": "engage-standard",
+          "name": "Standard",
+          "price": 0,
+          "billing_period": "month",
+          "included_usage": {
+            "telephony.seconds": 60000
+          }
+        }
+      ]
+    }
+  ]
+}

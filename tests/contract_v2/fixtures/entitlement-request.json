@@ -1,0 +1,9 @@
+{
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Abenext-Licence": "ABX-LIC-0000000001",
+    "X-Abenext-Product": "abenext_engage",
+    "X-Abenext-Signature": "f1a087b61cc47ee93b4c7fe9282da90dcbdc93e77fff8153279e934e7ca75904"
+  },
+  "raw_body": "{\"app_version\":\"1.0.0\",\"installation_id\":\"6f1c2a9e-3b7d-4c51-9a2e-0d4f8b7c6a15\",\"nonce\":\"n-refresh-0000000000001\",\"product\":\"abenext_engage\",\"site_domain\":\"client.example.com\",\"timestamp\":1797076800}"
+}

@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "grant": {
+    "alg": "Ed25519",
+    "kid": "test-2026-12",
+    "payload": {
+      "type": "grant",
+      "version": 2,
+      "iss": "abenext.com",
+      "aud": "6f1c2a9e-3b7d-4c51-9a2e-0d4f8b7c6a15",
+      "grant_id": "GR-00000000000000000001",
+      "reservation_id": "RS-00000000000000000001",
+      "product": "abenext_engage",
+      "licence_id": "ABX-LIC-0000000001",
+      "customer_id": "CUST-0001",
+      "installation_id": "6f1c2a9e-3b7d-4c51-9a2e-0d4f8b7c6a15",
+      "site_domain": "client.example.com",
+      "feature": "engage.calls_outgoing",
+      "action": "call",
+      "operation_id": "call-2026-12-12-000042",
+      "scope_digest": "b04ad413c6da30c1f925abda321eea7bac8dc4f6cbb363fc1e78b749188ced46",
+      "payload_digest": "9c60738f853efa4cbffc3867def3b9fa7bd697fe87d5962681ef5f796b1acb80",
+      "meter": "telephony.seconds",
+      "units": 3000,
+      "revocation_epoch": 3,
+      "issued_at": 1797076800,
+      "expires_at": 1797077040
+    },
+    "signature": "9CnUQw+hCsEhS5lrKXJ4SQ79CkQ5rbA0Ng19Vs1SxDKo9SYY86gECk4GXYuxPvg1G+IcMW5SX7qFUzb580LiAg=="
+  },
+  "expect": "signature verification fails"
+}

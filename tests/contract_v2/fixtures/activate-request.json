@@ -1,0 +1,11 @@
+{
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Abenext-Licence": "ABX-LIC-0000000001",
+    "X-Abenext-Product": "abenext_engage",
+    "X-Abenext-Signature": "4c4bb9cc398d80ed0be242f63334cf8adf8ec374e0d000b33cb117685b6c0126"
+  },
+  "raw_body": "{\"activation_code\":\"ABX-ENGA-7K2M-9QPH-X4TD\",\"app_version\":\"1.0.0\",\"frappe_version\":\"15.130.1\",\"installation_id\":\"6f1c2a9e-3b7d-4c51-9a2e-0d4f8b7c6a15\",\"nonce\":\"n-activate-000000000001\",\"product\":\"abenext_engage\",\"site_domain\":\"client.example.com\",\"timestamp\":1797076800}",
+  "signed": false,
+  "note": "No HMAC signature: the client has no secret yet. The activation code authenticates."
+}
