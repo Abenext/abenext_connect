@@ -29,3 +29,11 @@ def refresh():
     except Exception:
         frappe.db.rollback()
         frappe.throw("Licence refresh unavailable; last verified entitlement retained.",frappe.ValidationError)
+
+@frappe.whitelist(methods=["GET"])
+def mode():
+    if frappe.session.user=="Guest":
+        frappe.throw("Sign in required.",frappe.PermissionError)
+    from .guard import READ_POSTS
+    s,_=service.state()
+    return {"state":s.state,"reason":s.reason,"renew_reminder":s.renew_reminder,"read_posts":sorted(READ_POSTS)}

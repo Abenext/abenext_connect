@@ -28,7 +28,9 @@ def row(create=False):
     if frappe.db.exists(DOCTYPE,NAME):
         return frappe.get_doc(DOCTYPE,NAME)
     if not create:return None
-    doc=frappe.get_doc({"doctype":DOCTYPE,"name":NAME,"installation_id":str(uuid.uuid4()),"site_domain":domain()})
+    try:site_domain=domain()
+    except Exception:site_domain=""  # Public hostname required at activation, not schema install.
+    doc=frappe.get_doc({"doctype":DOCTYPE,"name":NAME,"installation_id":str(uuid.uuid4()),"site_domain":site_domain})
     doc.insert(ignore_permissions=True,set_name=NAME)
     frappe.db.commit()
     return doc

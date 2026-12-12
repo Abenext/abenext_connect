@@ -6,6 +6,7 @@ independently of the entitlement check. No administrator draft APIs exposed.
 import frappe
 from . import customer_api as c
 from . import entitlements
+from .licensing_v2 import guard
 from . import portal_policy as policy
 from . import portal_admin as admin
 from .finance import desktop_probe as probe
@@ -23,13 +24,13 @@ def _actor():
     return actor
 
 
-def _context(membership,actor):
+def _context(membership,actor,write=False):
     member=c._get(c.MEMBER,membership)
     company=c._get(c.COMPANY,member.company_scope)
     customer=c._get(c.CUSTOMER,company.customer)
     if not policy.member_allowed(actor,customer.as_dict(),company.as_dict(),member.as_dict(),c._user_enabled(actor)):
         frappe.throw("Customer portal access denied.",frappe.PermissionError)
-    entitlements.require_scoped("connect.portal",customer.name,company.name)
+    if write:guard.require_scope("connect.portal",customer.name,company.name)
     return customer,company,member
 
 
@@ -42,14 +43,14 @@ def _folder(folder,customer,company,member,upload=False):
 
 def _upload_ready(customer):
     from .intelligence import portal_intake
-    return portal_intake.ready(customer.name)
+    return guard.allowed("connect.portal") and guard.allowed("connect.documents") and portal_intake.ready(customer.name)
 
 
 @frappe.whitelist(methods=["GET"])
 def access_status():
     actor=_actor()
     # Only the signed-in user receives a generic readiness explanation.
-    return {"available":False,"message":"Customer portal login succeeded. Central Connect entitlement is not yet available. Contact your administrator.","upload_available":False}
+    return {"available":True,"message":"Authorized saved records remain available; new submissions require an active or grace licence.","upload_available":guard.allowed("connect.portal") and guard.allowed("connect.documents")}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -57,7 +58,7 @@ def companies(start=0):
     actor=_actor()
     start=drafts._validate(policy.offset,start)
     # Until the central contract exists, do not enumerate membership data.
-    entitlements.require_feature("connect.portal")
+    # Membership ACL remains mandatory even in read-only mode.
     rows=frappe.get_all(c.MEMBER,filters={"member":actor,"enabled":1},fields=["name"],
         order_by="name asc",limit_start=start,limit_page_length=PAGE+1)
     result=[]
@@ -173,7 +174,7 @@ def upload(membership,folder,filename,content_base64,confirmation):
     if confirmation!="AUTHORIZED_CUSTOMER_DOCUMENT":
         frappe.throw("Confirm authorization to submit this document.",frappe.ValidationError)
     with probe._lock():
-        customer,company,member=_context(membership,actor)
+        customer,company,member=_context(membership,actor,write=True)
         record=_folder(folder,customer,company,member,upload=True)
         entitlements.require_scoped("connect.documents",customer.name,company.name)
         if not _upload_ready(customer):
