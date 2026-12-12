@@ -16,6 +16,7 @@ from abenext_connect.intelligence.ocr_sandbox import sandbox_runner
 from . import sharefile_api as api, sharefile_protocol as sf, sharefile_transfer as transfer
 from . import sharefile_import_api as imports, sharefile_sync_api as sync, storage_api as storage
 from . import scheduled_import_policy as policy
+from . import sharefile_licensing as licensing
 from abenext_connect.customer_scope import key
 
 
@@ -59,9 +60,11 @@ def run_batch(run_name,lease):
         folder=sf.item_id(conn.folder_id)
         scope=imports._scope(conn)
         origin=sf.origin(conn.subdomain,conn.control_plane)
-        bearer=api._access(conn)
         download=_allowed(owner,company,cfg,conn,schedule)
-    listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+        with licensing.operation(conn,"scheduled-listing",{"run":run_name,"scope":scope},
+                operation_id=key("sharefile-scheduled-list-v2",run_name),scheduled=True):
+            bearer=api._access(conn)
+            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
     result={"listed_items":len(listing["items"]),"partial":bool(listing["more"]),"provider_writes":0,"downloaded":0}
     if not download:return result
     known={r["id"] for r in listing["items"] if frappe.db.exists(imports.DOCTYPE,fingerprint(scope,r["id"]))}
@@ -70,8 +73,10 @@ def run_batch(run_name,lease):
             job,schedule,(owner,company,cfg,conn)=scheduler._active(run_name,lease)
             if not _allowed(owner,company,cfg,conn,schedule) or imports._scope(conn)!=scope:
                 raise ValueError("Import authorization changed")
-            bearer=api._access(conn)
-        metadata,filename,mime,raw,digest=_read(origin,folder,identity,bearer)
+            with licensing.operation(conn,"scheduled-download",{"run":run_name,"scope":scope,"file":identity},
+                    operation_id=key("sharefile-scheduled-file-v2",run_name,identity),scheduled=True):
+                bearer=api._access(conn)
+                metadata,filename,mime,raw,digest=_read(origin,folder,identity,bearer)
         with probe._lock():
             job,schedule,(owner,company,cfg,conn)=scheduler._active(run_name,lease)
             if not _allowed(owner,company,cfg,conn,schedule) or imports._scope(conn)!=scope:

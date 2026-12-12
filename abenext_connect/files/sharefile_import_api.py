@@ -13,6 +13,8 @@ from abenext_connect.intelligence.approval_policy import fingerprint
 from . import sharefile_api as api
 from . import sharefile_protocol as sf
 from . import sharefile_transfer as transfer
+from . import sharefile_licensing as licensing
+from abenext_connect.licensing_v2 import guard
 
 DOCTYPE="Abenext Connect ShareFile Import"
 
@@ -46,30 +48,35 @@ def import_file(configuration,remote_id,confirmation,folder_path=None,manual_sco
             doc=api._doc(configuration)
         try:
             identity=sf.item_id(remote_id)
-            bearer=api._access(doc)
-            origin=sf.origin(doc.subdomain,doc.control_plane)
-            folder,trail=api._browse_scope(doc,folder_path,bearer,origin)
-            path=origin+"/sf/v3/Items("+identity+")"
-            metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)
-            transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
-            # Require version to be currently present in bounded direct-child
-            # listing, not a historic version, symbolic link or other folder.
-            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
-            if not any(row["id"]==identity for row in listing["items"]):
-                raise ValueError("Choose a current file from the mapped folder preview")
-            scope=_scope(doc)
-            raw=transfer.download(origin,identity,bearer,
-                frappe.conf.get("abenext_connect_sharefile_storage_hosts"),metadata["size"])
-            # Recheck current metadata and parent before any local persistence.
-            if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)!=metadata:
-                raise ValueError("Remote file changed during download")
-            transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
-            if api._browse_scope(doc,folder_path,bearer,origin)!=(folder,trail):
-                raise ValueError("Folder changed during import")
-            filename,mime,raw,digest=policy.validate_original(metadata["filename"],base64.b64encode(raw).decode("ascii"))
+            owner,company=licensing.scope(doc)
+            guard.require_scope("connect.documents",owner.name,company.name)
+            with licensing.operation(doc,"file-import",{"file":identity,"path":folder_path}):
+                bearer=api._access(doc)
+                origin=sf.origin(doc.subdomain,doc.control_plane)
+                folder,trail=api._browse_scope(doc,folder_path,bearer,origin)
+                path=origin+"/sf/v3/Items("+identity+")"
+                metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)
+                transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
+                # Require version to be currently present in bounded direct-child
+                # listing, not a historic version, symbolic link or other folder.
+                listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+                if not any(row["id"]==identity for row in listing["items"]):
+                    raise ValueError("Choose a current file from the mapped folder preview")
+                scope=_scope(doc)
+                raw=transfer.download(origin,identity,bearer,
+                    frappe.conf.get("abenext_connect_sharefile_storage_hosts"),metadata["size"])
+                # Recheck current metadata and parent before any local persistence.
+                if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),identity)!=metadata:
+                    raise ValueError("Remote file changed during download")
+                transfer.parent_matches(sf.request_json("GET",path+"/Parent",bearer=bearer),folder)
+                if api._browse_scope(doc,folder_path,bearer,origin)!=(folder,trail):
+                    raise ValueError("Folder changed during import")
+                filename,mime,raw,digest=policy.validate_original(metadata["filename"],base64.b64encode(raw).decode("ascii"))
         except (ValueError,TypeError) as exc:
             frappe.throw(str(exc),frappe.ValidationError)
         # Revalidate connection/folder scope after network operations.
+        guard.require_scope("connect.documents",owner.name,company.name)
+        licensing.scope(doc)
         current=api._doc(configuration)
         if not current.authorized or _scope(current)!=scope or str(cfg.modified)!=current.configuration_revision:
             frappe.throw("ShareFile mapping changed.",frappe.ValidationError)

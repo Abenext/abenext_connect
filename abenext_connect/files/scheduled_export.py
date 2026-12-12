@@ -5,6 +5,7 @@ from abenext_connect import entitlements,customer_api as c
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.sync import store
 from . import sharefile_sync_api as sync,sharefile_import_api as imports,sharefile_schedule_policy as policy
+from abenext_connect.licensing_v2 import guard
 
 def _policy(row):
     cfg,company,connection=sync._context(row.configuration)
@@ -53,6 +54,7 @@ def cancel(plan):
 
 def tick():
     # No identity switching. Scheduler must execute as authorized Administrator.
+    if not guard.allowed("connect.files") or not guard.allowed("connect.automation"):return
     if frappe.conf.get("abenext_connect_sharefile_scheduled_export_verified") is not True or frappe.session.user!="Administrator":return
     rows=frappe.get_all(sync.PLAN,filters={"auto_state":"Requested","auto_due":["<=",str(int(time.time()))]},
         fields=["name"],order_by="auto_due asc,name asc",limit_page_length=3)

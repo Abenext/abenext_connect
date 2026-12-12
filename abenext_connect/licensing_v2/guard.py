@@ -35,6 +35,7 @@ _register(READS,"intelligence.draft_api",None,"list_documents open_document orig
 _register(READS,"intelligence.approval_api",None,"assignment queue details original")
 _register(READS,"files.storage_api",None,"status")
 _register(READS,"files.sharefile_api",None,"list_businesses status")
+_register(READS,"files.sharefile_import_api",None,"history")
 _register(READS,"communications.api",None,"email_accounts channels inbox")
 _register(READS,"communications.reply_api",None,"outbox")
 _register(READS,"communications.bot_api",None,"load")
@@ -69,7 +70,11 @@ _register(WRITES,"intelligence.history_api","connect.documents","remember")
 _register(WRITES,"intelligence.ocr_jobs","connect.intelligence","start")
 _register(WRITES,"communications.email_schedule","connect.automation","configure")
 _register(WRITES,"sync.scheduler","connect.automation","configure")
-_register(WRITES,"files.sharefile_sync_api","connect.files","save_sync_settings")
+_register(WRITES,"files.sharefile_sync_api","connect.files","save_sync_settings sync_preview prepare_upload dispatch_test_upload dispatch_production_upload")
+_register(WRITES,"files.sharefile_api","connect.files","configure connect mapping_folders map_folder preview_folder browser_file disconnect")
+_register(WRITES,"files.sharefile_import_api","connect.files","import_file")
+_register(WRITES,"files.scheduled_export","connect.automation","request cancel")
+SHAREFILE_CALLBACK="abenext_connect.files.sharefile_api.callback"
 # Existing authorized Online connection only; OAuth exchange, external posting
 # and scheduled sync remain blocked until their separate adapters are audited.
 _register(WRITES,"finance.online_api","connect.finance","begin_capture capture_page")
@@ -89,6 +94,7 @@ def decision(method,http_method,state,features):
     # after expiry. The SOAP engine checks scope and grants before each query.
     if method==DESKTOP_SOAP:return http_method in ("GET","HEAD","POST")
     if method in DESKTOP_CANCEL:return http_method=="POST"
+    if method==SHAREFILE_CALLBACK:return http_method=="GET" and state in ("active","grace") and "connect.files" in features
     if method in READS:return http_method in ("GET","HEAD") or method in READ_POSTS and http_method=="POST"
     return state in ("active","grace") and http_method=="POST" and method in WRITES and WRITES[method] in features
 
