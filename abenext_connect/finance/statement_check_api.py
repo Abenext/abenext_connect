@@ -154,9 +154,15 @@ def check_online(name, expected_revision, snapshot, account, confirmation):
         matches = [r for r in records if r["kind"]=="Account" and r["active"] is True and r["id"]==account and r["type"]=="Bank"]
         if len(matches)!=1 or summary["kind"]!="Bank Statement":
             frappe.throw("Select an exact active Online Bank account.", frappe.ValidationError)
-        bearer = drafts._validate(online_api._access, connection)
-        drafts._validate(online_protocol.company_info, connection.environment, connection.realm_id, bearer, cfg.company_hint)
-        register = drafts._validate(online_bank_register.register, connection.environment, connection.realm_id, bearer, account, summary)
+        from . import online_licensing
+        def inspect():
+            bearer = drafts._validate(online_api._access, connection)
+            drafts._validate(online_protocol.company_info, connection.environment, connection.realm_id, bearer, cfg.company_hint)
+            return drafts._validate(online_bank_register.register, connection.environment, connection.realm_id, bearer, account, summary)
+        register=online_licensing.lookup(customer=owner.name,company_scope=company.name,
+            connection=connection,purpose="bank_comparison",
+            details={"draft":doc.name,"revision":expected_revision,"source":doc.content_digest,
+                     "snapshot":snap.content_digest,"account":account},invoke=inspect)
         if not approvals._current(doc.configuration, doc.configuration_revision):
             frappe.throw("Company configuration changed.", frappe.ValidationError)
         result = {"balance":{k:v for k,v in summary.items() if k!="movements"},

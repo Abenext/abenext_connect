@@ -190,9 +190,15 @@ def _online_transaction_evidence(doc, snapshot, validation):
     if snap.content_digest != validation["snapshot_digest"]:
         raise ValueError("Online snapshot changed")
     candidate = online_review.prepare(json.loads(doc.review_payload), doc.configuration, doc.content_digest, _user(), records)
-    bearer = online_api._access(connection)
-    online_protocol.company_info(connection.environment, connection.realm_id, bearer, cfg.company_hint)
-    evidence = online_review.check_transaction(connection.environment, connection.realm_id, bearer, candidate)
+    from abenext_connect.finance import online_licensing
+    def inspect():
+        bearer = online_api._access(connection)
+        online_protocol.company_info(connection.environment, connection.realm_id, bearer, cfg.company_hint)
+        return online_review.check_transaction(connection.environment, connection.realm_id, bearer, candidate)
+    evidence=online_licensing.lookup(customer=owner.name,company_scope=company.name,
+        connection=connection,purpose="transaction_evidence",
+        details={"draft":doc.name,"revision":int(doc.review_revision or 0),
+                 "snapshot":snap.content_digest,"candidate":rules.fingerprint(candidate)},invoke=inspect)
     if not _current(doc.configuration, doc.configuration_revision):
         raise ValueError("Company configuration changed")
     return {**evidence, "checked_at": str(now_datetime()), "environment": connection.environment,

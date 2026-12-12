@@ -1,6 +1,6 @@
 """Read-only approved Online master preflight and durable journal reservation.
 
-Network work takes place outside the shared site lock; current frozen
+Network work is centrally granted; current frozen
 approval, realm, generation and owner are checked again before persistence.
 No arbitrary provider endpoint, no provider write.
 """
@@ -45,8 +45,12 @@ def prepare(master_request,confirmation):
         frappe.throw("Confirm read-only validation.",frappe.ValidationError)
     with probe._lock():
         sel,change,connection=drafts._validate(_selection,master_request)
-        bearer=drafts._validate(online._access,connection)
-    result=drafts._validate(policy.check,change,sel["environment"],sel["realm"],bearer)
+        from . import online_licensing
+        def inspect():
+            bearer=drafts._validate(online._access,connection)
+            return drafts._validate(policy.check,change,sel["environment"],sel["realm"],bearer)
+        result=online_licensing.lookup(customer=sel["customer"],company_scope=sel["company"],
+            connection=connection,purpose="master_preflight",details=sel,invoke=inspect)
     with probe._lock():
         current,approved,_=drafts._validate(_selection,master_request)
         if current!=sel or approved!=change:

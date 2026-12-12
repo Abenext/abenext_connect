@@ -69,8 +69,14 @@ def prepare(review,confirmation):
             candidate=engine.prepare(payload,cfg.name,row.source_digest,row.submitted_by,records)
             if candidate["transaction_digest"]!=validation["transaction_digest"]:
                 raise ValueError("Transaction digest differs")
-            bearer=online._access(connection)
-            check=engine.check_duplicate(connection.environment,connection.realm_id,bearer,candidate)
+            from . import online_licensing
+            def inspect():
+                bearer=online._access(connection)
+                return engine.check_duplicate(connection.environment,connection.realm_id,bearer,candidate)
+            check=online_licensing.lookup(customer=owner.name,company_scope=company.name,
+                connection=connection,purpose="export_preflight",
+                details={"review":row.name,"review_digest":row.review_digest,
+                         "candidate":candidate["transaction_digest"]},invoke=inspect)
             if check["matches"]:
                 raise ValueError("Possible duplicate transaction; no plan prepared")
         except (ValueError,KeyError) as exc:

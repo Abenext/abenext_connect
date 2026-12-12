@@ -113,6 +113,12 @@ SHAREFILE_CALLBACK="abenext_connect.files.sharefile_api.callback"
 # Existing authorized Online connection only; OAuth exchange, external posting
 # and scheduled sync remain blocked until their separate adapters are audited.
 _register(WRITES,"finance.online_api","connect.finance","configure connect disconnect begin_capture capture_page")
+_register(WRITES,"finance.online_master_preflight_api","connect.finance","prepare")
+_register(WRITES,"finance.statement_check_api","connect.finance","check_online")
+_register(WRITES,"intelligence.approval_api","connect.finance","validate_online")
+_register(WRITES,"finance.online_export_api","connect.finance","prepare")
+_register(READS,"finance.online_export_api",None,"available history production_approval_reference")
+READ_POSTS.add("abenext_connect.finance.online_export_api.production_approval_reference")
 ONLINE_CALLBACK="abenext_connect.finance.online_api.callback"
 _register(WRITES,"finance.desktop_probe","connect.finance","prepare stop")
 _register(WRITES,"finance.desktop_registration","connect.finance","register download_qwc revoke")
