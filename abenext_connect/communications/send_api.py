@@ -57,11 +57,16 @@ def _send(company_scope,draft,*,commissioning=False):
         # Central usage fences are required even for the commissioning path.
         # No provider submit may be retried after an uncertain result.
         def metered_send(invoke):
+            def checked_invoke():
+                # The central request may have taken time. Recheck the frozen
+                # reply, current consent and provider authorization before send.
+                authorize()
+                return invoke()
             return licensed_usage.execute(customer=row.customer,company_scope=row.company_scope,
                 feature="connect.whatsapp.send",action="send",operation_id=row.operation_key,
                 payload={"reply_digest":row.digest,"provider":ch.provider,"channel":ch.name,
                     "channel_revision":int(ch.revision),"credential_generation":int(credential.generation)},
-                units=1,invoke=invoke)
+                units=1,invoke=checked_invoke)
         def authorize():
             live=_context(company_scope,draft,commissioning=commissioning)
             if live[0].digest!=row.digest or live[3].generation!=webhook.generation or live[4].generation!=credential.generation or live[-1]!=generation:raise ValueError("Authorization changed")

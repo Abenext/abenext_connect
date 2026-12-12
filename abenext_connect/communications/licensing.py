@@ -25,7 +25,7 @@ def receive(owner,company,ch,cfg,purpose,payload,invoke,operation_id=None,*,dupl
 def signed_batch(owner,company,ch,cfg,generation,events,invoke):
     # Called only after signature, account, channel and generation validation.
     # Sorting the event digests makes exact replay independent of batch order.
-    evidence=sorted(fingerprint(event) for event in events)
+    evidence=sorted({fingerprint(event) for event in events})
     operation=c.rules.key("whatsapp-receive-v2",ch.name,str(cfg.modified),int(ch.revision),generation,*evidence)
     return receive(owner,company,ch,cfg,"signed-inbound",
         {"generation":generation,"events":evidence},invoke,operation_id=operation,duplicate=True)

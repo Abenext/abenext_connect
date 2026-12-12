@@ -22,7 +22,9 @@ class CommunicationsV2(unittest.TestCase):
     def test_send_and_media(self):
         send=self.source("communications/send_api")
         self.assertIn('"connect.whatsapp.send"',send)
-        self.assertIn("units=1,invoke=invoke",send)
+        self.assertIn("units=1,invoke=checked_invoke",send)
+        self.assertIn("def checked_invoke():",send)
+        self.assertLess(send.index("authorize()",send.index("def checked_invoke():")),send.index("return invoke()",send.index("def checked_invoke():")))
         for purpose in ("reply-preflight","reply-readback","delivery-status"):
             self.assertIn('"'+purpose+'"',send)
         media=self.source("communications/media_api")
@@ -36,3 +38,22 @@ class CommunicationsV2(unittest.TestCase):
         self.assertIn('action="schedule"',schedule)
         self.assertIn("usage.execute(**args",schedule)
         self.assertIn("usage.completed_used(**args)",schedule)
+
+    def test_batch_identity_is_order_independent(self):
+        import types
+        module=ast.parse(self.source("communications/licensing"))
+        body=[node for node in module.body if isinstance(node,ast.FunctionDef) and node.name=="signed_batch"]
+        calls=[]
+        import hashlib,json
+        fingerprint=lambda value:hashlib.sha256(json.dumps(value,sort_keys=True).encode()).hexdigest()
+        def key(*parts):return fingerprint(parts)
+        def receive(*args,**kwargs):calls.append(kwargs["operation_id"])
+        env={"fingerprint":fingerprint,"c":types.SimpleNamespace(rules=types.SimpleNamespace(key=key)),"receive":receive}
+        exec(compile(ast.Module(body=body,type_ignores=[]),"<signed_batch>","exec"),env)
+        channel=types.SimpleNamespace(name="channel",revision=1)
+        cfg=types.SimpleNamespace(modified="revision")
+        a,b={"event":"a"},{"event":"b"}
+        for events in ([a,b],[b,a,a],[a]):
+            env["signed_batch"](None,None,channel,cfg,2,events,lambda:None)
+        self.assertEqual(calls[0],calls[1])
+        self.assertNotEqual(calls[0],calls[2])
