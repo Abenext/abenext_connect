@@ -63,12 +63,26 @@
  function updatePrimaryActions(){
    const hasCustomer=!!v("comm-customer"),hasCompany=!!v("comm-company");
    const noCompanies=hasCustomer&&!Array.from(el("comm-company").options).some(option=>!!option.value);
-   const inConnections=activeTab==="channels";
-   el("comm-new-channel").hidden=!inConnections||!hasCompany||channelView!=="list";
-   el("comm-new-channel").disabled=busy||!hasCompany;
-   el("comm-add-company-link").hidden=!inConnections||!noCompanies||busy;
-   el("comm-select-business").hidden=!inConnections||hasCompany||noCompanies||busy;
+   const setupTab=activeTab!=="inbox";
+   el("comm-new-channel").hidden=!setupTab||(activeTab==="channels"&&channelView==="create");
+   el("comm-new-channel").disabled=busy;
+   el("comm-add-company-link").hidden=!setupTab||!noCompanies||busy;
+   el("comm-select-business").hidden=!setupTab||hasCompany||noCompanies||busy;
    el("comm-select-business").textContent=hasCustomer?"Choose company":"Choose customer";
+ }
+ function updateAccountPicker(){
+   const picker=el("comm-active-channel"),label=el("comm-active-channel-label");
+   label.hidden=activeTab==="inbox"||(activeTab==="channels"&&channelView==="create");
+   const rows=channels.filter(row=>activeTab!=="bot"||row.provider!=="Frappe Email");
+   const values=rows.map(row=>[row.name,row.provider+" · "+row.identity]);
+   const signature=JSON.stringify(values);
+   if(picker.dataset.options!==signature){
+     picker.replaceChildren(new Option(activeTab==="bot"?"Select WhatsApp channel…":"Select saved channel…",""),...values.map(([name,text])=>new Option(text,name)));
+     picker.dataset.options=signature;
+   }
+   picker.options[0].textContent=activeTab==="bot"?"Select WhatsApp channel…":"Select saved channel…";
+   picker.value=rows.some(row=>row.name===v("comm-channel"))?v("comm-channel"):"";
+   picker.disabled=busy||!v("comm-company")||!rows.length;
  }
  function switchTab(key,writeHistory=true){
    if(!Object.prototype.hasOwnProperty.call(sectionInfo,key))return;
@@ -84,6 +98,7 @@
    if(writeHistory&&location.hash!=="#"+key)history.pushState(null,"","#"+key);
    updatePrimaryActions();
    updateChannelView();
+   updateAccountPicker();
  }
  function tabFromUrl(){const key=location.hash.slice(1);switchTab(Object.prototype.hasOwnProperty.call(sectionInfo,key)?key:"inbox",false);}
  // Sidebar is the sole workspace navigation; preserve hash URLs and shared state.
@@ -99,14 +114,31 @@
  el("comm-open-bot").addEventListener("click",()=>switchTab("bot"));
  el("comm-select-business").addEventListener("click",()=>{el("comm-business-panel").scrollIntoView({block:"center"});el(v("comm-customer")?"comm-company":"comm-customer").focus();});
  el("comm-new-channel").addEventListener("click",()=>{
-   if(busy||!v("comm-company"))return;
-   channelView="create";updateChannelView();updatePrimaryActions();
+   if(busy)return;
+   if(!v("comm-company")){
+     el("comm-status").textContent="Choose a customer and assigned company before adding a channel.";
+     el("comm-business-panel").scrollIntoView({block:"center"});
+     el(v("comm-customer")?"comm-company":"comm-customer").focus();
+     return;
+   }
+   switchTab("channels");
+   el("comm-identity").value="";el("comm-email").value="";
+   channelView="create";updateChannelView();controls();
    el("comm-channel-create").querySelector("button[data-provider]")?.focus();
+ });
+ el("comm-active-channel").addEventListener("change",()=>{
+   if(busy)return;
+   const name=v("comm-active-channel");
+   if(name&&!channels.some(row=>row.name===name))return;
+   channelView=name?"detail":"list";
+   el("comm-channel").value=name;
+   el("comm-channel").dispatchEvent(new Event("change"));
  });
  function updateChannelView(){
    el("comm-channel-inventory").hidden=channelView!=="list";
    el("comm-channel-create").hidden=channelView!=="create";
    el("comm-channel-settings").hidden=channelView!=="detail"||!v("comm-channel");
+   updateAccountPicker();
  }
  for(const id of ["comm-channel-back","comm-create-back"])el(id).addEventListener("click",()=>{
    if(busy)return;channelView="list";updateChannelView();updatePrimaryActions();
@@ -139,7 +171,7 @@
    if(!rows.length){
      const empty=make("div",undefined,"connect-list-empty"),symbol=make("span",undefined,"connect-list-empty-icon"),copy=make("div"),svg=document.createElementNS(svgNS,"svg"),path=document.createElementNS(svgNS,"path");
      symbol.setAttribute("aria-hidden","true");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linejoin","round");path.setAttribute("d","M3 3h18v18H3z M3 9h18 M3 15h18 M12 3v18");svg.append(path);symbol.append(svg);
-     copy.append(make("strong","No Data Found"),make("p",!v("comm-company")?"Choose or assign a company before adding channels.":channels.length?"No results match your search or filters.":"No channels yet. Use New channel above to get started."));
+     copy.append(make("strong","No Data Found"),make("p",!v("comm-company")?"Choose or assign a company before adding channels.":channels.length?"No results match your search or filters.":"No channels yet. Use Add Channel above to get started."));
      empty.setAttribute("role","status");empty.append(symbol,copy);list.append(empty);
    }
    const count=make("p",rows.length+" of "+channels.length+" channels","connect-channel-count");list.append(count);
@@ -157,12 +189,13 @@
    el("comm-company-help").hidden=busy||!noCompanies;
    updatePrimaryActions();
    if(!selected&&channelView==="detail")channelView="list";
+   updatePrimaryActions();
    updateChannelView();
    el("comm-channel-state").textContent=selected?"Setup status: "+(selected.adapter_status||"Saved"):"";
    el("comm-open-bot").hidden=email;
    el("comm-channel-title").textContent=selected?provider+" · "+selected.identity:"Connection settings";
    el("comm-selected-context").textContent=selected?"Selected channel: "+provider+" · "+selected.identity:noCompanies?"Assign a company to this customer before adding a channel.":!hasCustomer?"Select a customer to get started.":!hasCompany?"Select a company to continue.":"No channel selected. Open Connections to choose one.";
-   el("comm-bot-context").textContent=selected&&!email?"Bot channel: "+provider+" · "+selected.identity+". Load saved settings to edit.":"Choose a saved WhatsApp channel in Connections, then load its bot settings.";
+   el("comm-bot-context").textContent=selected&&!email?"Bot channel: "+provider+" · "+selected.identity+". Load saved settings to edit.":"Select a saved WhatsApp channel above. Use Add Channel if you need another WhatsApp number.";
    el("comm-account-caption").textContent=twilio?"Twilio Account SID":"WhatsApp Business Account ID";
    el("comm-secret-caption").textContent=twilio?"Twilio Auth Token":"Meta app secret";
    el("comm-meta-token-field").hidden=!meta;

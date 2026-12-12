@@ -73,3 +73,10 @@
 #communications-app .connect-bot-preview-turn p{padding:9px 12px;margin:0;border-radius:9px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
 #communications-app .connect-bot-preview-user{align-self:flex-end;background:#e2f2e8;color:#183a29}
 #communications-app .connect-bot-preview-reply{align-self:flex-start;background:#eff2f7;color:#26364b}
+
+/* Shared company/account picker across Channels, Bot and Integration Settings. */
+#communications-app #comm-business-panel .accounting-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#communications-app #comm-business-panel .accounting-fields:has(#comm-active-channel-label[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#communications-app #comm-active-channel{width:100%;min-width:0}
+#communications-app .connect-comm-primary-actions{flex-wrap:wrap}
+@media(max-width:780px){#communications-app #comm-business-panel .accounting-fields,#communications-app #comm-business-panel .accounting-fields:has(#comm-active-channel-label[hidden]){grid-template-columns:1fr}}
