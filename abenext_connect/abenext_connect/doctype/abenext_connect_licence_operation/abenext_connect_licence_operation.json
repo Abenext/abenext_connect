@@ -1,0 +1,128 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Licence Operation",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "licence_id",
+    "installation_id",
+    "operation_id",
+    "operation_json",
+    "customer",
+    "company_scope",
+    "state",
+    "grant_id",
+    "reservation_id",
+    "grant_json",
+    "expires_epoch",
+    "started_epoch",
+    "outcome",
+    "units_used"
+  ],
+  "fields": [
+    {
+      "fieldname": "licence_id",
+      "fieldtype": "Data",
+      "label": "licence id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "installation_id",
+      "fieldtype": "Data",
+      "label": "installation id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "operation_id",
+      "fieldtype": "Data",
+      "label": "operation id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "operation_json",
+      "fieldtype": "Long Text",
+      "label": "operation json",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "customer",
+      "fieldtype": "Data",
+      "label": "customer",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "company_scope",
+      "fieldtype": "Data",
+      "label": "company scope",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "state",
+      "fieldtype": "Select",
+      "label": "state",
+      "read_only": 1,
+      "hidden": 1,
+      "options": "Requested\nReserved\nStarted\nSettlement pending\nHeld\nSettled\nReleased"
+    },
+    {
+      "fieldname": "grant_id",
+      "fieldtype": "Data",
+      "label": "grant id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "reservation_id",
+      "fieldtype": "Data",
+      "label": "reservation id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "grant_json",
+      "fieldtype": "Long Text",
+      "label": "grant json",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "expires_epoch",
+      "fieldtype": "Data",
+      "label": "expires epoch",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "started_epoch",
+      "fieldtype": "Data",
+      "label": "started epoch",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "outcome",
+      "fieldtype": "Select",
+      "label": "outcome",
+      "read_only": 1,
+      "hidden": 1,
+      "options": "\nused\nunused\nunknown"
+    },
+    {
+      "fieldname": "units_used",
+      "fieldtype": "Int",
+      "label": "units used",
+      "read_only": 1,
+      "hidden": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
