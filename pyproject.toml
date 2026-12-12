@@ -7,10 +7,10 @@ name = "abenext_connect"
 version = "0.1.0.dev1"
 description = "Abenext Connect C1 foundation"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["cryptography", "jsonschema>=4.18", "requests"]
 
 [tool.setuptools.packages.find]
 include = ["abenext_connect*"]
 
 [tool.setuptools.package-data]
-abenext_connect = ["modules.txt", "patches.txt", "www/*.html", "templates/includes/*.html", "public/connect/*", "abenext_connect/doctype/*/*.json"]
+abenext_connect = ["licensing_v2/schemas/*.json", "modules.txt", "patches.txt", "www/*.html", "templates/includes/*.html", "public/connect/*", "abenext_connect/doctype/*/*.json"]

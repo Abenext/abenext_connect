@@ -1,0 +1,9 @@
+{
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Abenext-Licence": "ABX-LIC-0000000001",
+    "X-Abenext-Product": "abenext_engage",
+    "X-Abenext-Signature": "c3e4c9e49b68cc1d8a1ac0ee0e0a93cc03d51931bc42744967d2015272725a44"
+  },
+  "raw_body": "{\"action\":\"call\",\"feature\":\"engage.calls_outgoing\",\"installation_id\":\"6f1c2a9e-3b7d-4c51-9a2e-0d4f8b7c6a15\",\"meter\":\"telephony.seconds\",\"nonce\":\"n-grant-00000000000001\",\"operation_id\":\"call-2026-12-12-000042\",\"payload_digest\":\"9c60738f853efa4cbffc3867def3b9fa7bd697fe87d5962681ef5f796b1acb80\",\"product\":\"abenext_engage\",\"scope_digest\":\"b04ad413c6da30c1f925abda321eea7bac8dc4f6cbb363fc1e78b749188ced46\",\"site_domain\":\"client.example.com\",\"timestamp\":1797076800,\"units\":300}"
+}

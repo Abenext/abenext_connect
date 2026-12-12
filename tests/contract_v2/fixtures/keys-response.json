@@ -1,0 +1,12 @@
+{
+  "keys": [
+    {
+      "kid": "test-2026-12",
+      "alg": "Ed25519",
+      "public_key": "G6KAccGEbjjXfsE0wTFmUCnMcFGZBM/woldtda3kePU=",
+      "status": "active",
+      "not_before": 1796990400,
+      "not_after": null
+    }
+  ]
+}

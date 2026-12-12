@@ -1,0 +1,123 @@
+"""Central entitlement guard for Connect only.
+
+The rollout is deliberately fail-closed for unmapped RPCs. Complete the
+allowlist/adapter audit before merging the licensing branch. Frappe/ERPNext
+business records outside Connect are not affected. Local ACLs remain required.
+"""
+from . import service,client
+
+INTERNAL={"Abenext Connect Licence Installation","Abenext Connect Licence Operation"}
+LICENCE_RPC={"abenext_connect.licensing_v2.api."+x for x in ("status","mode","activate","refresh")}
+# Verified local reads only. GET alone is not a proof: OAuth callbacks and
+# provider reads can have side effects. Keep those off this list.
+READS={}
+WRITES={}
+
+
+def _register(target,module,feature,names):
+    for name in names.split():target["abenext_connect."+module+"."+name]=feature
+
+
+_register(READS,"api",None,"overview")
+_register(READS,"customer_api",None,"customers customer_list companies members eligible_documents grants")
+_register(READS,"production_api",None,"readiness")
+_register(READS,"finance.setup_api",None,"list_configurations get_configuration check_configuration")
+_register(READS,"finance.desktop_preferences",None,"load")
+_register(READS,"finance.desktop_probe",None,"window_status status")
+_register(READS,"finance.desktop_registration",None,"status")
+_register(READS,"finance.desktop_schedule",None,"status")
+_register(READS,"finance.snapshot_api",None,"list_snapshots snapshot_rows")
+_register(READS,"finance.online_api",None,"status snapshots")
+_register(READS,"finance.master_directory_api",None,"latest")
+_register(READS,"finance.master_request_api",None,"available queue")
+_register(READS,"finance.master_sync_api",None,"records history")
+_register(READS,"intelligence.draft_api",None,"list_documents open_document original download_archive")
+_register(READS,"intelligence.approval_api",None,"assignment queue details original")
+_register(READS,"files.storage_api",None,"status")
+_register(READS,"files.sharefile_api",None,"list_businesses status")
+_register(READS,"communications.api",None,"email_accounts channels inbox")
+_register(READS,"communications.reply_api",None,"outbox")
+_register(READS,"communications.bot_api",None,"load")
+_register(READS,"communications.bot_ai_api",None,"load")
+_register(READS,"portal_admin",None,"folders requests monitor_submissions audit submission_report branding_settings onboarding welcome_invitation")
+_register(READS,"portal_api",None,"access_status companies folders dashboard documents download intake_status submissions submission_history activity")
+READ_POSTS={"abenext_connect.intelligence.draft_api.download_archive"}
+
+_register(WRITES,"customer_api","connect.control_center","create_customer delete_customer bind_company add_member revoke_member grant_document revoke_document")
+_register(WRITES,"finance.setup_api","connect.finance","save_configuration delete_configuration")
+_register(WRITES,"finance.desktop_preferences","connect.finance","save")
+_register(WRITES,"finance.snapshot_api","connect.finance","save_snapshot")
+_register(WRITES,"finance.master_request_api","connect.finance","submit decide")
+_register(WRITES,"finance.master_sync_api","connect.finance","link_record edit_local compare adopt_remote")
+_register(WRITES,"intelligence.draft_api","connect.documents","save remove_draft")
+_register(WRITES,"intelligence.approval_api","connect.documents","assign revoke submit decide withdraw")
+_register(WRITES,"files.storage_api","connect.documents","configure")
+_register(WRITES,"communications.api","connect.chat","configure create_sample mark_reviewed delete_channel")
+_register(WRITES,"communications.reply_api","connect.whatsapp","prepare")
+_register(WRITES,"communications.bot_api","connect.chat","save simulate")
+_register(WRITES,"communications.bot_ai_api","connect.chat","save preview")
+_register(WRITES,"portal_admin","connect.portal","save_folder place_grant create_request close_request set_due_date prepare_reminder save_branding")
+
+
+def decision(method,http_method,state,features):
+    if method in LICENCE_RPC:return True
+    if method in READS:return http_method in ("GET","HEAD") or method in READ_POSTS and http_method=="POST"
+    return state in ("active","grace") and http_method=="POST" and method in WRITES and WRITES[method] in features
+
+
+def allowed(feature=None):
+    state,p=service.state()
+    return state.state in ("active","grace") and p is not None and (feature is None or feature in p["features"])
+
+
+def require_write(feature=None):
+    import frappe
+    if not allowed(feature):
+        frappe.throw("Connect is read-only. Check or renew the central licence.",frappe.PermissionError)
+
+
+def scoped_available(feature,customer,company_scope):
+    if not allowed(feature):return False
+    try:
+        from abenext_connect import customer_api as c
+        company=c._active(c._get(c.COMPANY,company_scope))
+        owner=c._active(c._get(c.CUSTOMER,customer))
+        return company.customer==owner.name
+    except Exception:return False
+
+
+def require_scope(feature,customer,company_scope):
+    import frappe
+    if not scoped_available(feature,customer,company_scope):
+        frappe.throw("Connect licence or company scope unavailable.",frappe.PermissionError)
+
+
+def before_request():
+    import frappe
+    request=getattr(frappe.local,"request",None)
+    if request is None:return
+    path=request.path
+    method=""
+    for prefix in ("/api/method/","/api/v2/method/"):
+        if path.startswith(prefix):
+            method=path[len(prefix):].split("/")[0]
+            break
+    form=getattr(frappe.local,"form_dict",None) or {}
+    # Legacy Frappe cmd dispatch must use the same guard.
+    cmd=form.get("cmd")
+    names={x for x in (method,cmd) if isinstance(x,str) and x.startswith("abenext_connect.")}
+    if not names:return
+    state,p=service.state()
+    features=p["features"] if p else ()
+    for name in names:
+        if not decision(name,request.method,state.state,features):
+            frappe.throw("Connect operation is read-only or not yet authorized for v2.",frappe.PermissionError)
+
+
+def document_event(doc,method=None):
+    import frappe
+    if doc.doctype in INTERNAL or not doc.doctype.startswith("Abenext Connect "):
+        return
+    # Schema migration/installation, not a runtime business operation.
+    if frappe.flags.in_install or frappe.flags.in_migrate:return
+    require_write()

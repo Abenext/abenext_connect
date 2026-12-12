@@ -135,6 +135,8 @@ def _recover_expired():
 
 def tick():
     """Resume explicitly authorized uploads, at most one job per tick."""
+    from abenext_connect.licensing_v2.guard import allowed
+    if not allowed("connect.intelligence"):return
     if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
             or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
         return
@@ -149,6 +151,8 @@ def tick():
 
 def run_job(draft_name, token, revision, language, mode="preview"):
     # Internal worker only. No whitelist.
+    from abenext_connect.licensing_v2.guard import allowed
+    if not allowed("connect.intelligence"):return
     if not frappe.conf.get("abenext_connect_ocr_worker_enabled") is True:
         return
     with probe._lock():

@@ -2,6 +2,7 @@
 import time
 import frappe
 from abenext_connect import customer_api as c,entitlements
+from abenext_connect.licensing_v2 import usage as licensed_usage
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import approval_policy as rules
 from abenext_connect.sync import store,dispatch
@@ -49,6 +50,14 @@ def _send(company_scope,draft,*,commissioning=False):
     with probe._lock():
         row,source,ch,webhook,credential,scope,generation=_context(company_scope,draft,commissioning=commissioning)
         secret=credential.get_password("access_token")
+        # Central usage fences are required even for the commissioning path.
+        # No provider submit may be retried after an uncertain result.
+        def metered_send(invoke):
+            return licensed_usage.execute(customer=row.customer,company_scope=row.company_scope,
+                feature="connect.whatsapp.send",action="send",operation_id=row.operation_key,
+                payload={"reply_digest":row.digest,"provider":ch.provider,"channel":ch.name,
+                    "channel_revision":int(ch.revision),"credential_generation":int(credential.generation)},
+                units=1,invoke=invoke)
         def authorize():
             live=_context(company_scope,draft,commissioning=commissioning)
             if live[0].digest!=row.digest or live[3].generation!=webhook.generation or live[4].generation!=credential.generation or live[-1]!=generation:raise ValueError("Authorization changed")
@@ -62,7 +71,7 @@ def _send(company_scope,draft,*,commissioning=False):
                 return proof["accepted"]
             result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=row.operation_key,scope=scope,
                 authorize=authorize,preflight=preflight,
-                transmit=lambda fields:twilio.send(webhook.provider_account,fields,credential.api_key_sid,secret),read_back=readback)
+                transmit=lambda fields:metered_send(lambda:twilio.send(webhook.provider_account,fields,credential.api_key_sid,secret)),read_back=readback)
             status=frappe.db.get_value(replies.DOCTYPE,row.name,"provider_status")
             frappe.db.set_value(replies.DOCTYPE,row.name,"status",_twilio_label(status));frappe.db.commit()
             return {"accepted":True,"delivery_verified":status in ("delivered","read")}
@@ -74,7 +83,7 @@ def _send(company_scope,draft,*,commissioning=False):
         op=store.acquire(row.operation_key,scope,op.version)
         op=store.advance(row.operation_key,scope,op.lease,op.version,"dispatch");frappe.db.commit()
         try:
-            identity=meta_send.send(ch.identity,credential.graph_version,row.recipient,row.body,secret)
+            identity=metered_send(lambda:meta_send.send(ch.identity,credential.graph_version,row.recipient,row.body,secret))
             frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":identity,"provider_status":"accepted","status":"Accepted - delivery pending",
                 "webhook_generation":str(webhook.generation)})
             store.advance(row.operation_key,scope,op.lease,op.version,"timeout");frappe.db.commit()

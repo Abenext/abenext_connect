@@ -1,0 +1,2 @@
+Abenext/abenext-platform @ 1b410ca8bdb40be78e38c7e80c684715acc229e9
+contracts/licensing-api-v2/

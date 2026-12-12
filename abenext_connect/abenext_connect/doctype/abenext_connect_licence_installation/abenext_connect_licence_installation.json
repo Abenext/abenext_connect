@@ -1,0 +1,78 @@
+{
+  "doctype": "DocType",
+  "name": "Abenext Connect Licence Installation",
+  "module": "Abenext Connect",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "allow_rename": 0,
+  "field_order": [
+    "installation_id",
+    "site_domain",
+    "licence_id",
+    "signing_secret",
+    "keys_json",
+    "entitlement_json",
+    "last_seen_issued_at",
+    "revocation_epoch"
+  ],
+  "fields": [
+    {
+      "fieldname": "installation_id",
+      "fieldtype": "Data",
+      "label": "installation id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "site_domain",
+      "fieldtype": "Data",
+      "label": "site domain",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "licence_id",
+      "fieldtype": "Data",
+      "label": "licence id",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "signing_secret",
+      "fieldtype": "Password",
+      "label": "signing secret",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "keys_json",
+      "fieldtype": "Long Text",
+      "label": "keys json",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "entitlement_json",
+      "fieldtype": "Long Text",
+      "label": "entitlement json",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "last_seen_issued_at",
+      "fieldtype": "Data",
+      "label": "last seen issued at",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "revocation_epoch",
+      "fieldtype": "Int",
+      "label": "revocation epoch",
+      "read_only": 1,
+      "hidden": 1
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}
