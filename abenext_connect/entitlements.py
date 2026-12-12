@@ -29,8 +29,12 @@ def require_feature(feature_id):
 
 
 def scoped_available(feature_id,customer,company_scope):
-    from .licensing_v2 import guard
-    return guard.scoped_available(feature_id,customer,company_scope)
+    try:
+        from .licensing_v2 import guard
+        return guard.scoped_available(feature_id,customer,company_scope)
+    except Exception:
+        # Missing runtime, invalid scope, or unavailable verifier never grants access.
+        return False
 
 
 def require_scoped(feature_id,customer,company_scope):

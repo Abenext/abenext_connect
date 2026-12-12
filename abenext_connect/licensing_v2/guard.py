@@ -8,7 +8,7 @@ from . import service,client
 from .operation_policy import FEATURES
 
 INTERNAL={"Abenext Connect Licence Installation","Abenext Connect Licence Operation"}
-LICENCE_RPC={"abenext_connect.licensing_v2.api."+x for x in ("status","mode","activate","refresh")}
+LICENCE_RPC={"abenext_connect.licensing_v2.api."+x for x in ("status","mode","activate","refresh","settlement_status")}
 # Verified local reads only. GET alone is not a proof: OAuth callbacks and
 # provider reads can have side effects. Keep those off this list.
 READS={}
@@ -207,6 +207,42 @@ def require_scope(feature,customer,company_scope):
         frappe.throw("Connect licence or company scope unavailable.",frappe.PermissionError)
 
 
+def generic_document_denied(path,http_method,method,form):
+    """Protect Connect resources through standard REST and Desk write routes.
+
+    Normal business reads keep their existing Frappe ACL. Internal signed
+    records are accessed only through the dedicated licence service.
+    """
+    import json
+    from urllib.parse import unquote
+    doctypes=set()
+    for prefix in ("/api/resource/","/api/v1/resource/","/api/v2/document/","/api/v2/doctype/"):
+        if path.startswith(prefix):
+            doctypes.add(unquote(path[len(prefix):].split("/")[0]))
+            break
+    generic=method.startswith(("frappe.client.","frappe.desk.form.save.","frappe.desk.form.load.","frappe.desk.reportview."))
+    if generic:
+        for key in ("doctype","dt","doc","docs"):
+            value=form.get(key)
+            if isinstance(value,str):
+                try:value=json.loads(value)
+                except (ValueError,TypeError):
+                    if key in ("doctype","dt"):doctypes.add(value)
+                    continue
+            if isinstance(value,dict) and isinstance(value.get("doctype"),str):
+                doctypes.add(value["doctype"])
+            if isinstance(value,list):
+                for item in value:
+                    if isinstance(item,dict) and isinstance(item.get("doctype"),str):
+                        doctypes.add(item["doctype"])
+            if key in ("doctype","dt") and isinstance(value,str):doctypes.add(value)
+    if doctypes & INTERNAL:return True
+    return http_method not in ("GET","HEAD","OPTIONS") and any(
+        name.startswith("Abenext Connect ") for name in doctypes) and (
+            not generic or method.rsplit(".",1)[-1] not in
+            ("get","get_list","get_count","get_value","getdoc","get_reportview","get_count_and_filter"))
+
+ 
 def before_request():
     import frappe
     request=getattr(frappe.local,"request",None)
@@ -221,6 +257,9 @@ def before_request():
     form=getattr(frappe.local,"form_dict",None) or {}
     # Legacy Frappe cmd dispatch must use the same guard.
     cmd=form.get("cmd")
+    for target in (method,cmd):
+        if generic_document_denied(path,request.method,target if isinstance(target,str) else "",form):
+            frappe.throw("Use the authorized Connect workspace for this operation.",frappe.PermissionError)
     names={x for x in (method,cmd) if isinstance(x,str) and x.startswith("abenext_connect.")}
     if not names:return
     state,p=service.state()

@@ -37,3 +37,19 @@ def mode():
     from .guard import READ_POSTS
     s,_=service.state()
     return {"state":s.state,"reason":s.reason,"renew_reminder":s.renew_reminder,"read_posts":sorted(READ_POSTS)}
+
+
+@frappe.whitelist(methods=["GET"])
+def settlement_status():
+    """Redacted local operation counts; no provider requests or raw tokens."""
+    _admin()
+    from . import usage
+    doc=service.row()
+    if not doc or not doc.licence_id:return {"counts":{},"pending":[]}
+    scope={"licence_id":doc.licence_id,"installation_id":doc.installation_id}
+    states=("Requested","Reserved","Started","Settlement pending","Held","Settled","Released")
+    counts={state:frappe.db.count(usage.DOCTYPE,{**scope,"state":state}) for state in states}
+    rows=frappe.get_all(usage.DOCTYPE,filters={**scope,"state":["in",["Started","Settlement pending","Held"]]},
+        fields=["operation_id","state","outcome","modified"],order_by="modified desc",limit_page_length=50)
+    return {"counts":counts,"pending":[{"operation_id":r.operation_id,"state":r.state,
+        "outcome":r.outcome or "","modified":str(r.modified)} for r in rows]}

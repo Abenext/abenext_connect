@@ -36,5 +36,23 @@
   }
   el("licence-refresh").addEventListener("click",()=>run("refresh",{}));
   el("licence-activate").addEventListener("click",()=>{const code=el("licence-code").value.trim();el("licence-code").value="";if(code&&window.confirm("Activate this Connect installation with the single-use code?"))run("activate",{activation_code:code});});
+  async function settlements(){
+    const target=el("licence-settlement");
+    el("licence-settlement-refresh").disabled=true;
+    try{
+      const data=await rpc("settlement_status");
+      target.replaceChildren();
+      for(const [state,count] of Object.entries(data.counts||{})){
+        const row=document.createElement("p");row.textContent=state+": "+count;target.append(row);
+      }
+      for(const op of data.pending||[]){
+        const row=document.createElement("p");row.textContent=op.state+" · "+op.operation_id+" · "+op.modified;target.append(row);
+      }
+      if(!target.children.length)target.textContent="No recorded operations.";
+    }catch(e){target.textContent="Saved operation status unavailable.";}
+    finally{el("licence-settlement-refresh").disabled=false;}
+  }
+  el("licence-settlement-refresh").addEventListener("click",settlements);
   run("status");
+  settlements();
 })();
