@@ -74,7 +74,11 @@ def _clear_active():
     # Called only while holding the site window lock.
     user = _cache().get_value(ACTIVE)
     state = _read(user)
-    if state:licensing.settle_pending(state,"unknown")
+    if state:
+        if state.get("mode")=="desktop_test_write":
+            from . import desktop_write_session
+            if state.get("status")!="Complete":desktop_write_session._unknown(state)
+        licensing.settle_pending(state,"unknown")
     _cache().delete_value(ACTIVE)
     if _valid(user, 32):
         _cache().delete_value(_key("user", user))

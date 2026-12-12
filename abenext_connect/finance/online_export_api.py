@@ -1,6 +1,7 @@
 """Prepare immutable Online posting candidates and explicitly gated sandbox dispatch."""
 import json
-from abenext_connect import entitlements
+from abenext_connect.licensing_v2 import guard
+from . import online_licensing, posting_licensing as posting
 from abenext_connect.sync import dispatch
 from . import online_write
 import frappe
@@ -114,7 +115,7 @@ def history(configuration):
 
 @frappe.whitelist(methods=["POST"])
 def dispatch_sandbox(plan,confirmation):
-    """Explicit one-off sandbox write only; central adapter currently denies."""
+    """Explicit one-off sandbox write only; central signed grant required."""
     probe._admin()
     if confirmation!="AUTHORIZE_ONE_SANDBOX_ACCOUNTING_POST":
         frappe.throw("Confirm one sandbox posting.",frappe.ValidationError)
@@ -162,10 +163,12 @@ def _dispatch(plan,*,production):
     connection=online._doc(cfg,company,owner)
     if connection.environment!=environment or initial.customer!=owner.name or initial.company_scope!=company.name:
         raise PermissionError("Current company and environment required")
+    guard.require_scope("connect.finance",owner.name,company.name)
+    if frappe.db.get_value(store.DOCTYPE,initial.operation_key,"state")!="Pending":
+        raise ValueError("Existing operation requires reconciliation; no repeat")
     if production:
         _owner_approved(initial,cfg,company,owner,connection)
     else:
-        entitlements.require_scoped("connect.finance",owner.name,company.name)
         if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
             raise PermissionError("Sandbox write infrastructure not verified")
     # Re-run existing independent approval and duplicate preflight.
@@ -182,14 +185,14 @@ def _dispatch(plan,*,production):
         scope=Scope(owner.name,"quickbooks_online",mapping,candidate["entity"],logical)
         expected=rules.fingerprint("online-create-v1",store.scope_key(scope))
         if row.operation_key!=expected:raise ValueError("Operation differs")
-        bearer=online._access(connection)
+        transfer={"bearer":None,"grant":None,"verified":False}
         def authorize():
             current,co,ow=online._context(row.configuration)
             live=online._doc(current,co,ow)
+            guard.require_scope("connect.finance",ow.name,co.name)
             if production:
                 _owner_approved(row,current,co,ow,live)
             else:
-                entitlements.require_scoped("connect.finance",ow.name,co.name)
                 if frappe.conf.get("abenext_connect_online_sandbox_write_verified") is not True:
                     raise PermissionError("Sandbox infrastructure not verified")
             review=approvals._read(row.review)
@@ -210,18 +213,44 @@ def _dispatch(plan,*,production):
             snapshot,records=snapshots.load(doc,validation["online_snapshot"])
             if engine.prepare(payload,current.name,review.source_digest,review.submitted_by,records)!=candidate:
                 raise ValueError("Frozen candidate changed")
+        grant_args=posting.arguments(customer=owner.name,company_scope=company.name,operation_id=expected,
+            provider="Online",configuration=cfg.name,revision=str(cfg.modified),generation=generation,
+            review_digest=row.review_digest,wire=online_write.wire(candidate),environment=environment,mapping=mapping)
         def preflight():
             from . import online_protocol as q
-            q.company_info(environment,connection.realm_id,bearer,cfg.company_hint)
-            if engine.check_duplicate(environment,connection.realm_id,bearer,candidate)["matches"]:raise ValueError("Possible duplicate")
-            online_write.wire(candidate)
-            return candidate
+            def inspect():
+                bearer=online._access(connection)
+                q.company_info(environment,connection.realm_id,bearer,cfg.company_hint)
+                if engine.check_duplicate(environment,connection.realm_id,bearer,candidate)["matches"]:
+                    raise ValueError("Possible duplicate")
+                transfer["bearer"]=bearer
+                return candidate
+            return online_licensing.lookup(customer=owner.name,company_scope=company.name,
+                connection=connection,purpose="posting_preflight",details={"operation":expected,
+                "review":row.review_digest,"wire":grant_args["payload"]["wire_digest"]},invoke=inspect)
+        def transmit(evidence):
+            authorize()
+            if evidence!=candidate or not transfer["bearer"]:
+                raise ValueError("Frozen preflight differs")
+            transfer["grant"]=posting.reserve(grant_args)
+            posting.begin(transfer["grant"],grant_args)
+            return online_write.create(environment,connection.realm_id,transfer["bearer"],evidence,expected,production=production)
         def verify(evidence,ack):
-            proof=online_write.read_back(environment,connection.realm_id,bearer,evidence,ack,production=production)
+            # An independent provider read has its own fresh grant. Expiry
+            # blocks new reads; the already-started posting is held if needed.
+            proof=online_licensing.lookup(customer=owner.name,company_scope=company.name,
+                connection=connection,purpose="posting_readback",
+                details={"operation":expected,"ack":rules.fingerprint(ack)},
+                invoke=lambda:online_write.read_back(environment,connection.realm_id,transfer["bearer"],evidence,ack,production=production))
+            if proof["verified"] is not True:return False
+            transfer["verified"]=True
             frappe.db.set_value(DOCTYPE,row.name,{"remote_id":proof["id"],"remote_revision":proof["sync_token"]})
-            return proof["verified"]
-        result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=expected,scope=scope,
-            authorize=authorize,preflight=preflight,
-            transmit=lambda evidence:online_write.create(environment,connection.realm_id,bearer,evidence,expected,production=production),
-            read_back=verify)
+            return True
+        try:
+            result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=expected,scope=scope,
+                authorize=authorize,preflight=preflight,transmit=transmit,read_back=verify)
+        except Exception:
+            posting.settle(transfer["grant"],"used" if transfer["verified"] else "unknown")
+            raise
+        posting.settle(transfer["grant"],"used")
         return result

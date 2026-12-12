@@ -116,7 +116,12 @@ _register(WRITES,"finance.online_api","connect.finance","configure connect disco
 _register(WRITES,"finance.online_master_preflight_api","connect.finance","prepare")
 _register(WRITES,"finance.statement_check_api","connect.finance","check_online")
 _register(WRITES,"intelligence.approval_api","connect.finance","validate_online")
-_register(WRITES,"finance.online_export_api","connect.finance","prepare")
+_register(WRITES,"finance.online_export_api","connect.finance","prepare dispatch_sandbox dispatch_production")
+_register(WRITES,"finance.desktop_write_api","connect.finance","reserve")
+_register(WRITES,"finance.desktop_write_session","connect.finance","prepare prepare_production")
+_register(READS,"finance.desktop_write_api",None,"history")
+_register(READS,"finance.desktop_write_session",None,"production_approval_reference")
+READ_POSTS.add("abenext_connect.finance.desktop_write_session.production_approval_reference")
 _register(READS,"finance.online_export_api",None,"available history production_approval_reference")
 READ_POSTS.add("abenext_connect.finance.online_export_api.production_approval_reference")
 ONLINE_CALLBACK="abenext_connect.finance.online_api.callback"
@@ -135,6 +140,10 @@ def decision(method,http_method,state,features):
     # Static certificate probe and authenticated settlement/close must work
     # after expiry. The SOAP engine checks scope and grants before each query.
     if method==DESKTOP_SOAP:return http_method in ("GET","HEAD","POST")
+    if method=="abenext_connect.finance.desktop_write_session.soap":
+        # Authenticated close/reconciliation must remain possible on expiry.
+        # The session itself checks licence and grant on every dispatch.
+        return http_method=="POST"
     if method in DESKTOP_CANCEL:return http_method=="POST"
     if method in WHATSAPP_CALLBACKS:return http_method in ("GET","POST") and state in ("active","grace") and {"connect.whatsapp","connect.chat"}.issubset(features)
     if method==ONLINE_CALLBACK:return http_method=="GET" and state in ("active","grace") and "connect.finance" in features
