@@ -16,6 +16,8 @@ from . import desktop_probe as probe
 from . import desktop_probe_protocol as protocol
 from . import master_preview as preview
 from . import master_import as importer
+from . import desktop_licensing as licensing
+from abenext_connect.licensing_v2 import guard
 from .schedule_policy import AUTH_SECONDS, authorized, due, interval_for
 
 DOCTYPE = "Abenext Connect QB Test Schedule"
@@ -31,7 +33,9 @@ def _row():
 
 def _current(row):
     return (row and authorized(row.enabled, row.expires_epoch, time.time())
-            and str(frappe.db.get_value(probe.DOCTYPE, row.configuration, "modified")) == row.config_revision)
+            and str(frappe.db.get_value(probe.DOCTYPE, row.configuration, "modified")) == row.config_revision
+            and guard.allowed("connect.automation")
+            and licensing.configuration_available(row.configuration,row.config_revision))
 
 
 def available():
@@ -53,6 +57,8 @@ def enable(name, company_file, confirmation):
         frappe.throw("Confirm scheduled read-only testing first.", frappe.ValidationError)
     doc = frappe.get_doc(probe.DOCTYPE, name)
     doc.check_permission("read")
+    guard.require_write("connect.automation")
+    licensing.require_configuration(doc.name,str(doc.modified))
     if doc.provider != "Desktop":
         frappe.throw("Choose QuickBooks Desktop.", frappe.ValidationError)
     try:

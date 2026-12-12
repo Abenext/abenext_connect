@@ -17,6 +17,7 @@ from abenext_connect.api import foundation_access
 from . import desktop_probe_protocol as protocol
 from . import master_preview as preview
 from . import master_import as importer
+from . import desktop_licensing as licensing
 
 TTL = 900
 DOCTYPE = "Abenext Connect QB Configuration"
@@ -57,7 +58,7 @@ def _write(user, state):
 def _lock():
     # Redis raw lock names must be explicitly site scoped.
     scope = hashlib.sha256(str(frappe.local.site).encode()).hexdigest()
-    return _cache().lock(PREFIX + scope + ":window", timeout=45, blocking_timeout=3)
+    return _cache().lock(PREFIX + scope + ":window", timeout=180, blocking_timeout=3)
 
 
 def _digest(secret):
@@ -106,6 +107,7 @@ def prepare(name, company_file=None, confirmation=None, mode='preview', review=N
         frappe.throw("Confirm the read-only diagnostic scope first.", frappe.ValidationError)
     doc = frappe.get_doc(DOCTYPE, name)
     doc.check_permission("read")
+    licensing.require_configuration(doc.name, str(doc.modified))
     if doc.provider != "Desktop":
         frappe.throw("Choose QuickBooks Desktop first.", frappe.ValidationError)
     try:
@@ -283,6 +285,8 @@ def _authenticate(params):
         return ["", "nvu"]
     with _lock():
         state = _read(user)
+        if state and not licensing.configuration_available(state["configuration"],state["configuration_modified"]):
+            return ["","nvu"]
         if state and state.get("mode")=="desktop_test_write":return ["","nvu"]
         if state and state.get("bank_reuse") and not state.get("bank_saved") and state.get("status")!="Failed":
             return _bank_reuse_auth(user,password,state)
@@ -318,209 +322,266 @@ def _callback(operation, params):
         state = _read(user)
         if not state or state.get("mode")=="desktop_test_write" or not hmac.compare_digest(state["ticket"], ticket):
             return _invalid(operation)
+        # The one shared read engine serves manual, scheduled and persistent
+        # sessions. No raw QBXML reaches the connector without a durable grant.
+        if operation=="sendRequestXML":
+            if state.get("licence_query"):
+                # A request was already handed to QBWC. Never resend it.
+                state.update(status="Failed",error="Previous QuickBooks request requires reconciliation; do not repeat.")
+                licensing.settle_pending(state,"unknown")
+                _write(user,state)
+                return ""
+            if not licensing.configuration_available(state["configuration"],state["configuration_modified"]):
+                state.update(status="Failed",error="Central Connect licence unavailable.")
+                _write(user,state)
+                return ""
+            xml=_callback_locked(operation,params,user,state,ticket)
+            if not xml:return xml
+            try:
+                licensing.authorize_query(state,ticket,xml)
+                _write(user,state)
+                return xml
+            except Exception:
+                frappe.db.rollback()
+                state.update(status="Failed",error="Central query authorization unavailable. No new query sent.")
+                _write(user,state)
+                return ""
+        if operation=="receiveResponseXML":
+            if not licensing.pending_matches(state):
+                state.update(status="Failed",error="Missing or mismatched central query authorization.")
+                licensing.settle_pending(state,"unknown")
+                _write(user,state)
+                return -1
+            if not licensing.configuration_available(state["configuration"],state["configuration_modified"]):
+                # Settlement remains valid after expiry or revocation, but
+                # don't apply unverified business data in read-only mode.
+                licensing.settle_pending(state,"unknown")
+                state.update(status="Failed",error="Licence changed during QuickBooks read; review required.")
+                _write(user,state)
+                return -1
+            try:
+                result=_callback_locked(operation,params,user,state,ticket)
+            except Exception:
+                frappe.db.rollback()
+                licensing.settle_pending(state,"unknown")
+                state.update(status="Failed",error="QuickBooks response requires reconciliation.")
+                _write(user,state)
+                return -1
+            licensing.settle_pending(state,"used" if type(result) is int and result>0 else "unknown")
+            _write(user,state)
+            return result
+        if operation in ("closeConnection","connectionError"):
+            licensing.settle_pending(state,"unknown")
+        return _callback_locked(operation,params,user,state,ticket)
+
+
+def _callback_locked(operation,params,user,state,ticket):
+    """Original bounded QBXML reader; caller holds the window lock."""
+    if state.get("scheduled"):
+        from . import desktop_schedule, desktop_registration
+        desktop_schedule = desktop_registration if state.get("persistent_registration") else desktop_schedule
+        if operation not in ("getLastError","closeConnection","connectionError") and not desktop_schedule.session_valid(state, user):
+            state.update(status="Failed",error="Desktop registration or licence changed.")
+            _write(user,state)
+            return _invalid(operation)
+    if operation == "getLastError":
+        return state["error"] or "No diagnostic error."
+    if operation == "closeConnection":
+        if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete", "Failed"):
+            state.update(status="Failed", error="Session closed before company verification.")
         if state.get("scheduled"):
-            from . import desktop_schedule, desktop_registration
-            desktop_schedule = desktop_registration if state.get("persistent_registration") else desktop_schedule
-            if not desktop_schedule.session_valid(state, user):
-                return _invalid(operation)
-        if operation == "getLastError":
-            return state["error"] or "No diagnostic error."
-        if operation == "closeConnection":
-            if state["status"] not in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete", "Failed"):
-                state.update(status="Failed", error="Session closed before company verification.")
-            if state.get("scheduled"):
-                desktop_schedule.finish(user, state)
-            state["ticket"] = ""
-            _write(user, state)
-            _cache().delete_value(_key("ticket", ticket))
-            return "Diagnostic closed"
-        if operation == "connectionError":
-            if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete"):
-                return "done"
-            state.update(status="Failed", error="QuickBooks could not open the connection.")
-            _write(user, state)
+            desktop_schedule.finish(user, state)
+        state["ticket"] = ""
+        _write(user, state)
+        _cache().delete_value(_key("ticket", ticket))
+        return "Diagnostic closed"
+    if operation == "connectionError":
+        if state["status"] in ("Preview complete", "Snapshot complete", "Transaction check complete", "Master preflight complete", "Bank check complete"):
             return "done"
-        if operation == "sendRequestXML":
-            # Verify the reported Windows path before every query.
-            try:
-                actual_path=preview.canonical_file(params["strCompanyFileName"])
-                if state.get("mode")=="bank_check" and not state["expected_path"]:
-                    # Bind only if the reported path reproduces the saved snapshot scope.
-                    from . import statement_check_api
-                    candidate=dict(state,expected_path=actual_path)
-                    statement_check_api.validate_desktop_session(candidate)
-                    state["expected_path"]=actual_path
-                correct_path = actual_path == state["expected_path"]
-                current_modified = frappe.db.get_value(DOCTYPE, state["configuration"], "modified")
-                correct_path = correct_path and str(current_modified) == state["configuration_modified"]
-            except Exception:
-                correct_path = False
-            if not correct_path:
-                state.update(status="Failed", error="Company file or configuration changed.")
-                _write(user, state)
-                return ""
-        if operation == "sendRequestXML" and state["status"] == "Authenticated":
-            ref = secrets.token_hex(16)
-            try:
-                xml = protocol.company_query(ref, params["qbXMLMajorVers"], params["qbXMLMinorVers"])
-            except ValueError:
-                state.update(status="Failed", error="Unsupported QuickBooks XML version.")
-                _write(user, state)
-                return ""
-            state.update(status="Checking company", ref=ref)
+        state.update(status="Failed", error="QuickBooks could not open the connection.")
+        _write(user, state)
+        return "done"
+    if operation == "sendRequestXML":
+        # Verify the reported Windows path before every query.
+        try:
+            actual_path=preview.canonical_file(params["strCompanyFileName"])
+            if state.get("mode")=="bank_check" and not state["expected_path"]:
+                # Bind only if the reported path reproduces the saved snapshot scope.
+                from . import statement_check_api
+                candidate=dict(state,expected_path=actual_path)
+                statement_check_api.validate_desktop_session(candidate)
+                state["expected_path"]=actual_path
+            correct_path = actual_path == state["expected_path"]
+            current_modified = frappe.db.get_value(DOCTYPE, state["configuration"], "modified")
+            correct_path = correct_path and str(current_modified) == state["configuration_modified"]
+        except Exception:
+            correct_path = False
+        if not correct_path:
+            state.update(status="Failed", error="Company file or configuration changed.")
             _write(user, state)
-            return xml
-        if operation == "receiveResponseXML" and state["status"] == "Checking company":
-            try:
-                matched = params["hresult"].strip().lower() in ("", "0", "0x00000000") and protocol.company_matches(
-                    params["response"], state["ref"], state["expected"])
-            except (ValueError, UnicodeError):
-                matched = False
-            state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check","master_check":"Ready for master check","bank_check":"Ready for bank check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
-                         company_verified=matched,
-                         error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
+            return ""
+    if operation == "sendRequestXML" and state["status"] == "Authenticated":
+        ref = secrets.token_hex(16)
+        try:
+            xml = protocol.company_query(ref, params["qbXMLMajorVers"], params["qbXMLMinorVers"])
+        except ValueError:
+            state.update(status="Failed", error="Unsupported QuickBooks XML version.")
             _write(user, state)
-            return 10 if matched else -1
-        if operation=="sendRequestXML" and state["status"] in ("Ready for master check","Ready for income check"):
-            from . import master_preflight_api as checks
-            try:xml=checks.send(state,params["qbXMLMajorVers"])
-            except Exception:
-                frappe.db.rollback()
-                state.update(status="Failed",error="Master preflight unavailable or approval changed.")
-                _write(user,state);return ""
-            _write(user,state);return xml
-        if operation=="receiveResponseXML" and state["status"] in ("Reading master check","Reading income check"):
-            from . import master_preflight_api as checks
-            try:progress=checks.receive(state,params)
-            except Exception:
-                frappe.db.rollback()
-                state.pop("primary_xml",None);state.pop("primary_ref",None)
-                state.update(status="Failed",error="Master preflight failed; no provider write sent.")
-                _write(user,state);return -1
-            _write(user,state);return progress
-        if operation=="sendRequestXML" and state["status"]=="Ready for bank check":
-            from . import statement_check_api as checks
-            try:
-                if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"])<13:
-                    raise ValueError("Verified company and QBXML 13 required")
-                target=checks.validate_desktop_session(state)
-                entity=state["bank_entities"][state["bank_index"]]
-                ref=secrets.token_hex(16)
-                xml=protocol.bank_query(entity,ref,target["start"],target["end"])
-            except Exception:
-                state.update(status="Failed",error="Bank capture unavailable or draft changed.")
-                _write(user,state);return ""
-            state.update(status="Reading bank check",ref=ref)
-            _write(user,state);return xml
-        if operation=="receiveResponseXML" and state["status"]=="Reading bank check":
-            from . import statement_check_api as checks
-            try:
-                if params["hresult"].strip().lower() not in ("","0","0x00000000"):
-                    raise ValueError("Provider error")
-                target=checks.validate_desktop_session(state)
-                entity=state["bank_entities"][state["bank_index"]]
-                result=protocol.bank_response(params["response"],entity,state["ref"],target["account"],target["currency"],target["start"],target["end"])
-                state["bank_rows"].extend(result["rows"])
-                state["bank_excluded_currency"]+=result["excluded_currency"]
-                state["bank_excluded_zero"]+=result["excluded_zero"]
-                state["bank_index"]+=1
-                state["status"]="Bank check complete" if state["bank_index"]==len(state["bank_entities"]) else "Ready for bank check"
-            except Exception:
-                state.update(status="Failed",error="Bank capture failed or response limit reached. No provider write sent.",bank_rows=[])
-                _write(user,state);return -1
-            _write(user,state);return 100 if state["status"]=="Bank check complete" else 10+80*state["bank_index"]//len(state["bank_entities"])
-        if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
-            from . import transaction_check_api as checks
-            from . import transaction_lookup as lookup
-            try:
-                if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
-                    raise ValueError("Verified company and QBXML 13 required")
-                selection=checks.validate_session(state)["target"]
-                ref=secrets.token_hex(16)
-                xml=lookup.query(selection,ref)
-            except ValueError:
-                state.update(status="Failed",error="Transaction check could not be prepared.")
-                _write(user,state)
-                return ""
-            state.update(status="Reading transaction check",ref=ref)
+            return ""
+        state.update(status="Checking company", ref=ref)
+        _write(user, state)
+        return xml
+    if operation == "receiveResponseXML" and state["status"] == "Checking company":
+        try:
+            matched = params["hresult"].strip().lower() in ("", "0", "0x00000000") and protocol.company_matches(
+                params["response"], state["ref"], state["expected"])
+        except (ValueError, UnicodeError):
+            matched = False
+        state.update(status=({"snapshot":"Ready for snapshot","transaction_check":"Ready for transaction check","master_check":"Ready for master check","bank_check":"Ready for bank check"}.get(state.get("mode"),"Ready for preview")) if matched else "Failed",
+                     company_verified=matched,
+                     error="" if matched else "Company name mismatch or unsuccessful CompanyQuery.")
+        _write(user, state)
+        return 10 if matched else -1
+    if operation=="sendRequestXML" and state["status"] in ("Ready for master check","Ready for income check"):
+        from . import master_preflight_api as checks
+        try:xml=checks.send(state,params["qbXMLMajorVers"])
+        except Exception:
+            frappe.db.rollback()
+            state.update(status="Failed",error="Master preflight unavailable or approval changed.")
+            _write(user,state);return ""
+        _write(user,state);return xml
+    if operation=="receiveResponseXML" and state["status"] in ("Reading master check","Reading income check"):
+        from . import master_preflight_api as checks
+        try:progress=checks.receive(state,params)
+        except Exception:
+            frappe.db.rollback()
+            state.pop("primary_xml",None);state.pop("primary_ref",None)
+            state.update(status="Failed",error="Master preflight failed; no provider write sent.")
+            _write(user,state);return -1
+        _write(user,state);return progress
+    if operation=="sendRequestXML" and state["status"]=="Ready for bank check":
+        from . import statement_check_api as checks
+        try:
+            if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"])<13:
+                raise ValueError("Verified company and QBXML 13 required")
+            target=checks.validate_desktop_session(state)
+            entity=state["bank_entities"][state["bank_index"]]
+            ref=secrets.token_hex(16)
+            xml=protocol.bank_query(entity,ref,target["start"],target["end"])
+        except Exception:
+            state.update(status="Failed",error="Bank capture unavailable or draft changed.")
+            _write(user,state);return ""
+        state.update(status="Reading bank check",ref=ref)
+        _write(user,state);return xml
+    if operation=="receiveResponseXML" and state["status"]=="Reading bank check":
+        from . import statement_check_api as checks
+        try:
+            if params["hresult"].strip().lower() not in ("","0","0x00000000"):
+                raise ValueError("Provider error")
+            target=checks.validate_desktop_session(state)
+            entity=state["bank_entities"][state["bank_index"]]
+            result=protocol.bank_response(params["response"],entity,state["ref"],target["account"],target["currency"],target["start"],target["end"])
+            state["bank_rows"].extend(result["rows"])
+            state["bank_excluded_currency"]+=result["excluded_currency"]
+            state["bank_excluded_zero"]+=result["excluded_zero"]
+            state["bank_index"]+=1
+            state["status"]="Bank check complete" if state["bank_index"]==len(state["bank_entities"]) else "Ready for bank check"
+        except Exception:
+            state.update(status="Failed",error="Bank capture failed or response limit reached. No provider write sent.",bank_rows=[])
+            _write(user,state);return -1
+        _write(user,state);return 100 if state["status"]=="Bank check complete" else 10+80*state["bank_index"]//len(state["bank_entities"])
+    if operation == "sendRequestXML" and state["status"] == "Ready for transaction check":
+        from . import transaction_check_api as checks
+        from . import transaction_lookup as lookup
+        try:
+            if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}",params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
+                raise ValueError("Verified company and QBXML 13 required")
+            selection=checks.validate_session(state)["target"]
+            ref=secrets.token_hex(16)
+            xml=lookup.query(selection,ref)
+        except ValueError:
+            state.update(status="Failed",error="Transaction check could not be prepared.")
             _write(user,state)
-            return xml
-        if operation == "receiveResponseXML" and state["status"] == "Reading transaction check":
-            from . import transaction_check_api as checks
-            from . import transaction_lookup as lookup
-            try:
-                if params["hresult"].strip().lower() not in ("","0","0x00000000"):
-                    raise ValueError("Provider error")
-                selection=checks.validate_session(state)["target"]
-                result=lookup.parse(selection,params["response"],state["ref"])
-                checks.persist(state,result)
-            except Exception:
-                frappe.db.rollback()
-                state.update(status="Failed",error="Transaction lookup failed; no write was sent.")
-                _write(user,state)
-                return -1
-            state.update(status="Transaction check complete",transaction_result=result)
+            return ""
+        state.update(status="Reading transaction check",ref=ref)
+        _write(user,state)
+        return xml
+    if operation == "receiveResponseXML" and state["status"] == "Reading transaction check":
+        from . import transaction_check_api as checks
+        from . import transaction_lookup as lookup
+        try:
+            if params["hresult"].strip().lower() not in ("","0","0x00000000"):
+                raise ValueError("Provider error")
+            selection=checks.validate_session(state)["target"]
+            result=lookup.parse(selection,params["response"],state["ref"])
+            checks.persist(state,result)
+        except Exception:
+            frappe.db.rollback()
+            state.update(status="Failed",error="Transaction lookup failed; no write was sent.")
             _write(user,state)
-            return 100
-        if operation == "sendRequestXML" and state["status"] == "Ready for snapshot":
-            try:
-                if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
-                    raise ValueError("QBXML 13 required")
-                ref = secrets.token_hex(16)
-                xml = importer.request(state["import_state"], ref)
-            except ValueError:
-                state.update(status="Failed", error="Snapshot query could not be prepared.")
-                _write(user, state)
-                return ""
-            state.update(status="Reading snapshot", ref=ref)
-            _write(user, state)
-            return xml
-        if operation == "receiveResponseXML" and state["status"] == "Reading snapshot":
-            try:
-                if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
-                    raise ValueError("Provider error")
-                result = importer.consume(state["import_state"], params["response"], state["ref"])
-            except (ValueError, UnicodeError) as exc:
-                state.update(status="Failed", error=importer.failure_detail(state["import_state"],params["hresult"],params["response"],state["ref"],exc))
-                _write(user, state)
-                return -1
-            state["status"] = "Snapshot complete" if result["done"] else "Ready for snapshot"
-            if result["done"] and state.get("scheduled"):
-                try:
-                    desktop_schedule.complete(user, state)
-                except Exception:
-                    frappe.db.rollback()
-                    state.update(status="Failed", error="Snapshot could not be saved; no provider writes sent.")
-                    _write(user, state)
-                    return -1
-            _write(user, state)
-            return 100 if result["done"] else min(95, 10 + 80 * result["index"] // len(result["kinds"]))
-        if operation == "sendRequestXML" and state["status"] == "Ready for preview":
+            return -1
+        state.update(status="Transaction check complete",transaction_result=result)
+        _write(user,state)
+        return 100
+    if operation == "sendRequestXML" and state["status"] == "Ready for snapshot":
+        try:
             if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
-                state.update(status="Failed", error="Preview requires verified company and QBXML 13 or later.")
-                _write(user, state)
-                return ""
+                raise ValueError("QBXML 13 required")
             ref = secrets.token_hex(16)
-            kind = state["kinds"][len(state["preview"])]
-            xml = preview.start(kind, ref)
-            state.update(status="Reading master preview", ref=ref, current_kind=kind)
+            xml = importer.request(state["import_state"], ref)
+        except ValueError:
+            state.update(status="Failed", error="Snapshot query could not be prepared.")
             _write(user, state)
-            return xml
-        if operation == "receiveResponseXML" and state["status"] == "Reading master preview":
+            return ""
+        state.update(status="Reading snapshot", ref=ref)
+        _write(user, state)
+        return xml
+    if operation == "receiveResponseXML" and state["status"] == "Reading snapshot":
+        try:
+            if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
+                raise ValueError("Provider error")
+            result = importer.consume(state["import_state"], params["response"], state["ref"])
+        except (ValueError, UnicodeError) as exc:
+            state.update(status="Failed", error=importer.failure_detail(state["import_state"],params["hresult"],params["response"],state["ref"],exc))
+            _write(user, state)
+            return -1
+        state["status"] = "Snapshot complete" if result["done"] else "Ready for snapshot"
+        if result["done"] and state.get("scheduled"):
             try:
-                if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
-                    raise ValueError("Provider error")
-                row = preview.summarize(params["response"], state["current_kind"], state["ref"])
-                state["preview"].append(row)
-            except (ValueError, UnicodeError):
-                state.update(status="Failed", error=preview.failure_detail(state["current_kind"],params["hresult"],params["response"],state["ref"]))
+                desktop_schedule.complete(user, state)
+            except Exception:
+                frappe.db.rollback()
+                state.update(status="Failed", error="Snapshot could not be saved; no provider writes sent.")
                 _write(user, state)
                 return -1
-            done = len(state["preview"]) == len(state["kinds"])
-            state["status"] = "Preview complete" if done else "Ready for preview"
+        _write(user, state)
+        return 100 if result["done"] else min(95, 10 + 80 * result["index"] // len(result["kinds"]))
+    if operation == "sendRequestXML" and state["status"] == "Ready for preview":
+        if not state["company_verified"] or not re.fullmatch(r"[0-9]{1,2}", params["qbXMLMajorVers"]) or int(params["qbXMLMajorVers"]) < 13:
+            state.update(status="Failed", error="Preview requires verified company and QBXML 13 or later.")
             _write(user, state)
-            return 100 if done else 10 + 80 * len(state["preview"]) // len(state["kinds"])
-        return _invalid(operation)
+            return ""
+        ref = secrets.token_hex(16)
+        kind = state["kinds"][len(state["preview"])]
+        xml = preview.start(kind, ref)
+        state.update(status="Reading master preview", ref=ref, current_kind=kind)
+        _write(user, state)
+        return xml
+    if operation == "receiveResponseXML" and state["status"] == "Reading master preview":
+        try:
+            if params["hresult"].strip().lower() not in ("", "0", "0x00000000"):
+                raise ValueError("Provider error")
+            row = preview.summarize(params["response"], state["current_kind"], state["ref"])
+            state["preview"].append(row)
+        except (ValueError, UnicodeError):
+            state.update(status="Failed", error=preview.failure_detail(state["current_kind"],params["hresult"],params["response"],state["ref"]))
+            _write(user, state)
+            return -1
+        done = len(state["preview"]) == len(state["kinds"])
+        state["status"] = "Preview complete" if done else "Ready for preview"
+        _write(user, state)
+        return 100 if done else 10 + 80 * len(state["preview"]) // len(state["kinds"])
+    return _invalid(operation)
 
 
 def _invalid(operation):

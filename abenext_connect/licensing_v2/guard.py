@@ -73,10 +73,17 @@ _register(WRITES,"files.sharefile_sync_api","connect.files","save_sync_settings"
 # Existing authorized Online connection only; OAuth exchange, external posting
 # and scheduled sync remain blocked until their separate adapters are audited.
 _register(WRITES,"finance.online_api","connect.finance","begin_capture capture_page")
+_register(WRITES,"finance.desktop_probe","connect.finance","prepare stop")
+_register(WRITES,"finance.desktop_registration","connect.finance","register download_qwc revoke")
+_register(WRITES,"finance.desktop_schedule","connect.automation","enable disable")
+DESKTOP_SOAP="abenext_connect.finance.desktop_probe.soap"
 
 
 def decision(method,http_method,state,features):
     if method in LICENCE_RPC:return True
+    # Static certificate probe and authenticated settlement/close must work
+    # after expiry. The SOAP engine checks scope and grants before each query.
+    if method==DESKTOP_SOAP:return http_method in ("GET","HEAD","POST")
     if method in READS:return http_method in ("GET","HEAD") or method in READ_POSTS and http_method=="POST"
     return state in ("active","grace") and http_method=="POST" and method in WRITES and WRITES[method] in features
 
