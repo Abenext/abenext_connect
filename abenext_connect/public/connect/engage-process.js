@@ -27,7 +27,7 @@
     let group=groups.get(root);
     if(!group){
       const bar=make("div","connect-engage-progress");bar.setAttribute("role","group");bar.setAttribute("aria-label","Workflow steps");
-      root.before(bar);group={bar,buttons:[],rows:[],signature:""};groups.set(root,group);
+      if(kind==="section"){const first=rows[0]?.row;let anchor=first;while(anchor&&anchor.parentElement!==root)anchor=anchor.parentElement;if(anchor)anchor.before(bar);else root.prepend(bar);}else root.before(bar);group={bar,buttons:[],rows:[],signature:""};groups.set(root,group);
     }
     const {bar}=group;bar.hidden=rows.length<2;group.rows=rows;
     const navigationOnly=kind==="section"||root.closest(".connect-scoped-workflow")?.querySelector(".connect-service-progress-heading span")?.textContent.trim().endsWith(" sections");
