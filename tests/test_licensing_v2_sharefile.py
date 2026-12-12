@@ -35,3 +35,8 @@ class ShareFileV2(unittest.TestCase):
         self.assertIn('key("sharefile-scheduled-list-v2",run_name)',source)
         self.assertIn('key("sharefile-scheduled-file-v2",run_name,identity)',source)
         self.assertIn("scheduled=True",source)
+
+    def test_rpc_functions_remain_module_level(self):
+        tree=ast.parse(self.source("sharefile_sync_api"))
+        names={node.name for node in tree.body if isinstance(node,ast.FunctionDef)}
+        self.assertTrue({"sync_preview","approved_originals","prepare_upload","upload_history","dispatch_production_upload"} <= names)
