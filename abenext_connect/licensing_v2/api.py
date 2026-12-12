@@ -53,3 +53,19 @@ def settlement_status():
         fields=["operation_id","state","outcome","modified"],order_by="modified desc",limit_page_length=50)
     return {"counts":counts,"pending":[{"operation_id":r.operation_id,"state":r.state,
         "outcome":r.outcome or "","modified":str(r.modified)} for r in rows]}
+
+
+@frappe.whitelist(methods=["GET"])
+def scope_provisioning(company_scope):
+    """Read-only administrator handover. No scope registration or licence grant."""
+    _admin()
+    from abenext_connect import customer_api as c
+    from .reference import scope_digest
+    company=c._active(c._get(c.COMPANY,company_scope))
+    c._active(c._get(c.CUSTOMER,company.customer))
+    doc=service.row()
+    if not doc:frappe.throw("Licence installation record required.",frappe.ValidationError)
+    return {"product":client.PRODUCT,"site_domain":service.domain(),
+            "installation_id":doc.installation_id,
+            "scope_digest":scope_digest("company",company.name),
+            "central_approval_required":True}

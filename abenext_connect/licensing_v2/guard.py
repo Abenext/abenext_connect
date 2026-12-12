@@ -8,7 +8,7 @@ from . import service,client
 from .operation_policy import FEATURES
 
 INTERNAL={"Abenext Connect Licence Installation","Abenext Connect Licence Operation"}
-LICENCE_RPC={"abenext_connect.licensing_v2.api."+x for x in ("status","mode","activate","refresh","settlement_status")}
+LICENCE_RPC={"abenext_connect.licensing_v2.api."+x for x in ("status","mode","activate","refresh","settlement_status","scope_provisioning")}
 # Verified local reads only. GET alone is not a proof: OAuth callbacks and
 # provider reads can have side effects. Keep those off this list.
 READS={}
