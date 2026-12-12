@@ -1,0 +1,3 @@
+# Connect licensing API v2 (staged review branch)
+
+Pinned source: Abenext/abenext-platform @ 1b410ca8bdb40be78e38c7e80c684715acc229e9. Server PR #5 merged, not deployed. Registry PR: https://github.com/Abenext/abenext-platform/pull/1. No activation attempted. Official reference, schemas and fixtures unchanged. Run `python tests/contract_v2/verify_fixtures.py` and application tests in an isolated checkout. Fixture execution pending. Test keys never trusted by application. Do not merge/deploy until all business writes, jobs, external operations, guest callbacks and read-only paths pass integration testing. Existing deny-only entitlement adapter remains until cutover verified. AI task endpoint is not in server PR #5.
