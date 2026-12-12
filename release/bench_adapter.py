@@ -133,9 +133,15 @@ class BenchAdapter:
             return False
         output = self.site_command("execute", "abenext_connect.install_preflight.report")
         row = json.loads(output.strip().splitlines()[-1])
-        return (row.get("installed") is True and row.get("doc_types", 0) > 0
+        metadata_ok = (row.get("installed") is True and row.get("doc_types", 0) > 0
                 and row.get("missing_doc_types") == [] and row.get("missing_metadata_fields") == []
                 and row.get("verification_flags_set") == [] and row.get("central_default_denies") is True)
+        if not metadata_ok:return False
+        output = self.site_command("execute", "abenext_connect.licensing_v2.staging.report")
+        licence = json.loads(output.strip().splitlines()[-1])
+        return (licence.get("passed") is True and licence.get("production_ready") is False
+                and licence.get("activation_attempted") is False
+                and licence.get("external_operations_attempted") is False)
 
 def main():
     import argparse

@@ -12,3 +12,13 @@ Approved registry, signed activation/refresh/offline state, single guard, local 
 - Review the registry approval, central scope policy, production configuration and staging results before release. Production main remains unchanged.
 
 No live test or deployment was performed by this change. Offline test doubles exercise the actual client journal but do not substitute for Frappe/provider acceptance.
+
+## Staging execution
+
+Central maintainer handoff: [Server issue #1, comment 7660539342](https://github.com/Abenext/abenext_server/issues/1#issuecomment-7660539342). No duplicate issue created. Existing disposable Bench fresh-install adapter now requires the v2 metadata/column, private DocType, Password field, installation UUID, actual hook registration, default read-only, no existing usage, local read and posting denial checks. Run the read-only check on a provisioned disposable `connect-test-*.local` site after install:
+
+```bash
+bench --site connect-test-smoke.local execute abenext_connect.licensing_v2.staging.report
+```
+
+This checks the real site without activation or any provider request. The fixed production licensing URL must not be used to activate a staging installation until the central owner publishes an approved staging activation arrangement; do not override the endpoint or ship test keys. No disposable Bench access or staging central endpoint was established in this development session. Actual staging execution remains pending.

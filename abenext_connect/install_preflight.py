@@ -24,7 +24,7 @@ def report():
         if path.name=="install_preflight.py":continue
         flags.update(re.findall(r'["\\x27](abenext_connect_[a-z0-9_]+_verified)["\\x27]',path.read_text()))
     enabled=sorted(key for key in flags if frappe.conf.get(key))
-    dependencies={module:importlib.util.find_spec(module) is not None for module in ("requests","jwt","twilio","werkzeug")}
+    dependencies={module:importlib.util.find_spec(module) is not None for module in ("requests","jwt","twilio","werkzeug","cryptography","jsonschema","referencing")}
     return {"app_version":__version__,"installed":"abenext_connect" in frappe.get_installed_apps(),
         "doc_types":len(schemas),"missing_doc_types":missing,"missing_metadata_fields":missing_fields,
         "optional_runtime_imports":dependencies,"verification_flags_set":enabled,
