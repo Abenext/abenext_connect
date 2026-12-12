@@ -1,6 +1,7 @@
 """Internal automatic import batch, with no user impersonation.
 
-Network and scanning happen outside the site lock. Current scheduler fence,
+Bounded network and scanning now run under the existing site lock to keep
+mapping and grant scope stable. Current scheduler fence,
 folder, storage and scoped authorization are rechecked before persistence.
 No remote mutation, recursive traversal or overwrite.
 """

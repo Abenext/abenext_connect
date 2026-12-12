@@ -41,7 +41,7 @@ def operation(doc,purpose,details,*,operation_id=None,scheduled=False):
     name=usage.reserve(**args)
     usage.begin(name,**args)
     try:
-        yield
+        yield lambda: usage.verify_started(name,**args)
     except Exception:
         frappe.db.rollback()
         usage.finish(name,"unknown",0)

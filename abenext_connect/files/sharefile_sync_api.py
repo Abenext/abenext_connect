@@ -313,11 +313,14 @@ def _dispatch_upload(plan,*,production,extra_authorize=None):
             # The stable central ID prevents a second upload even if the
             # provider accepted bytes but the response or readback was lost.
             with licensing.operation(connection,"upload",{"plan":plan,"review":row.review_digest,
-                    "digest":row.content_digest,"size":row.byte_count},operation_id=operation):
+                    "digest":row.content_digest,"size":row.byte_count},operation_id=operation) as verify_grant:
                 authorize()
                 bearer=api._access(connection)
                 name,mime,raw,digest=evidence
-                sharefile_write.create(origin,folder,bearer,hosts,*evidence)
+                def before_transmit():
+                    authorize()
+                    verify_grant()
+                sharefile_write.create(origin,folder,bearer,hosts,*evidence,before_transmit=before_transmit)
                 proof=sharefile_write.read_back(origin,folder,bearer,hosts,name,raw,digest)
                 if proof["verified"] is not True:raise ValueError("Upload outcome unknown")
                 return proof

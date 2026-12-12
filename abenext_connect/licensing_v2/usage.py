@@ -97,6 +97,27 @@ def begin(name,*,customer,company_scope,feature,action,operation_id,payload,unit
     return p
 
 
+def verify_started(name,*,customer,company_scope,feature,action,operation_id,payload,units=0):
+    """Recheck an already-started grant before its first irreversible transfer.
+
+    Does not reserve, renew, change state or permit a replay.
+    """
+    _context(customer,company_scope)
+    op=policy.operation(feature,action,operation_id,company_scope,payload,units)
+    with service.lock():
+        doc=service.row()
+        record=_load(name)
+        if (not doc or record.state!="Started" or record.licence_id!=doc.licence_id
+                or record.installation_id!=doc.installation_id or record.customer!=customer
+                or record.company_scope!=company_scope or record.operation_json!=canonical(op).decode()
+                or name!=_key(doc.licence_id,operation_id)):
+            raise client.ClientError("Started grant binding differs")
+        p=_verify(doc,op,json.loads(record.grant_json))
+        if p["grant_id"]!=record.grant_id or p["reservation_id"]!=record.reservation_id:
+            raise client.ClientError("Reservation mismatch")
+        return p
+
+
 def _submit_settlement(record):
     doc=service.row()
     if record.licence_id!=doc.licence_id or record.installation_id!=doc.installation_id:

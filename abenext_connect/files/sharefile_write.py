@@ -5,9 +5,10 @@ from . import sharefile_protocol as sf,sharefile_upload as upload,sharefile_tran
 def listing(origin,folder,bearer):
     return sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+sf.item_id(folder)+")/Children?$top=100",bearer=bearer))
 
-def create(origin,folder,bearer,hosts,filename,mime,raw,digest):
+def create(origin,folder,bearer,hosts,filename,mime,raw,digest,*,before_transmit=None):
     upload.preflight(filename,listing(origin,folder,bearer))
     spec=sf.request_json("GET",origin+upload.request_path(folder,filename,len(raw)),bearer=bearer)
+    if before_transmit is not None:before_transmit()
     return upload.transmit(spec,hosts,filename,mime,raw,digest)
 
 def read_back(origin,folder,bearer,hosts,filename,raw,digest):
