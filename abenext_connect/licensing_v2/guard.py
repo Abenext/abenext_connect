@@ -5,6 +5,7 @@ allowlist/adapter audit before merging the licensing branch. Frappe/ERPNext
 business records outside Connect are not affected. Local ACLs remain required.
 """
 from . import service,client
+from .operation_policy import FEATURES
 
 INTERNAL={"Abenext Connect Licence Installation","Abenext Connect Licence Operation"}
 LICENCE_RPC={"abenext_connect.licensing_v2.api."+x for x in ("status","mode","activate","refresh")}
@@ -19,6 +20,16 @@ def _register(target,module,feature,names):
 
 
 _register(READS,"api",None,"overview")
+_register(READS,"setup_progress",None,"status")
+_register(READS,"intelligence.assist_api",None,"readiness suggest_mapping")
+_register(READS,"intelligence.copy_api",None,"list_copies resolve")
+_register(READS,"intelligence.library_share_api",None,"preview")
+_register(READS,"intelligence.master_lookup",None,"list_available search exact_items statement_accounts")
+_register(READS,"intelligence.approval_api",None,"validate_saved check_duplicates preview_invoice_arithmetic")
+_register(READS,"finance.export_preview_api",None,"history")
+_register(READS,"finance.transaction_check_api",None,"available history")
+_register(READS,"finance.master_preflight_api",None,"history")
+_register(READS,"finance.statement_check_api",None,"balance accounts history open_check preview_balance desktop_account_candidates")
 _register(READS,"customer_api",None,"customers customer_list companies members eligible_documents grants")
 _register(READS,"production_api",None,"readiness")
 _register(READS,"finance.setup_api",None,"list_configurations get_configuration check_configuration")
@@ -71,6 +82,21 @@ _register(WRITES,"finance.desktop_preferences","connect.finance","save")
 _register(WRITES,"finance.snapshot_api","connect.finance","save_snapshot")
 _register(WRITES,"finance.master_request_api","connect.finance","submit decide")
 _register(WRITES,"finance.master_sync_api","connect.finance","link_record edit_local compare adopt_remote")
+READ_POSTS.update({
+    "abenext_connect.intelligence.master_lookup.exact_items",
+    "abenext_connect.intelligence.master_lookup.statement_accounts",
+    "abenext_connect.intelligence.approval_api.check_duplicates",
+    "abenext_connect.intelligence.approval_api.preview_invoice_arithmetic",
+    "abenext_connect.finance.statement_check_api.preview_balance",
+    "abenext_connect.finance.statement_check_api.desktop_account_candidates",
+})
+_register(WRITES,"intelligence.copy_api","connect.documents","copy_file remove_copy copy_folder")
+_register(WRITES,"intelligence.library_share_api","connect.portal","share")
+_register(WRITES,"intelligence.draft_api","connect.intelligence","suggest")
+_register(WRITES,"intelligence.review_api","connect.intelligence","classify_sample")
+_register(WRITES,"finance.export_preview_api","connect.finance","prepare")
+_register(WRITES,"finance.master_preflight_api","connect.finance","start")
+_register(WRITES,"finance.statement_check_api","connect.finance","check finish_desktop")
 _register(WRITES,"intelligence.draft_api","connect.documents","upload save remove_draft")
 _register(WRITES,"intelligence.folder_api","connect.documents","create move rename_folder rename_file")
 _register(WRITES,"intelligence.library_api","connect.documents","set_favorite recycle restore")
@@ -154,7 +180,7 @@ def decision(method,http_method,state,features):
 
 def allowed(feature=None):
     state,p=service.state()
-    return state.state in ("active","grace") and p is not None and (feature is None or feature in p["features"])
+    return state.state in ("active","grace") and p is not None and (feature is None or feature in FEATURES and feature in p["features"])
 
 
 def require_write(feature=None):
@@ -164,7 +190,9 @@ def require_write(feature=None):
 
 
 def scoped_available(feature,customer,company_scope):
-    if not allowed(feature):return False
+    import re
+    if not allowed(feature) or any(not isinstance(v,str) or not re.fullmatch(r"[a-f0-9]{64}",v)
+            for v in (customer,company_scope)):return False
     try:
         from abenext_connect import customer_api as c
         company=c._active(c._get(c.COMPANY,company_scope))
@@ -185,7 +213,8 @@ def before_request():
     if request is None:return
     path=request.path
     method=""
-    for prefix in ("/api/method/","/api/v2/method/"):
+    # v1 aliases, v2 methods and legacy form command dispatch.
+    for prefix in ("/api/method/","/api/v1/method/","/api/v2/method/"):
         if path.startswith(prefix):
             method=path[len(prefix):].split("/")[0]
             break

@@ -120,6 +120,11 @@ def refresh_due():
 
 def public_status():
     s,p=state()
-    return {**asdict(s),"product":client.PRODUCT,"paid_through":p["paid_through"] if p else None,
+    doc=row()
+    return {**asdict(s),"product":client.PRODUCT,"activated":bool(doc and doc.licence_id),
+        "offline_valid_until":p["offline_valid_until"] if p else None,
+        "refresh_after":p["refresh_after"] if p else None,
+        "meters":p["meters"] if p else {},
+        "paid_through":p["paid_through"] if p else None,
         "grace_until":p["grace_until"] if p else None,"features":p["features"] if p else [],
         "plan":p["plan"] if p else None}
