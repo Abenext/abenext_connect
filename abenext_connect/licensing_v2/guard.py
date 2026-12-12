@@ -41,7 +41,15 @@ _register(READS,"communications.bot_api",None,"load")
 _register(READS,"communications.bot_ai_api",None,"load")
 _register(READS,"portal_admin",None,"folders requests monitor_submissions audit submission_report branding_settings onboarding welcome_invitation")
 _register(READS,"portal_api",None,"access_status companies folders dashboard documents download intake_status submissions submission_history activity")
-READ_POSTS={"abenext_connect.intelligence.draft_api.download_archive"}
+_register(READS,"intelligence.history_api",None,"recent search timeline version")
+_register(READS,"intelligence.ocr_jobs",None,"status preview_page")
+_register(READS,"communications.email_api",None,"inbox")
+_register(READS,"communications.email_schedule",None,"status")
+_register(READS,"sync.scheduler",None,"schedules history")
+_register(READS,"files.sharefile_sync_api",None,"approved_originals upload_history sync_settings production_approval_reference")
+READ_POSTS={"abenext_connect.intelligence.draft_api.download_archive",
+            "abenext_connect.intelligence.ocr_jobs.preview_page",
+            "abenext_connect.files.sharefile_sync_api.production_approval_reference"}
 
 _register(WRITES,"customer_api","connect.control_center","create_customer delete_customer bind_company add_member revoke_member grant_document revoke_document")
 _register(WRITES,"finance.setup_api","connect.finance","save_configuration delete_configuration")
@@ -57,6 +65,14 @@ _register(WRITES,"communications.reply_api","connect.whatsapp","prepare")
 _register(WRITES,"communications.bot_api","connect.chat","save simulate")
 _register(WRITES,"communications.bot_ai_api","connect.chat","save preview")
 _register(WRITES,"portal_admin","connect.portal","save_folder place_grant create_request close_request set_due_date prepare_reminder save_branding")
+_register(WRITES,"intelligence.history_api","connect.documents","remember")
+_register(WRITES,"intelligence.ocr_jobs","connect.intelligence","start")
+_register(WRITES,"communications.email_schedule","connect.automation","configure")
+_register(WRITES,"sync.scheduler","connect.automation","configure")
+_register(WRITES,"files.sharefile_sync_api","connect.files","save_sync_settings")
+# Existing authorized Online connection only; OAuth exchange, external posting
+# and scheduled sync remain blocked until their separate adapters are audited.
+_register(WRITES,"finance.online_api","connect.finance","begin_capture capture_page")
 
 
 def decision(method,http_method,state,features):

@@ -105,7 +105,8 @@ def _submit_settlement(record):
     if record.outcome=="used":body["units_used"]=int(record.units_used or 0)
     reply=service.signed("settle",body)
     expected={"used":"settled","unused":"released","unknown":"held_for_reconciliation"}[record.outcome]
-    if reply["grant_id"]!=record.grant_id or reply["reservation"]!=expected:
+    expected_units=int(record.units_used or 0) if record.outcome=="used" else 0
+    if reply["grant_id"]!=record.grant_id or reply["reservation"]!=expected or reply["units_charged"]!=expected_units:
         raise client.ClientError("Unexpected settlement reply")
     frappe.db.set_value(DOCTYPE,record.name,{"state":{"used":"Settled","unused":"Released","unknown":"Held"}[record.outcome]})
     frappe.db.commit()

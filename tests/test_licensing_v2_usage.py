@@ -18,3 +18,15 @@ class UsagePolicyTests(unittest.TestCase):
         self.assertTrue(p.outcome_allowed("Held","unknown","unused"))
         self.assertFalse(p.outcome_allowed("Settled","used","unused"))
         self.assertFalse(p.outcome_allowed("Settlement pending","used","unused"))
+
+    def test_approved_registry_and_local_actions(self):
+        self.assertEqual(len(p.FEATURES),12)
+        self.assertNotIn("call",p.FEATURES["connect.voice"][0])
+        self.assertNotIn("connect.whatsapp.public_faq_draft",p.FEATURES)
+        for feature,action in (("connect.finance","read"),("connect.finance","write"),
+                               ("connect.voice","call"),("connect.whatsapp.public_faq_draft","ai_draft")):
+            with self.assertRaises(ValueError):
+                p.operation(feature,action,"op-123456","a"*64,{},0)
+        result=p.operation("connect.finance","sync","op-123456","a"*64,{"page":1})
+        self.assertNotIn("meter",result)
+        self.assertNotIn("units",result)

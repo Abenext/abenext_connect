@@ -1,27 +1,19 @@
 """Local recovery evidence only; central server owns all reservations and counters."""
 import hashlib
 import re
+import json
+from pathlib import Path
 from .reference import canonical,scope_digest
 
-FEATURES={
-    "connect.finance":({"read","write","sync","schedule"},None),
-    "connect.documents":({"read","write","receive"},None),
-    "connect.intelligence":({"read","write","schedule"},None),
-    "connect.files":({"read","write","sync","schedule"},None),
-    "connect.whatsapp":({"read","write","receive"},None),
-    "connect.mail":({"read","write","receive","schedule"},None),
-    "connect.chat":({"read","write","receive"},None),
-    "connect.voice":({"read","write","call"},None),
-    "connect.portal":({"read","write","receive"},None),
-    "connect.automation":({"read","write","schedule","sync"},None),
-    "connect.control_center":({"read","write"},None),
-    "connect.whatsapp.send":({"send"},"messages.count"),
-    "connect.whatsapp.public_faq_draft":({"ai_draft"},"ai.units"),
-}
+REGISTRY=json.loads(Path(__file__).with_name("registry.json").read_text(encoding="utf-8"))
+FEATURES={name:(frozenset(entry["actions"]),entry["meter"])
+          for name,entry in REGISTRY["features"].items()
+          if entry["product"]=="abenext_connect" and entry["status"]=="approved"}
+GRANT_ACTIONS=frozenset(("receive","send","schedule","ai_draft","call","sync"))
 
 
 def operation(feature,action,operation_id,company_scope,payload,units=0):
-    if feature not in FEATURES or action not in FEATURES[feature][0]:
+    if action not in GRANT_ACTIONS or feature not in FEATURES or action not in FEATURES[feature][0]:
         raise ValueError("Unknown Connect feature/action")
     if not isinstance(operation_id,str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{8,128}",operation_id):
         raise ValueError("Stable operation ID required")

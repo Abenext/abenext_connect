@@ -13,4 +13,4 @@ dependencies = ["cryptography", "jsonschema>=4.18", "requests"]
 include = ["abenext_connect*"]
 
 [tool.setuptools.package-data]
-abenext_connect = ["licensing_v2/schemas/*.json", "modules.txt", "patches.txt", "www/*.html", "templates/includes/*.html", "public/connect/*", "abenext_connect/doctype/*/*.json"]
+abenext_connect = ["licensing_v2/schemas/*.json", "licensing_v2/registry.json", "modules.txt", "patches.txt", "www/*.html", "templates/includes/*.html", "public/connect/*", "abenext_connect/doctype/*/*.json"]
