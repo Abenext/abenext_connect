@@ -21,3 +21,7 @@ python -m unittest discover -s tests -q
 ```
 
 No production activation, central HTTP request, provider dispatch or live customer write was performed. Review branch only. The broader application guard, grant integration and read-only paths are incomplete and must not be released yet.
+
+## GitHub CI evidence
+
+Run 49022320736 on commit b3e4f68: 451 tests, 3 failures, 12 errors, 3 skipped. Errors were missing cryptography dependencies; failures were old guard assertions (Email candidate read, Engage gate, Online callback) from the v2 migration. Updated workflow installs package dependencies and executes the official unchanged fixture verifier. Updated offline tests exercise the new gate behavior and explicitly fake central Desktop grant callbacks only in tests. The new run must be checked before reporting success.

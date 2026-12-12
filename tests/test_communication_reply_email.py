@@ -33,8 +33,12 @@ class ReplyEmailTests(unittest.TestCase):
         html=(root/"www/connect-communications.html").read_text()
         body=api.split("def received_candidates(",1)[1].split("def import_received(",1)[0]
         self.assertIn("probe._admin()",body)
-        self.assertIn('entitlements.require_scoped("connect.mail"',body)
-        self.assertIn('entitlements.require_scoped("connect.chat"',body)
+        self.assertIn("_context(company_scope,channel)",body)
+        self.assertNotIn("usage.execute",body)
+        self.assertNotIn("require_scope",body)
+        mutation=api.split("def import_received(",1)[1]
+        self.assertIn('guard.require_scope("connect.mail"',mutation)
+        self.assertIn('guard.require_scope("connect.chat"',mutation)
         self.assertIn('"email_account":ch.email_account',body)
         self.assertIn("limit_page_length=50",body)
         self.assertIn('option.disabled=row.status!=="Ready to import"',js)

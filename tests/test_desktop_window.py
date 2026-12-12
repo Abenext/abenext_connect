@@ -55,6 +55,18 @@ class WindowTests(unittest.TestCase):
     def setUp(self):
         self.cache = Cache()
         self.p = load_probe(self.cache)
+        self.grant_calls=[]
+        # Test-only fake central grant facade. Never installed in the app.
+        def authorize(state,ticket,xml):
+            self.grant_calls.append(("authorize",state["ref"]))
+            state["licence_query"]={"journal":"test-journal","ref":state["ref"]}
+        def settle(state,outcome):
+            if state.pop("licence_query",None):self.grant_calls.append(("settle",outcome))
+        self.p.licensing=types.SimpleNamespace(
+            configuration_available=lambda *args:True,
+            authorize_query=authorize,
+            pending_matches=lambda state:bool(state.get("licence_query") and state["licence_query"]["ref"]==state["ref"]),
+            settle_pending=settle)
         self.state = {"expires": time.time() + 900,
                       "password_hash": self.p._digest(self.password),
                       "status": "Waiting for Web Connector", "ticket": "",
@@ -95,6 +107,8 @@ class WindowTests(unittest.TestCase):
         state = self.p._read(self.user)
         self.assertEqual(state["status"], "Preview complete")
         self.assertEqual(state["preview"][0]["names"], ["Example Customer"])
+        self.assertEqual([x[0] for x in self.grant_calls],["authorize","settle","authorize","settle"])
+        self.assertEqual([x[1] for x in self.grant_calls if x[0]=="settle"],["used","used"])
         self.p._callback("closeConnection", {"ticket": ticket})
         self.assertEqual(self.p._read(self.user)["ticket"], "")
         self.assertEqual(self.send(ticket), "")
@@ -210,3 +224,13 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(company,"")
             self.assertEqual(self.auth(),["","nvu"])
             self.assertEqual(self.p._read(self.user)["status"],"Authenticated")
+
+    def test_central_denial_and_duplicate_dispatch(self):
+        self.p.licensing.configuration_available=lambda *args:False
+        self.assertEqual(self.auth(),["","nvu"])
+        self.p.licensing.configuration_available=lambda *args:True
+        ticket,_=self.auth()
+        self.assertTrue(self.send(ticket))
+        self.assertEqual(self.send(ticket),"")
+        self.assertEqual([x[0] for x in self.grant_calls],["authorize","settle"])
+        self.assertEqual(self.grant_calls[-1],("settle","unknown"))

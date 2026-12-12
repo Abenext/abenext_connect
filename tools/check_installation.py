@@ -36,6 +36,9 @@ def source(root=ROOT):
             module=ast.parse(controller.read_text())
             if not any(isinstance(node,ast.FunctionDef) and node.name=="get_context" for node in module.body):
                 errors.append("Missing get_context: "+controller.name)
+    for path in (app/"licensing_v2"/"schemas").glob("*.schema.json"):
+        required.add(path.relative_to(root).as_posix())
+    required.add("abenext_connect/licensing_v2/registry.json")
     for folder in ("templates","public"):
         for path in (app/folder).rglob("*"):
             if path.is_file():required.add(path.relative_to(root).as_posix())

@@ -22,7 +22,10 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(d(write,"POST","active",("connect.finance",)))
         self.assertTrue(d(write,"POST","grace",("connect.finance",)))
         self.assertFalse(d(write,"POST","active",()))
-        self.assertFalse(d(external,"GET","active",("connect.finance",)))
+        self.assertTrue(d(external,"GET","active",("connect.finance",)))
+        self.assertFalse(d(external,"GET","read_only",("connect.finance",)))
+        self.assertFalse(d(external,"GET","active",()))
+        self.assertFalse(d(external,"POST","active",("connect.finance",)))
         self.assertTrue(d("abenext_connect.licensing_v2.api.activate","POST","read_only",()))
     def test_hooks_registered(self):
         hooks=(ROOT/"hooks.py").read_text()
