@@ -74,6 +74,7 @@ def _clear_active():
     # Called only while holding the site window lock.
     user = _cache().get_value(ACTIVE)
     state = _read(user)
+    if state:licensing.settle_pending(state,"unknown")
     _cache().delete_value(ACTIVE)
     if _valid(user, 32):
         _cache().delete_value(_key("user", user))

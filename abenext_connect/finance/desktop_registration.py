@@ -53,7 +53,8 @@ def _current(row):
 
 
 def _effective(row):
-    return policy.permitted(row.requested,_operator(),_entitled(row),_current(row))
+    return policy.permitted(row.requested,_operator(),_entitled(row),_current(row)) and (
+        row.frequency=="Manual" or guard.allowed("connect.automation"))
 
 
 def available():

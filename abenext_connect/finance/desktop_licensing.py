@@ -34,6 +34,9 @@ def authorize_query(state,ticket,xml):
     cfg,company,owner=require_configuration(state["configuration"],state["configuration_modified"])
     protocol.require_query_only(xml)
     ref=state["ref"]
+    root=protocol.safe_xml(xml)
+    if not ref or any(node.get("requestID")!=ref for node in root[0]):
+        raise client.ClientError("Desktop query reference differs")
     # Ticket/reference are local random identifiers, not commercial scope.
     # Hash only the fixed XML bytes; raw company data is never sent centrally.
     operation=hashlib.sha256(("desktop-read-v2:"+ticket+":"+ref).encode()).hexdigest()

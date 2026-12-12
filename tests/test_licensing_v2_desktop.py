@@ -31,3 +31,12 @@ class DesktopLicenceTests(unittest.TestCase):
         self.assertIn("licensing.configuration_available(row.configuration,row.config_revision)",schedule)
         self.assertIn('guard.scoped_available("connect.finance",row.customer,row.company_scope)',registration)
         self.assertIn('return _operator() and guard.allowed("connect.finance")',registration)
+
+    def test_cancel_and_automatic_registration(self):
+        probe=(ROOT/"finance/desktop_probe.py").read_text()
+        cancel=probe.split("def _clear_active(",1)[1].split("@frappe.whitelist",1)[0]
+        self.assertIn('licensing.settle_pending(state,"unknown")',cancel)
+        registration=(ROOT/"finance/desktop_registration.py").read_text()
+        self.assertIn('row.frequency=="Manual" or guard.allowed("connect.automation")',registration)
+        guard=(ROOT/"licensing_v2/guard.py").read_text()
+        self.assertIn('if method in DESKTOP_CANCEL:return http_method=="POST"',guard)
