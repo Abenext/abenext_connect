@@ -30,3 +30,7 @@ Local crash recovery now waits until 24 hours after the recorded signed grant ex
 ## Central authorization implementation handover
 
 Server draft [PR #12](https://github.com/Abenext/abenext_server/pull/12) proposes the Connect-only scope and plan feature enforcement, fail-closed for unconfigured installations. Server owner must approve provisioning policy and verify migrations/acceptance before deployment. In Connect, an administrator can retrieve an exact company scope digest from the read-only RPC `abenext_connect.licensing_v2.api.scope_provisioning` with the existing company_scope identifier. The reply contains product, site domain, installation UUID and digest only; it does not register any scope or grant rights. Provide this to the central administrator for independent ownership verification. Do not configure production scopes or issue an activation code before approval.
+
+## CI-hosted isolated Frappe smoke
+
+The separate staging-smoke workflow creates a disposable Frappe v15 Bench on a GitHub Actions runner with temporary MariaDB and Redis services, installs the exact review source, and executes the non-activating report. A passing run proves only fresh installed-site smoke checks, not licensed provider acceptance. No central secrets, real customer records or production endpoint activation are used. The job must pass before this evidence is claimed.
