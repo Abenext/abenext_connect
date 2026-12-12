@@ -119,3 +119,28 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaises(client.ClientError):
             self.m.execute(**dict(self.args,payload={"digest":"changed"}),invoke=self.invoke)
         self.assertEqual(self.calls,0)
+
+    def test_completed_settlement_is_idempotent_without_provider_or_central_call(self):
+        self.m.execute(**self.args,invoke=self.invoke)
+        row=self.record()
+        result=self.m.finish(row.name,"used",1)
+        self.assertEqual(result["reservation"],"settled")
+        self.assertEqual(len(self.settles),1)
+        self.assertEqual(self.calls,1)
+        with self.assertRaises(client.ClientError):self.m.finish(row.name,"unused",0)
+        with self.assertRaises(client.ClientError):self.m.finish(row.name,"used",0)
+
+    def test_crash_hold_deadline_is_grant_expiry_plus_24_hours(self):
+        name=self.m.reserve(**self.args)
+        self.m.begin(name,**self.args)
+        expiry=int(self.record().expires_epoch)
+        self.active=False
+        self.clock=expiry+86400-1
+        self.m.reconcile_tick()
+        self.assertEqual(self.record().state,"Started")
+        self.assertFalse(self.settles)
+        self.clock=expiry+86400
+        self.m.reconcile_tick()
+        self.assertEqual(self.record().state,"Held")
+        self.assertEqual(self.settles[-1]["outcome"],"unknown")
+        self.assertEqual(self.calls,0)

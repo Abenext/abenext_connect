@@ -176,10 +176,18 @@ def finish(name,outcome,units_used=0):
     with service.lock():
         record=_load(name)
         op=json.loads(record.operation_json)
-        if not policy.outcome_allowed(record.state,record.outcome,outcome):
-            raise client.ClientError("Outcome cannot be changed or blindly repeated")
         if type(units_used) is not int or not 0<=units_used<=op.get("units",0) or (outcome!="used" and units_used):
             raise client.ClientError("Invalid settlement units")
+        # These terminal states are written only after a validated central reply.
+        # An exact duplicate settlement is idempotent, not a fresh provider attempt.
+        if record.state in ("Settled","Released"):
+            if record.outcome!=outcome or int(record.units_used or 0)!=units_used:
+                raise client.ClientError("Completed settlement cannot change")
+            return {"ok":True,"grant_id":record.grant_id,
+                    "reservation":"settled" if record.state=="Settled" else "released",
+                    "units_charged":units_used}
+        if not policy.outcome_allowed(record.state,record.outcome,outcome):
+            raise client.ClientError("Outcome cannot be changed or blindly repeated")
         if record.outcome==outcome and record.state in ("Settlement pending","Held") and int(record.units_used or 0)!=units_used:
             raise client.ClientError("Settlement units cannot change")
         frappe.db.set_value(DOCTYPE,name,{"state":"Settlement pending","outcome":outcome,"units_used":units_used})
@@ -216,9 +224,12 @@ def reconcile_tick():
                 record=_load(item.name)
                 if record.state=="Settlement pending":_submit_settlement(record)
         except Exception:frappe.db.rollback()
-    # A crash may have occurred between the durable dispatch fence and the
-    # external response. Hold after 24h, not by starting the operation again.
-    for item in frappe.get_all(DOCTYPE,filters={"state":"Started"},fields=["name","started_epoch"],order_by="creation asc",limit_page_length=20):
+    # The contract measures the hold deadline from grant expiry, not
+    # dispatch start. Select expired grants first; never redispatch.
+    cutoff=int(time.time())-86400
+    for item in frappe.get_all(DOCTYPE,filters={"state":"Started","expires_epoch":["<=",str(cutoff)]},
+            fields=["name","expires_epoch"],order_by="expires_epoch asc, creation asc",limit_page_length=20):
         try:
-            if int(item.started_epoch or 0)+86400<int(time.time()):finish(item.name,"unknown")
+            expiry=int(item.expires_epoch or 0)
+            if expiry>0 and expiry<=cutoff:finish(item.name,"unknown")
         except Exception:frappe.db.rollback()

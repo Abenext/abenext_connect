@@ -55,3 +55,47 @@ class SignedFixtureTests(unittest.TestCase):
     def test_missing_entitlement(self):
         connect=ref.Installation("abenext_connect",self.me.site_domain,self.me.installation_id)
         self.assertEqual(client.offline(None,{},connect,"",now=self.now)[0].state,"read_only")
+
+
+class TransportTests(unittest.TestCase):
+    def response(self,status=200,chunks=None):
+        from unittest.mock import MagicMock
+        r=MagicMock()
+        r.status_code=status
+        r.ok=status==200
+        r.iter_content.return_value=iter(chunks if chunks is not None else [json.dumps({"message":fixture("keys-response")}).encode()])
+        r.__enter__.return_value=r
+        return r
+
+    def test_fixed_https_and_no_environment_credentials(self):
+        from unittest.mock import patch,MagicMock
+        session=MagicMock()
+        session.__enter__.return_value=session
+        session.request.return_value=self.response()
+        with patch("requests.Session",return_value=session):
+            result=client.request("keys")
+        self.assertEqual(result,fixture("keys-response"))
+        self.assertIs(session.trust_env,False)
+        args,kwargs=session.request.call_args
+        self.assertEqual(args,("GET",client.BASE+"keys"))
+        self.assertIs(kwargs["verify"],True)
+        self.assertIs(kwargs["allow_redirects"],False)
+        self.assertEqual(kwargs["timeout"],(5,15))
+
+    def test_redirect_and_large_body_refused(self):
+        from unittest.mock import patch,MagicMock
+        for response in (self.response(status=302),self.response(chunks=[b"x"*(256*1024+1)])):
+            session=MagicMock()
+            session.__enter__.return_value=session
+            session.request.return_value=response
+            with patch("requests.Session",return_value=session):
+                with self.assertRaises(client.ClientError):client.request("keys")
+            self.assertEqual(session.request.call_count,1)
+
+    def test_slow_body_rejected(self):
+        from unittest.mock import patch,MagicMock
+        session=MagicMock()
+        session.__enter__.return_value=session
+        session.request.return_value=self.response()
+        with patch("requests.Session",return_value=session),patch.object(client.time,"monotonic",side_effect=[0,36]):
+            with self.assertRaisesRegex(client.ClientError,"deadline"):client.request("keys")

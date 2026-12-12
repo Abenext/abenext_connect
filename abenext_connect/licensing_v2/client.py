@@ -66,17 +66,24 @@ def request(endpoint,body=None,licence_id=None,secret=None):
                 raw,headers=ref.signed_request(body,licence_id,secret)
             method="POST"
         if raw is not None and len(raw)>65536:raise ClientError("Central request too large")
-        with requests.request(method,BASE+endpoint,data=raw,headers=headers,timeout=(5,15),allow_redirects=False,stream=True) as response:
-            if 300<=response.status_code<400:raise ClientError("Central redirect refused")
-            data=bytearray()
-            for chunk in response.iter_content(16384):
-                data.extend(chunk)
-                if len(data)>256*1024:raise ClientError("Central reply too large")
-            message=json.loads(data)["message"]
-            if isinstance(message,dict) and message.get("ok") is False:
-                return validate("error-response",message)
-            if not response.ok:raise ClientError("Central service unavailable")
-            return validate(endpoint+"-response",message)
+        # No ambient proxy, netrc credentials or environment CA overrides.
+        # Use the fixed HTTPS endpoint and requests' default verified TLS.
+        deadline=time.monotonic()+35
+        with requests.Session() as session:
+            session.trust_env=False
+            with session.request(method,BASE+endpoint,data=raw,headers=headers,timeout=(5,15),allow_redirects=False,stream=True,verify=True) as response:
+                if 300<=response.status_code<400:raise ClientError("Central redirect refused")
+                data=bytearray()
+                for chunk in response.iter_content(16384):
+                    if time.monotonic()>deadline:raise ClientError("Central response deadline exceeded")
+                    data.extend(chunk)
+                    if len(data)>256*1024:raise ClientError("Central reply too large")
+                if time.monotonic()>deadline:raise ClientError("Central response deadline exceeded")
+                message=json.loads(data)["message"]
+                if isinstance(message,dict) and message.get("ok") is False:
+                    return validate("error-response",message)
+                if not response.ok:raise ClientError("Central service unavailable")
+                return validate(endpoint+"-response",message)
     except ClientError:
         raise
     except Exception:

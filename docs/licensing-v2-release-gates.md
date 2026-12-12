@@ -22,3 +22,7 @@ bench --site connect-test-smoke.local execute abenext_connect.licensing_v2.stagi
 ```
 
 This checks the real site without activation or any provider request. The fixed production licensing URL must not be used to activate a staging installation until the central owner publishes an approved staging activation arrangement; do not override the endpoint or ship test keys. No disposable Bench access or staging central endpoint was established in this development session. Actual staging execution remains pending.
+
+## Final recovery and transport checks
+
+Local crash recovery now waits until 24 hours after the recorded signed grant expiry, not dispatch start. Exact repeated terminal settlements return the previously confirmed outcome; conflicting outcomes remain refused. No provider re-dispatch is performed. HTTPS uses an isolated Requests session with certificate verification, no environment proxy/netrc overrides, no redirects, bounded response size and a response-stream deadline. This may require network administrators to provide direct verified HTTPS egress. Server develop scope/plan enforcement and staging execution are still outstanding as of this review.
