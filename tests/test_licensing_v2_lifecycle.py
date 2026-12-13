@@ -144,3 +144,24 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.record().state,"Held")
         self.assertEqual(self.settles[-1]["outcome"],"unknown")
         self.assertEqual(self.calls,0)
+
+    def test_local_authorization_loss_before_invoke_releases_unused(self):
+        def deny():raise PermissionError("Consent changed")
+        with self.assertRaises(PermissionError):
+            self.m.execute(**self.args,invoke=self.invoke,before_invoke=deny)
+        self.assertEqual(self.record().state,"Released")
+        self.assertEqual(self.settles[-1]["outcome"],"unused")
+        self.assertEqual(self.calls,0)
+
+    def test_settlement_refuses_other_installation_before_mutating(self):
+        name=self.m.reserve(**self.args)
+        self.installation.installation_id="other-installation"
+        with self.assertRaises(client.ClientError):self.m.finish(name,"unused")
+        self.assertEqual(self.record().state,"Reserved")
+        self.assertEqual(self.settles,[])
+
+    def test_reserved_path_does_not_request_grant_twice(self):
+        name=self.m.reserve(**self.args)
+        self.assertEqual(self.m.execute_reserved(name,self.args,self.invoke),"ack")
+        self.assertEqual(len(self.grants),1)
+        self.assertEqual(self.calls,1)

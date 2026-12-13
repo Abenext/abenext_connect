@@ -63,19 +63,23 @@ def send(company_scope,draft,confirmation):
         transport.request(ch.provider,ch.identity,row.recipient,row.body,settings,secret)
         op=store.ensure(row.operation_key,scope)
         if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
+        args=dict(customer=owner.name,company_scope=company.name,
+            feature="connect.whatsapp.send",action="send",operation_id=row.operation_key,
+            payload={"reply_digest":row.digest,"provider":ch.provider,"channel":ch.name,
+                "channel_revision":int(ch.revision),"credential_generation":int(conn.generation)},units=1)
+        grant=usage.reserve(**args)
+        op=store.ensure(row.operation_key,scope)
+        if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
         op=store.acquire(row.operation_key,scope,op.version)
         op=store.advance(row.operation_key,scope,op.lease,op.version,"dispatch");frappe.db.commit()
         try:
-            def transmit():
+            def authorize():
                 current=_context(company_scope,draft)
                 if current[0].digest!=row.digest or int(current[2].generation)!=int(conn.generation) or int(current[3].generation)!=int(callback.generation) or current[-1]!=consent:
                     raise ValueError("Authorization changed")
-                return transport.send(ch.provider,ch.identity,row.recipient,row.body,settings,secret)
-            proof=usage.execute(customer=owner.name,company_scope=company.name,
-                feature="connect.whatsapp.send",action="send",operation_id=row.operation_key,
-                payload={"reply_digest":row.digest,"provider":ch.provider,"channel":ch.name,
-                    "channel_revision":int(ch.revision),"credential_generation":int(conn.generation)},
-                units=1,invoke=transmit)
+            proof=usage.execute_reserved(grant,args,
+                lambda:transport.send(ch.provider,ch.identity,row.recipient,row.body,settings,secret),
+                before_invoke=authorize)
             frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":proof["id"],"provider_status":"accepted",
                 "status":"Accepted - delivery pending","webhook_generation":str(callback.generation),
                 "extra_connection_generation":int(conn.generation)})

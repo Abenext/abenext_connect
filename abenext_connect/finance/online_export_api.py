@@ -228,11 +228,14 @@ def _dispatch(plan,*,production):
             return online_licensing.lookup(customer=owner.name,company_scope=company.name,
                 connection=connection,purpose="posting_preflight",details={"operation":expected,
                 "review":row.review_digest,"wire":grant_args["payload"]["wire_digest"]},invoke=inspect)
+        def reserve(evidence):
+            if evidence!=candidate or not transfer["bearer"]:
+                raise ValueError("Frozen preflight differs")
+            transfer["grant"]=posting.reserve(grant_args)
         def transmit(evidence):
             authorize()
             if evidence!=candidate or not transfer["bearer"]:
                 raise ValueError("Frozen preflight differs")
-            transfer["grant"]=posting.reserve(grant_args)
             posting.begin(transfer["grant"],grant_args)
             return online_write.create(environment,connection.realm_id,transfer["bearer"],evidence,expected,production=production)
         def verify(evidence,ack):
@@ -248,7 +251,7 @@ def _dispatch(plan,*,production):
             return True
         try:
             result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=expected,scope=scope,
-                authorize=authorize,preflight=preflight,transmit=transmit,read_back=verify)
+                authorize=authorize,preflight=preflight,reserve=reserve,transmit=transmit,read_back=verify)
         except Exception:
             posting.settle(transfer["grant"],"used" if transfer["verified"] else "unknown")
             raise

@@ -34,3 +34,7 @@ Server draft [PR #12](https://github.com/Abenext/abenext_server/pull/12) propose
 ## CI-hosted isolated Frappe smoke
 
 The separate staging-smoke workflow creates a disposable Frappe v15 Bench on a GitHub Actions runner with temporary MariaDB and Redis services, installs the exact review source, and executes the non-activating report. A passing run proves only fresh installed-site smoke checks, not licensed provider acceptance. No central secrets, real customer records or production endpoint activation are used. The job must pass before this evidence is claimed.
+
+## Review hardening
+
+Central reservation is requested before the business dispatch fence for Meta, Twilio, 360dialog and QuickBooks Online postings. A denied reservation cannot advance a pending business journal to Dispatched. For messaging, local consent/authorization is rechecked and the signed started grant is verified immediately before the first transfer; a known pre-transfer refusal settles unused. Settlement verifies the original installation before changing local state. No provider retry is introduced. Central owner approval, approved licensed staging and AI contract approval still required; these fixes are not production activation.

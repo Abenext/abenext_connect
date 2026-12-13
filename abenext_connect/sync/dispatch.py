@@ -4,7 +4,7 @@ Transport and read-back are injected by a verified provider adapter. Caller
 must supply a fresh, scoped authorization callback and a clean DB transaction.
 There is deliberately no real provider binding while entitlement is denied.
 """
-def execute(*,journal,operation,scope,authorize,preflight,transmit,read_back):
+def execute(*,journal,operation,scope,authorize,preflight,transmit,read_back,reserve=None):
     # preflight must be read-only and return immutable evidence. Never claim
     # a write until authorization and preflight both succeed.
     authorize()
@@ -13,6 +13,14 @@ def execute(*,journal,operation,scope,authorize,preflight,transmit,read_back):
     op=journal.ensure(operation,scope)
     if op.state!="Pending":
         raise ValueError("Existing operation requires explicit recovery; no automatic retry")
+    # A denied commercial reservation is not a provider dispatch.
+    # The optional callback may commit its own durable grant; recheck
+    # authorization and the business journal after that round trip.
+    if reserve is not None:
+        reserve(evidence)
+        authorize()
+        op=journal.ensure(operation,scope)
+        if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
     op=journal.acquire(operation,scope,op.version)
     journal.commit()
     try:

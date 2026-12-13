@@ -175,6 +175,9 @@ def finish(name,outcome,units_used=0):
     """Internal trusted outcome evidence only. Settling remains legal after expiry/read-only."""
     with service.lock():
         record=_load(name)
+        doc=service.row()
+        if not doc or record.licence_id!=doc.licence_id or record.installation_id!=doc.installation_id:
+            raise client.ClientError("Original installation required for settlement")
         op=json.loads(record.operation_json)
         if type(units_used) is not int or not 0<=units_used<=op.get("units",0) or (outcome!="used" and units_used):
             raise client.ClientError("Invalid settlement units")
@@ -199,19 +202,32 @@ def finish(name,outcome,units_used=0):
             return {"ok":False,"settlement_pending":True}
 
 
-def execute(*,customer,company_scope,feature,action,operation_id,payload,invoke,units=0):
+def execute(*,customer,company_scope,feature,action,operation_id,payload,invoke,units=0,before_invoke=None):
     """One provider attempt; invoke returns authenticated evidence of use."""
     args=dict(customer=customer,company_scope=company_scope,feature=feature,action=action,
         operation_id=operation_id,payload=payload,units=units)
     name=reserve(**args)
+    return execute_reserved(name,args,invoke,before_invoke=before_invoke)
+
+
+def execute_reserved(name,args,invoke,*,before_invoke=None):
+    """Execute the exact reserved operation. before_invoke must never contact a provider."""
     begin(name,**args)
+    try:
+        if before_invoke is not None:before_invoke()
+        verify_started(name,**args)
+    except Exception:
+        frappe.db.rollback()
+        # This invocation has not crossed the provider boundary.
+        finish(name,"unused")
+        raise
     try:
         result=invoke()
     except Exception:
         frappe.db.rollback()
         finish(name,"unknown")
         raise
-    finish(name,"used",units)
+    finish(name,"used",args.get("units",0))
     return result
 
 
