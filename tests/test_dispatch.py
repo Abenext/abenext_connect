@@ -36,3 +36,13 @@ class DispatchTests(unittest.TestCase):
             dispatch.execute(journal=j,operation="a"*64,scope=None,authorize=denied,
                 preflight=lambda:self.fail("No preflight"),transmit=lambda e:self.fail("No write"),read_back=lambda e,a:True)
         self.assertEqual(j.durable.state,"Pending")
+
+    def test_central_reservation_denial_leaves_pending(self):
+        j=Journal()
+        def denied(evidence):raise PermissionError("No central grant")
+        with self.assertRaises(PermissionError):
+            dispatch.execute(journal=j,operation="a"*64,scope=None,authorize=lambda:None,
+                preflight=lambda:True,reserve=denied,transmit=lambda e:self.fail("No transport"),
+                read_back=lambda e,a:self.fail("No readback"))
+        self.assertEqual(j.durable.state,"Pending")
+        self.assertEqual(j.op.attempt,0)

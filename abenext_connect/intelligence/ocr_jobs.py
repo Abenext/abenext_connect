@@ -14,6 +14,7 @@ from pathlib import Path
 import frappe
 
 from abenext_connect.finance import desktop_probe as probe
+from abenext_connect.licensing_v2 import guard
 from . import draft_api as drafts
 from . import draft_policy as policy
 from abenext_connect.files import storage_api as storage
@@ -22,6 +23,25 @@ from .ocr_sandbox import sandbox_runner, ScreeningRejected
 from .full_extract import extract_full, scan_original
 
 JOB_TTL = 900
+
+
+def _licensed(doc):
+    # Local OCR has no external meter. Verify exact mapped company when
+    # available; legacy administrator-only drafts stay site-scoped.
+    if not guard.allowed("connect.intelligence") or not guard.allowed("connect.documents"):
+        return False
+    from abenext_connect import customer_api as c
+    name=c.rules.key("company",doc.configuration)
+    if not frappe.db.exists(c.COMPANY,name):
+        return not doc.get("storage_customer") and not doc.get("storage_company")
+    try:
+        company=c._active(c._get(c.COMPANY,name))
+        if company.configuration!=doc.configuration:return False
+        if doc.get("storage_customer") and doc.storage_customer!=company.customer:return False
+        if doc.get("storage_company") and doc.storage_company!=company.name:return False
+        return all(guard.scoped_available(k,company.customer,company.name)
+                   for k in ("connect.intelligence","connect.documents"))
+    except Exception:return False
 
 
 def _set(name, values):
@@ -63,6 +83,9 @@ def _start(name, expected_revision, language, mode, automatic=False):
         if automatic and not frappe.db.exists(drafts.DOCTYPE, name):
             return {"status": "Skipped"}
         doc = frappe.get_doc(drafts.DOCTYPE, name) if automatic else drafts._doc(name)
+        if not _licensed(doc):
+            if automatic:return {"status":"Licence unavailable"}
+            frappe.throw("OCR entitlement required.",frappe.PermissionError)
         if automatic and (doc.ocr_status != "Waiting for OCR" or doc.review_status != "Draft"
                           or doc.get("library_recycled_at") or int(doc.review_revision or 0) != 0):
             return {"status": "Skipped"}
@@ -135,6 +158,8 @@ def _recover_expired():
 
 def tick():
     """Resume explicitly authorized uploads, at most one job per tick."""
+    from abenext_connect.licensing_v2.guard import allowed
+    if not allowed("connect.intelligence"):return
     if (frappe.conf.get("abenext_connect_ocr_worker_enabled") is not True
             or frappe.conf.get("abenext_connect_full_ocr_verified") is not True):
         return
@@ -149,6 +174,8 @@ def tick():
 
 def run_job(draft_name, token, revision, language, mode="preview"):
     # Internal worker only. No whitelist.
+    from abenext_connect.licensing_v2.guard import allowed
+    if not allowed("connect.intelligence"):return
     if not frappe.conf.get("abenext_connect_ocr_worker_enabled") is True:
         return
     with probe._lock():
@@ -157,6 +184,7 @@ def run_job(draft_name, token, revision, language, mode="preview"):
         doc = frappe.get_doc(drafts.DOCTYPE, draft_name)
         if not _fresh(doc, token, revision) or doc.ocr_status != "Queued" or not _recent(doc):
             return
+        if not _licensed(doc):return
         _set(doc.name, {"ocr_status":"Processing", "ocr_started": str(time.time())})
         frappe.db.commit()
     try:
@@ -198,6 +226,9 @@ def run_job(draft_name, token, revision, language, mode="preview"):
             return
         current = frappe.get_doc(drafts.DOCTYPE, draft_name)
         if not _fresh(current, token, revision) or current.ocr_status != "Processing" or not _recent(current):
+            return
+        if not _licensed(current):
+            # Do not persist suggestions or auto-save a business revision after expiry.
             return
         values = {"ocr_status":status, "ocr_result":encoded, "ocr_token":""}
         # The original job token, configuration and revision are fenced above.

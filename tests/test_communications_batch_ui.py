@@ -46,7 +46,7 @@ class CommunicationBatchUITests(unittest.TestCase):
     def test_engage_link_requires_exact_peer_and_scoped_gate(self):
         api=(ROOT/"communications/call_handoff.py").read_text()
         js=(ROOT/"public/connect/communications.js").read_text()
-        self.assertIn('entitlements.scoped_available("connect.voice",owner.name,company.name)',api)
+        self.assertIn('guard.scoped_available("connect.voice",owner.name,company.name)',api)
         self.assertIn('hmac.compare_digest(record["peer_hash"],digest)',api)
         self.assertIn('record["state"]!="terminal"',api)
         self.assertIn('created<prepared',api)

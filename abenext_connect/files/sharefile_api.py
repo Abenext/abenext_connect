@@ -6,6 +6,7 @@ import frappe
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.finance.desktop_probe_protocol import site_origin
 from . import sharefile_protocol as sf
+from . import sharefile_licensing as licensing
 
 DOCTYPE="Abenext Connect ShareFile Configuration"
 STATE="abenext_connect:sharefile_oauth:"
@@ -116,6 +117,7 @@ def configure(configuration,subdomain,client_id,client_secret,confirmation):
 @frappe.whitelist(methods=["POST"])
 def connect(configuration):
     doc=_doc(configuration)
+    licensing.scope(doc)
     if not doc.get_password("client_secret",raise_exception=False):
         frappe.throw("Save OAuth credentials first.",frappe.ValidationError)
     if str(frappe.db.get_value(probe.DOCTYPE,doc.configuration,"modified"))!=doc.configuration_revision:
@@ -159,12 +161,14 @@ def callback():
             plane=data["apicp"]
             stage="exchange"
             # ShareFile documents these four form parameters for code acquisition.
-            response=sf.request_json("POST",sf.origin(doc.subdomain,plane)+"/oauth/token",
-                data={"grant_type":"authorization_code","code":data["code"],"client_id":doc.client_id,
-                      "client_secret":secret})
-            stage="token"
-            access,refresh,expiry=sf.tokens(response,doc.subdomain,plane)
-        except (ValueError,UnicodeError):
+            with licensing.operation(doc,"oauth-exchange",{"state":state,"plane":plane},operation_id=state):
+                response=sf.request_json("POST",sf.origin(doc.subdomain,plane)+"/oauth/token",
+                    data={"grant_type":"authorization_code","code":data["code"],"client_id":doc.client_id,
+                          "client_secret":secret})
+                stage="token"
+                access,refresh,expiry=sf.tokens(response,doc.subdomain,plane)
+        except Exception:
+            frappe.db.rollback()
             frappe.local.response["type"]="redirect"
             frappe.local.response["location"]="/connect-sharefile?oauth_error="+stage
             return
@@ -201,23 +205,24 @@ def mapping_folders(configuration,folder_path=None):
         doc=_doc(configuration)
         try:
             path=sf.mapping_path(folder_path)
-            bearer=_access(doc)
-            origin=sf.origin(doc.subdomain,doc.control_plane)
-            result=sf.mapping_folders(sf.request_json("GET",origin+"/sf/v3/Items?$top=100",bearer=bearer))
-            trail=[]
-            parent=None
-            for identity in path:
-                if not any(row["id"]==identity for row in result["folders"]):
-                    raise ValueError("Select a folder from the current folder listing")
-                url=origin+"/sf/v3/Items("+identity+")"
-                if parent:
-                    metadata=sf.request_json("GET",url+"/Parent",bearer=bearer)
-                    if not isinstance(metadata,dict) or metadata.get("Id")!=parent:
-                        raise ValueError("Folder selection changed")
-                trail.append(sf.folder(sf.request_json("GET",url,bearer=bearer),identity))
-                result=sf.mapping_folders(sf.request_json("GET",url+"/Children?$top=100",bearer=bearer))
-                parent=identity
-            return {**result,"trail":trail}
+            with licensing.operation(doc,"folder-mapping-list",{"path":path}):
+                bearer=_access(doc)
+                origin=sf.origin(doc.subdomain,doc.control_plane)
+                result=sf.mapping_folders(sf.request_json("GET",origin+"/sf/v3/Items?$top=100",bearer=bearer))
+                trail=[]
+                parent=None
+                for identity in path:
+                    if not any(row["id"]==identity for row in result["folders"]):
+                        raise ValueError("Select a folder from the current folder listing")
+                    url=origin+"/sf/v3/Items("+identity+")"
+                    if parent:
+                        metadata=sf.request_json("GET",url+"/Parent",bearer=bearer)
+                        if not isinstance(metadata,dict) or metadata.get("Id")!=parent:
+                            raise ValueError("Folder selection changed")
+                    trail.append(sf.folder(sf.request_json("GET",url,bearer=bearer),identity))
+                    result=sf.mapping_folders(sf.request_json("GET",url+"/Children?$top=100",bearer=bearer))
+                    parent=identity
+                return {**result,"trail":trail}
         except (ValueError,TypeError) as exc:
             _error(exc)
 
@@ -229,9 +234,10 @@ def map_folder(configuration,folder_id):
         doc=_doc(configuration)
         try:
             identity=sf.item_id(folder_id)
-            bearer=_access(doc)
-            payload=sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+"/sf/v3/Items("+identity+")",bearer=bearer)
-            folder=sf.folder(payload,identity)
+            with licensing.operation(doc,"folder-mapping-verify",{"folder":identity}):
+                bearer=_access(doc)
+                payload=sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+"/sf/v3/Items("+identity+")",bearer=bearer)
+                folder=sf.folder(payload,identity)
         except ValueError as exc:
             _error(exc)
         doc.update({"folder_id":folder["id"],"folder_name":folder["name"],"test_status":"Mapped folder verified"})
@@ -269,11 +275,12 @@ def preview_folder(configuration,folder_path=None):
     with probe._lock():
         doc=_doc(configuration)
         try:
-            bearer=_access(doc)
-            origin=sf.origin(doc.subdomain,doc.control_plane)
-            identity,trail=_browse_scope(doc,folder_path,bearer,origin)
-            result=sf.children(sf.request_json("GET",origin+
-                "/sf/v3/Items("+identity+")/Children?$top=100",bearer=bearer))
+            with licensing.operation(doc,"folder-preview",{"path":folder_path}):
+                bearer=_access(doc)
+                origin=sf.origin(doc.subdomain,doc.control_plane)
+                identity,trail=_browse_scope(doc,folder_path,bearer,origin)
+                result=sf.children(sf.request_json("GET",origin+
+                    "/sf/v3/Items("+identity+")/Children?$top=100",bearer=bearer))
         except (ValueError,TypeError) as exc:
             _error(exc)
         return {**result,"trail":trail}
@@ -294,32 +301,33 @@ def browser_file(configuration,remote_id,folder_path=None,mode="download"):
         doc=_doc(configuration)
         try:
             identity=sf.item_id(remote_id)
-            bearer=_access(doc)
-            origin=sf.origin(doc.subdomain,doc.control_plane)
-            folder,_=_browse_scope(doc,folder_path,bearer,origin)
-            path=origin+"/sf/v3/Items("+identity+")"
-            metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),
-                identity,allow_other_types=mode=="download")
-            def verify_parent():
-                parent=sf.request_json("GET",path+"/Parent",bearer=bearer)
-                if not isinstance(parent,dict) or parent.get("Id")!=folder:
-                    raise ValueError("File is outside the mapped folder")
-            verify_parent()
-            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
-            if not any(row["id"]==identity for row in listing["items"]):
-                raise ValueError("Choose a current file from the mapped folder preview")
-            raw=transfer.download(origin,identity,bearer,
-                frappe.conf.get("abenext_connect_sharefile_storage_hosts"),metadata["size"])
-            if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),
-                    identity,allow_other_types=mode=="download")!=metadata:
-                raise ValueError("Remote file changed during download")
-            verify_parent()
-            _browse_scope(doc,folder_path,bearer,origin)
-            encoded=base64.b64encode(raw).decode("ascii")
-            mime="application/octet-stream"
-            if mode=="view":
-                _,mime,_,_=policy.validate_original(metadata["filename"],encoded)
-            return {"filename":metadata["filename"],"mime":mime,"content":encoded}
+            with licensing.operation(doc,"file-download",{"file":identity,"path":folder_path,"mode":mode}):
+                bearer=_access(doc)
+                origin=sf.origin(doc.subdomain,doc.control_plane)
+                folder,_=_browse_scope(doc,folder_path,bearer,origin)
+                path=origin+"/sf/v3/Items("+identity+")"
+                metadata=transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),
+                    identity,allow_other_types=mode=="download")
+                def verify_parent():
+                    parent=sf.request_json("GET",path+"/Parent",bearer=bearer)
+                    if not isinstance(parent,dict) or parent.get("Id")!=folder:
+                        raise ValueError("File is outside the mapped folder")
+                verify_parent()
+                listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+                if not any(row["id"]==identity for row in listing["items"]):
+                    raise ValueError("Choose a current file from the mapped folder preview")
+                raw=transfer.download(origin,identity,bearer,
+                    frappe.conf.get("abenext_connect_sharefile_storage_hosts"),metadata["size"])
+                if transfer.file_metadata(sf.request_json("GET",path,bearer=bearer),
+                        identity,allow_other_types=mode=="download")!=metadata:
+                    raise ValueError("Remote file changed during download")
+                verify_parent()
+                _browse_scope(doc,folder_path,bearer,origin)
+                encoded=base64.b64encode(raw).decode("ascii")
+                mime="application/octet-stream"
+                if mode=="view":
+                    _,mime,_,_=policy.validate_original(metadata["filename"],encoded)
+                return {"filename":metadata["filename"],"mime":mime,"content":encoded}
         except (ValueError,TypeError) as exc:
             _error(exc)
 

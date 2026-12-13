@@ -9,7 +9,8 @@ import secrets
 import time
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as customers, entitlements
+from abenext_connect import customer_api as customers
+from abenext_connect.licensing_v2 import guard
 from abenext_connect.customer_scope import key
 from . import desktop_probe as probe, desktop_probe_protocol as protocol
 from . import master_preview as preview, master_import as importer
@@ -38,9 +39,7 @@ def _operator():
 
 
 def _entitled(row):
-    # The approved contract must eventually bind to row.customer,
-    # row.company_scope and exact mapping. A local request never grants it.
-    return entitlements.scoped_available("connect.finance",row.customer,row.company_scope)
+    return guard.scoped_available("connect.finance",row.customer,row.company_scope)
 
 
 def _current(row):
@@ -54,15 +53,12 @@ def _current(row):
 
 
 def _effective(row):
-    return policy.permitted(row.requested,_operator(),_entitled(row),_current(row))
+    return policy.permitted(row.requested,_operator(),_entitled(row),_current(row)) and (
+        row.frequency=="Manual" or guard.allowed("connect.automation"))
 
 
 def available():
-    # No anonymous DB enumeration or new endpoint availability before the
-    # current deny-only adapter is replaced by the approved central contract.
-    # Until the approved central contract exists, do not advertise or
-    # open persistent registrations to anonymous callers.
-    return False
+    return _operator() and guard.allowed("connect.finance")
 
 
 def _view(row):
@@ -164,7 +160,7 @@ def _row(user):
 
 def authenticate(user,password):
     """Invoked under site lock by existing SOAP handler."""
-    if not _operator():return None
+    if not available():return None
     row=_row(user)
     if not row:return None
     if not _effective(row) or not hmac.compare_digest(row.credential_hash or "",probe._digest(password)):

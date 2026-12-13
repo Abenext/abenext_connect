@@ -2,7 +2,9 @@
 import json
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
+from . import licensing
 from abenext_connect.finance import desktop_probe as probe
 from . import api,provider_connection as policy
 
@@ -52,7 +54,7 @@ def save(company_scope,channel,settings,credential,expected_generation,confirmat
         return _view(ch,frappe.get_doc(DOCTYPE,name))
 
 def _gate(owner,company):
-    entitlements.require_scoped("connect.whatsapp",owner.name,company.name)
+    guard.require_scope("connect.whatsapp",owner.name,company.name)
     if frappe.conf.get("abenext_connect_additional_provider_read_verified") is not True:
         raise ValueError("Provider diagnostic infrastructure not verified")
 
@@ -66,8 +68,9 @@ def test_connection(company_scope,channel,confirmation):
         _gate(owner,company)
         generation=int(row.generation);provider=ch.provider;identity=ch.identity
         settings=json.loads(row.settings_json);credential=row.get_password("credential")
-    try:status=policy.check(provider,identity,settings,credential)
-    except (ValueError,OSError):status="Provider access not confirmed"
+        try:status=licensing.receive(owner,company,ch,cfg,"connection-check",{"generation":generation},
+            lambda:policy.check(provider,identity,settings,credential))
+        except (ValueError,OSError):status="Provider access not confirmed"
     with probe._lock():
         ch,owner,company,cfg,name,row=_context(company_scope,channel)
         _gate(owner,company)

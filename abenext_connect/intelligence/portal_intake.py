@@ -2,14 +2,15 @@
 
 No public direct access to quarantine. Requires central grants, actual
 scanner, verified backup/private storage, bounded queue and rate limits.
-The current deny-only central adapter prevents live use.
+Central receive grants fence new submissions; membership and licence are rechecked before promotion.
 """
 import base64
 import secrets
 from datetime import timedelta
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c, entitlements, portal_admin as admin
+from abenext_connect import customer_api as c, portal_admin as admin
+from abenext_connect.licensing_v2 import guard, usage
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.files import private_storage as files, storage_api as storage
 from . import draft_api as drafts, draft_policy, intake_policy as policy
@@ -30,9 +31,9 @@ def ready(customer):
 def _scope(row):
     # Use explicit persisted actor, not worker session impersonation.
     from abenext_connect import portal_api
-    customer,company,member=portal_api._context(row.membership,row.submitted_by)
+    customer,company,member=portal_api._context(row.membership,row.submitted_by,write=True)
     record=portal_api._folder(row.folder,customer,company,member,upload=True)
-    entitlements.require_scoped("connect.documents",customer.name,company.name)
+    guard.require_scope("connect.documents",customer.name,company.name)
     cfg=frappe.get_doc(probe.DOCTYPE,company.configuration)
     if (not ready(customer.name) or row.customer!=customer.name or row.company_scope!=company.name
         or row.configuration!=cfg.name or row.configuration_revision!=str(cfg.modified)):
@@ -43,7 +44,8 @@ def _scope(row):
 def submit(customer,company,member,folder,actor,filename,content_base64):
     # Caller holds site lock, checked membership and authorization already.
     if not ready(customer.name):raise ValueError("Secure intake not verified")
-    entitlements.require_scoped("connect.documents",customer.name,company.name)
+    guard.require_scope("connect.portal",customer.name,company.name)
+    guard.require_scope("connect.documents",customer.name,company.name)
     cfg=frappe.get_doc(probe.DOCTYPE,company.configuration)
     name,mime,raw,digest=drafts._validate(draft_policy.validate_original,filename,content_base64)
     identity=c.rules.key("portal-intake",member.name,folder.name,str(cfg.modified),digest)
@@ -67,6 +69,18 @@ def submit(customer,company,member,folder,actor,filename,content_base64):
     if len(queued)>30:raise ValueError("Outstanding storage reservations require review")
     files.check_quota(count+len(queued),used+sum(int(x.byte_count) for x in queued),len(raw),
         int(settings.max_documents),int(settings.max_mib))
+    args=dict(customer=customer.name,company_scope=company.name,feature="connect.portal",
+        action="receive",operation_id=c.rules.key("portal-receive-v2",identity),
+        payload={"receipt":identity,"membership":member.name,"folder":folder.name,
+                 "revision":str(cfg.modified),"content_digest":digest,"size":len(raw)})
+    def persist():
+        return _queue_intake(customer,company,member,folder,actor,cfg,identity,name,mime,raw,digest,now)
+    return usage.execute(**args,invoke=persist)
+
+
+def _queue_intake(customer,company,member,folder,actor,cfg,identity,name,mime,raw,digest,now):
+    guard.require_scope("connect.portal",customer.name,company.name)
+    guard.require_scope("connect.documents",customer.name,company.name)
     files.store(frappe.get_site_path("private"),customer.name,company.name,identity,raw,digest,root=files.QUARANTINE_ROOT)
     token=secrets.token_hex(32)
     c._insert(DOCTYPE,identity,{"customer":customer.name,"company_scope":company.name,

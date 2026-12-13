@@ -7,8 +7,9 @@ import base64
 import secrets
 from datetime import timedelta
 import frappe
+from abenext_connect.licensing_v2 import guard
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c, entitlements
+from abenext_connect import customer_api as c
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.files import private_storage as files, storage_api as storage
 from abenext_connect.intelligence import draft_api as drafts, draft_policy
@@ -27,7 +28,7 @@ def _scope(company_scope,email_import):
     if source.status!="Imported" or int(source.channel_revision)!=int(ch.revision):
         raise ValueError("Email source is not current")
     for feature in ("connect.mail","connect.documents","connect.chat"):
-        entitlements.require_scoped(feature,owner.name,company.name)
+        guard.require_scope(feature,owner.name,company.name)
     settings=storage._policy(owner.name)
     if not (settings and settings.enabled and storage._operator_ready()
         and frappe.conf.get("abenext_connect_email_intake_verified") is True

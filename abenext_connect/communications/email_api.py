@@ -4,7 +4,8 @@ No HTML, file access, attachment exposure, email sending or guest endpoint.
 """
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c, entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import draft_api as drafts, approval_policy as rules
 from . import api, email_policy as policy
@@ -36,8 +37,7 @@ def received_candidates(company_scope,channel,confirmation):
         frappe.throw("Confirm dedicated mailbox and message ownership.",frappe.ValidationError)
     with probe._lock():
         ch,owner,company,cfg=_context(company_scope,channel)
-        entitlements.require_scoped("connect.mail",owner.name,company.name)
-        entitlements.require_scoped("connect.chat",owner.name,company.name)
+        # This is a local ACL-checked read of already received mail.
         if frappe.conf.get("abenext_connect_email_intake_verified") is not True:
             frappe.throw("Email intake infrastructure not verified.",frappe.PermissionError)
         records=frappe.get_all("Communication",filters={"email_account":ch.email_account,
@@ -67,15 +67,18 @@ def import_received(company_scope,channel,communication,confirmation):
         frappe.throw("Confirm dedicated mailbox and message ownership.",frappe.ValidationError)
     with probe._lock():
         ch,owner,company,cfg=_context(company_scope,channel)
-        entitlements.require_scoped("connect.mail",owner.name,company.name)
-        entitlements.require_scoped("connect.chat",owner.name,company.name)
+        guard.require_scope("connect.mail",owner.name,company.name)
+        guard.require_scope("connect.chat",owner.name,company.name)
         if frappe.conf.get("abenext_connect_email_intake_verified") is not True:
             frappe.throw("Email intake infrastructure not verified.",frappe.PermissionError)
         return _import_current(ch,owner,company,cfg,communication,frappe.session.user)
 
 
 def _import_current(ch,owner,company,cfg,communication,actor):
-    # Internal path only: caller holds site lock and verifies grants.
+    # Internal path only: local write of already-received Frappe mail.
+    # No message meter or external mailbox request here.
+    guard.require_scope("connect.mail",owner.name,company.name)
+    guard.require_scope("connect.chat",owner.name,company.name)
     if not isinstance(communication,str) or not 1<=len(communication)<=140:
         frappe.throw("Select exact Communication ID.",frappe.ValidationError)
     source=frappe.get_doc("Communication",communication)

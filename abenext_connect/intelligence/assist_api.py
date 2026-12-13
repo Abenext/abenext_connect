@@ -11,7 +11,7 @@ from . import approval_api as approvals
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.finance import online_snapshot_access
 from abenext_connect import customer_api as customers
-from abenext_connect import entitlements
+from abenext_connect.licensing_v2 import guard
 from abenext_connect.customer_scope import key
 
 
@@ -25,10 +25,10 @@ def readiness(configuration):
         frappe.throw("Customer scope differs.",frappe.PermissionError)
     return {"customer":owner.customer_name,"company":company.company_name,
             "provider_mode":"Central Abenext Server only","local_mapping":True,
-            "central_entitlement":entitlements.UnconfiguredEntitlements().allows("connect.intelligence"),
+            "central_entitlement":guard.scoped_available("connect.intelligence",owner.name,company.name),
             "external_ai_enabled":False,
             "blockers":["Published AI v1 tasks do not cover Connect document extraction or mapping.",
-                        "Approved tenant-scoped Connect authorization, task schema and metering contract required.",
+                        "Central document AI task and metering endpoint are not available.",
                         "Customer consent, retention and provider runtime verification required."]}
 
 

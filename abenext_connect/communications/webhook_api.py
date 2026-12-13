@@ -3,7 +3,9 @@ import hashlib
 import frappe
 from frappe.utils import now_datetime
 from werkzeug.wrappers import Response
-from abenext_connect import customer_api as c, entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
+from . import licensing
 from abenext_connect.finance import desktop_probe as probe, desktop_probe_protocol as protocol
 from abenext_connect.intelligence import draft_api as drafts, approval_policy as rules
 from . import api, webhook_policy as policy
@@ -40,7 +42,7 @@ def _current(row,ch,owner,company,cfg):
 
 
 def _licensed(owner,company):
-    return all(entitlements.scoped_available(feature,owner.name,company.name)
+    return all(guard.scoped_available(feature,owner.name,company.name)
         for feature in ("connect.whatsapp","connect.chat"))
 
 
@@ -184,9 +186,12 @@ def receive(**kwargs):
             if int(row.generation)!=generation or ch.provider!=provider or row.provider_account!=account or ch.identity!=identity:
                 raise PermissionError("Channel changed")
             from . import media_api,send_api
-            send_api.meta_status([m for m in messages if "status_event" in m],row,ch,owner,company,cfg)
-            media_api.persist_receipts([m for m in messages if "media_id" in m],row,ch,owner,company,cfg)
-            _persist([m for m in messages if "media_id" not in m and "status_event" not in m],ch,owner,company,cfg)
+            def apply_verified():
+                send_api.meta_status([m for m in messages if "status_event" in m],row,ch,owner,company,cfg)
+                media_api.persist_receipts([m for m in messages if "media_id" in m],row,ch,owner,company,cfg)
+                _persist([m for m in messages if "media_id" not in m and "status_event" not in m],ch,owner,company,cfg)
+            if messages:
+                licensing.signed_batch(owner,company,ch,cfg,generation,messages,apply_verified)
         return _response("<Response/>",mimetype="text/xml") if provider=="Twilio WhatsApp" else _response("OK")
     except PermissionError:
         frappe.db.rollback()

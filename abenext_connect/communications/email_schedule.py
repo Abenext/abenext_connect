@@ -1,7 +1,8 @@
 """Bounded polling of already received Frappe mail; no mailbox login or send."""
 import frappe
 from frappe.utils import now_datetime
-from abenext_connect import customer_api as c, entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard, usage
 from abenext_connect.finance import desktop_probe as probe
 from . import api,email_api,email_policy
 
@@ -14,7 +15,7 @@ def _name(channel):
 
 
 def _licensed(owner,company):
-    return all(entitlements.scoped_available(k,owner.name,company.name)
+    return all(guard.scoped_available(k,owner.name,company.name)
                for k in ("connect.mail","connect.chat","connect.automation"))
 
 
@@ -74,7 +75,8 @@ def configure(company_scope,channel,requested,confirmation):
 
 
 def tick():
-    # No DB work or polling on the existing deny-only release.
+    # No new intake work without central entitlement.
+    if not all(guard.allowed(k) for k in ("connect.mail","connect.chat","connect.automation")):return
     if frappe.conf.get("abenext_connect_email_schedule_verified") is not True:return
     rows=frappe.get_all(DOCTYPE,filters={"requested":1},fields=["name"],order_by="checked_at asc,name asc",limit_page_length=5)
     for entry in rows:
@@ -101,7 +103,12 @@ def tick():
                             "status":"Unsupported email skipped - manual review","checked_at":now_datetime()})
                         frappe.db.commit()
                         continue
-                    email_api._import_current(ch,owner,company,cfg,item.name,row.changed_by)
+                    args=dict(customer=owner.name,company_scope=company.name,feature="connect.mail",
+                        action="schedule",operation_id=c.rules.key("email-scheduled-intake-v2",row.name,item.name),
+                        payload={"channel":ch.name,"revision":int(ch.revision),"configuration_revision":str(cfg.modified),
+                                 "communication":item.name,"evidence":c.rules.key(email_policy.evidence(source.as_dict(),ch.email_account))})
+                    if not usage.completed_used(**args):
+                        usage.execute(**args,invoke=lambda:email_api._import_current(ch,owner,company,cfg,item.name,row.changed_by))
                     frappe.db.set_value(DOCTYPE,row.name,{"cursor_created":item.creation,"cursor_name":item.name,
                         "status":"Processed received text","checked_at":now_datetime()})
                     frappe.db.commit()

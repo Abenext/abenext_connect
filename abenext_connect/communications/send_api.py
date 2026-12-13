@@ -1,7 +1,10 @@
 """Explicit single Meta/Twilio service reply, centrally gated, no bot auto-send."""
 import time
 import frappe
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
+from . import licensing
+from abenext_connect.licensing_v2 import usage as licensed_usage
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import approval_policy as rules
 from abenext_connect.sync import store,dispatch
@@ -21,12 +24,14 @@ def _context(company_scope,draft,*,commissioning=False):
     values=reply_policy.prepare(row.recipient,row.body,row.consent_note,True)
     if rules.fingerprint(original)!=source.digest or rules.fingerprint(values,source.digest,ch.name,int(ch.revision),str(cfg.modified))!=row.digest:
         raise ValueError("Frozen reply changed")
+    # Commissioning never bypasses the commercial gate.
+    licensing.require(owner,company,"connect.whatsapp","connect.chat","connect.whatsapp.send")
     if commissioning:
         from . import live_twilio
         live_twilio.require_window(company_scope,ch.name,row.recipient)
         if ch.provider!="Twilio WhatsApp":raise ValueError("Twilio only")
     else:
-        for feature in ("connect.whatsapp","connect.chat"):entitlements.require_scoped(feature,owner.name,company.name)
+        for feature in ("connect.whatsapp","connect.chat"):guard.require_scope(feature,owner.name,company.name)
         if frappe.conf.get("abenext_connect_whatsapp_send_verified") is not True:raise ValueError("Send infrastructure not verified")
     webhook=web._setting(ch);credential=media_api._setting(ch)
     if not credential or (not commissioning and not web._effective(webhook,ch,owner,company,cfg)):raise ValueError("Current provider setup required")
@@ -49,20 +54,36 @@ def _send(company_scope,draft,*,commissioning=False):
     with probe._lock():
         row,source,ch,webhook,credential,scope,generation=_context(company_scope,draft,commissioning=commissioning)
         secret=credential.get_password("access_token")
+        # Central usage fences are required even for the commissioning path.
+        # No provider submit may be retried after an uncertain result.
+        args=dict(customer=row.customer,company_scope=row.company_scope,
+            feature="connect.whatsapp.send",action="send",operation_id=row.operation_key,
+            payload={"reply_digest":row.digest,"provider":ch.provider,"channel":ch.name,
+                "channel_revision":int(ch.revision),"credential_generation":int(credential.generation)},units=1)
+        reservation={"name":None}
+        def reserve_send(_evidence=None):
+            reservation["name"]=licensed_usage.reserve(**args)
+        def metered_send(invoke):
+            return licensed_usage.execute_reserved(reservation["name"],args,invoke,before_invoke=authorize)
         def authorize():
             live=_context(company_scope,draft,commissioning=commissioning)
             if live[0].digest!=row.digest or live[3].generation!=webhook.generation or live[4].generation!=credential.generation or live[-1]!=generation:raise ValueError("Authorization changed")
+        owner,company,cfg=api._bound(row,company_scope)
         if ch.provider=="Twilio WhatsApp":
             def preflight():
-                return twilio.reply_preflight(webhook.provider_account,ch.identity,row.recipient,source.provider_message_id,row.body,credential.api_key_sid,secret,int(time.time()))
+                return licensing.receive(owner,company,ch,cfg,"reply-preflight",
+                    {"reply_digest":row.digest,"generation":int(webhook.generation)},
+                    lambda:twilio.reply_preflight(webhook.provider_account,ch.identity,row.recipient,source.provider_message_id,row.body,credential.api_key_sid,secret,int(time.time())))
             def readback(fields,ack):
-                proof=twilio.verify_send(webhook.provider_account,ack,fields,credential.api_key_sid,secret)
+                proof=licensing.receive(owner,company,ch,cfg,"reply-readback",
+                    {"reply_digest":row.digest,"remote_id":ack},
+                    lambda:twilio.verify_send(webhook.provider_account,ack,fields,credential.api_key_sid,secret))
                 # Keep draft status unchanged until final authorize() completes.
                 frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":proof["id"],"provider_status":proof["status"],"webhook_generation":str(webhook.generation)})
                 return proof["accepted"]
             result=dispatch.execute(journal=dispatch.FrappeJournal(),operation=row.operation_key,scope=scope,
-                authorize=authorize,preflight=preflight,
-                transmit=lambda fields:twilio.send(webhook.provider_account,fields,credential.api_key_sid,secret),read_back=readback)
+                authorize=authorize,preflight=preflight,reserve=reserve_send,
+                transmit=lambda fields:metered_send(lambda:twilio.send(webhook.provider_account,fields,credential.api_key_sid,secret)),read_back=readback)
             status=frappe.db.get_value(replies.DOCTYPE,row.name,"provider_status")
             frappe.db.set_value(replies.DOCTYPE,row.name,"status",_twilio_label(status));frappe.db.commit()
             return {"accepted":True,"delivery_verified":status in ("delivered","read")}
@@ -71,10 +92,14 @@ def _send(company_scope,draft,*,commissioning=False):
         authorize()
         op=store.ensure(row.operation_key,scope)
         if op.state!="Pending":raise ValueError("Never retry an existing dispatch")
+        reserve_send()
+        authorize()
+        op=store.ensure(row.operation_key,scope)
+        if op.state!="Pending":raise ValueError("Never retry an existing dispatch")
         op=store.acquire(row.operation_key,scope,op.version)
         op=store.advance(row.operation_key,scope,op.lease,op.version,"dispatch");frappe.db.commit()
         try:
-            identity=meta_send.send(ch.identity,credential.graph_version,row.recipient,row.body,secret)
+            identity=metered_send(lambda:meta_send.send(ch.identity,credential.graph_version,row.recipient,row.body,secret))
             frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":identity,"provider_status":"accepted","status":"Accepted - delivery pending",
                 "webhook_generation":str(webhook.generation)})
             store.advance(row.operation_key,scope,op.lease,op.version,"timeout");frappe.db.commit()
@@ -137,7 +162,7 @@ def refresh_twilio_delivery(company_scope,draft):
             or not row.remote_id or not row.provider_status):
             raise ValueError("Current Twilio reply required")
         for feature in ("connect.whatsapp","connect.chat"):
-            entitlements.require_scoped(feature,owner.name,company.name)
+            guard.require_scope(feature,owner.name,company.name)
         if frappe.conf.get("abenext_connect_whatsapp_send_verified") is not True:
             raise ValueError("Provider infrastructure not verified")
         webhook=web._setting(ch);credential=media_api._setting(ch)
@@ -159,10 +184,12 @@ def refresh_twilio_delivery(company_scope,draft):
         op=store.ensure(row.operation_key,Scope(owner.name,"whatsapp_reply",ch.name,"Message",source.name))
         if op.state!="Succeeded":raise ValueError("Operation state changed")
         fields={"From":twilio.address(ch.identity),"To":twilio.address(row.recipient),"Body":row.body}
-        proof=twilio.delivery_status(webhook.provider_account,row.remote_id,fields,
-                                    credential.api_key_sid,credential.get_password("access_token"))
+        proof=licensing.receive(owner,company,ch,cfg,"delivery-status",
+            {"reply_digest":row.digest,"remote_id":row.remote_id},
+            lambda:twilio.delivery_status(webhook.provider_account,row.remote_id,fields,
+                                    credential.api_key_sid,credential.get_password("access_token")))
         for feature in ("connect.whatsapp","connect.chat"):
-            entitlements.require_scoped(feature,owner.name,company.name)
+            guard.require_scope(feature,owner.name,company.name)
         status=twilio.next_delivery_status(row.provider_status,proof["status"])
         frappe.db.set_value(replies.DOCTYPE,row.name,{"provider_status":status,"status":_twilio_label(status)})
         frappe.db.commit()

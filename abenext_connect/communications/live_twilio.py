@@ -4,10 +4,11 @@ import frappe
 from abenext_connect import customer_api as c
 from abenext_connect.finance import desktop_probe as probe
 from . import api, webhook_api as web, webhook_policy as policy
-from . import media_api, twilio_transport as twilio
+from . import media_api, twilio_transport as twilio, licensing
 
 def _context(company_scope, channel):
     ch, owner, company, cfg = web._context(company_scope, channel)
+    licensing.require(owner,company,"connect.whatsapp","connect.chat")
     if ch.provider != "Twilio WhatsApp":
         raise ValueError("Select a Twilio WhatsApp channel")
     webhook, credential = web._setting(ch), media_api._setting(ch)
@@ -33,8 +34,10 @@ def import_message(company_scope, channel, sender, message_sid, confirmation):
         ch,owner,company,cfg,webhook,credential,fence = _context(company_scope,channel)
         account, recipient, key = webhook.provider_account,ch.identity,credential.api_key_sid
         secret = credential.get_password("access_token")
-    # Read exactly one provider record. No message list or unrelated account data.
-    row = twilio.original(account,recipient,sender,message_sid,key,secret)
+        # Read one exact provider record under a central receive grant.
+        row = licensing.receive(owner,company,ch,cfg,"commissioning-import",
+            {"sid":message_sid,"generation":int(webhook.generation)},
+            lambda:twilio.original(account,recipient,sender,message_sid,key,secret))
     if str(row.get("num_media")) != "0":
         raise ValueError("Only text messages without media are supported")
     event = policy.message(message_sid,sender,row.get("body"))
@@ -126,7 +129,8 @@ def receive(**kwargs):
         with probe._lock():
             ch,owner,company,cfg,webhook,credential,current=require_window(ch.company_scope,channel,recipient)
             if current!=fence:raise PermissionError("Configuration changed")
-            web._persist(events,ch,owner,company,cfg)
+            licensing.signed_batch(owner,company,ch,cfg,int(webhook.generation),events,
+                lambda:web._persist(events,ch,owner,company,cfg))
         return web._response("<Response/>",mimetype="text/xml")
     except (PermissionError,ValueError,TypeError):
         frappe.db.rollback()

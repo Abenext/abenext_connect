@@ -38,10 +38,42 @@
     if(trigger){trigger.dataset.loadingLabel=verb;trigger.setAttribute("aria-busy","true");trigger.classList.add("connect-ui-working");}
     return ()=>{if(job.finished)return;job.finished=true;if(trigger){trigger.classList.remove("connect-ui-working");delete trigger.dataset.loadingLabel;trigger.removeAttribute("aria-busy");}if(active===job)active=null;};
   }
+  let licenceMode=null;
   async function request(...args){
+    const target=new URL(typeof args[0]==="string"?args[0]:args[0].url||String(args[0]),location.href);
+    const method=(args[1]?.method||"GET").toUpperCase();
+    const prefix="/api/method/abenext_connect.";
+    if(licenceMode?.state==="read_only"&&target.origin===location.origin&&target.pathname.startsWith(prefix)&&method==="POST"){
+      const name=target.pathname.slice("/api/method/".length);
+      if(!name.startsWith("abenext_connect.licensing_v2.api.")&&!licenceMode.read_posts.includes(name)){
+        throw Error("Connect is read-only. Check or renew your licence.");
+      }
+    }
     if(active)active.sent++;
     return fetch(...args);
   }
+  async function refreshLicenceMode(){
+    try{
+      const app=document.querySelector("main.layout,main.client-shell");
+      if(!app||location.pathname==="/connect-licence")return;
+      const r=await fetch("/api/method/abenext_connect.licensing_v2.api.mode",{credentials:"same-origin",cache:"no-store"});
+      if(!r.ok)return;
+      const data=(await r.json()).message;
+      if(!data||!Array.isArray(data.read_posts))return;
+      licenceMode=data;
+      const section=app.querySelector(":scope > section");
+      if(!section)return;
+      section.querySelector("#connect-licence-notice")?.remove();
+      if(data.state==="read_only"||data.renew_reminder){
+        const notice=make("div","connect-inline-feedback");notice.id="connect-licence-notice";notice.setAttribute("role","status");
+        notice.dataset.type=data.state==="read_only"?"error":"warning";
+        const label=data.state==="read_only"?"Read-only — existing authorized records remain available.":"Licence is in grace period. Renew to maintain full access.";
+        const a=make("a",null,"Check licence");a.href="/connect-licence";
+        notice.append(make("span",null,label+" "),a);section.prepend(notice);
+      }
+    }catch(e){/* Server guard remains authoritative. */}
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",refreshLicenceMode,{once:true});else refreshLicenceMode();
   function notify(message,type="error"){
     if(!message)return;
     // Results stay inside the current form, never in a floating overlay.

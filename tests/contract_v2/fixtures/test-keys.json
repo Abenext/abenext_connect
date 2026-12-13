@@ -1,0 +1,7 @@
+{
+  "note": "TEST ONLY. Never trusted by clients in production builds.",
+  "kid": "test-2026-12",
+  "public_key": "G6KAccGEbjjXfsE0wTFmUCnMcFGZBM/woldtda3kePU=",
+  "hmac_secret": "test-secret-licensing-v2-do-not-use-0000000000000000",
+  "fixed_now": 1797076800
+}

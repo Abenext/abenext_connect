@@ -1,13 +1,14 @@
 """Internal automatic import batch, with no user impersonation.
 
-Network and scanning happen outside the site lock. Current scheduler fence,
+Bounded network and scanning now run under the existing site lock to keep
+mapping and grant scope stable. Current scheduler fence,
 folder, storage and scoped authorization are rechecked before persistence.
 No remote mutation, recursive traversal or overwrite.
 """
 import base64
 import frappe
+from abenext_connect.licensing_v2 import guard
 from frappe.utils import now_datetime
-from abenext_connect import entitlements
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import draft_api as drafts, draft_policy
 from abenext_connect.intelligence.approval_policy import fingerprint
@@ -16,6 +17,7 @@ from abenext_connect.intelligence.ocr_sandbox import sandbox_runner
 from . import sharefile_api as api, sharefile_protocol as sf, sharefile_transfer as transfer
 from . import sharefile_import_api as imports, sharefile_sync_api as sync, storage_api as storage
 from . import scheduled_import_policy as policy
+from . import sharefile_licensing as licensing
 from abenext_connect.customer_scope import key
 
 
@@ -28,7 +30,7 @@ def _allowed(owner,company,cfg,conn,schedule):
         or saved.scope_key!=imports._scope(conn) or saved.frequency!=schedule.frequency):
         raise ValueError("ShareFile import policy changed")
     for feature in ("connect.files","connect.documents","connect.automation"):
-        entitlements.require_scoped(feature,owner.name,company.name)
+        guard.require_scope(feature,owner.name,company.name)
     settings=storage._policy(owner.name)
     if not (settings and settings.enabled and storage._operator_ready()
         and frappe.conf.get("abenext_connect_sharefile_download_enabled") is True
@@ -59,9 +61,11 @@ def run_batch(run_name,lease):
         folder=sf.item_id(conn.folder_id)
         scope=imports._scope(conn)
         origin=sf.origin(conn.subdomain,conn.control_plane)
-        bearer=api._access(conn)
         download=_allowed(owner,company,cfg,conn,schedule)
-    listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+        with licensing.operation(conn,"scheduled-listing",{"run":run_name,"scope":scope},
+                operation_id=key("sharefile-scheduled-list-v2",run_name),scheduled=True):
+            bearer=api._access(conn)
+            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
     result={"listed_items":len(listing["items"]),"partial":bool(listing["more"]),"provider_writes":0,"downloaded":0}
     if not download:return result
     known={r["id"] for r in listing["items"] if frappe.db.exists(imports.DOCTYPE,fingerprint(scope,r["id"]))}
@@ -70,8 +74,10 @@ def run_batch(run_name,lease):
             job,schedule,(owner,company,cfg,conn)=scheduler._active(run_name,lease)
             if not _allowed(owner,company,cfg,conn,schedule) or imports._scope(conn)!=scope:
                 raise ValueError("Import authorization changed")
-            bearer=api._access(conn)
-        metadata,filename,mime,raw,digest=_read(origin,folder,identity,bearer)
+            with licensing.operation(conn,"scheduled-download",{"run":run_name,"scope":scope,"file":identity},
+                    operation_id=key("sharefile-scheduled-file-v2",run_name,identity),scheduled=True):
+                bearer=api._access(conn)
+                metadata,filename,mime,raw,digest=_read(origin,folder,identity,bearer)
         with probe._lock():
             job,schedule,(owner,company,cfg,conn)=scheduler._active(run_name,lease)
             if not _allowed(owner,company,cfg,conn,schedule) or imports._scope(conn)!=scope:

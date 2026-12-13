@@ -1,6 +1,7 @@
 """Scoped ShareFile upload preparation, scheduling and gated test dispatch."""
 import json
-from abenext_connect import entitlements
+from abenext_connect.licensing_v2 import guard
+from . import sharefile_licensing as licensing
 from abenext_connect.sync import dispatch
 from . import sharefile_write
 import frappe
@@ -64,11 +65,12 @@ def sync_preview(configuration,direction):
     with probe._lock():
         cfg,company,doc=_context(configuration)
         try:
-            bearer=api._access(doc)
-            origin=sf.origin(doc.subdomain,doc.control_plane)
-            folder=sf.item_id(doc.folder_id)
-            sf.folder(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")",bearer=bearer),folder)
-            listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+            with licensing.operation(doc,"sync-preview",{"direction":direction}):
+                bearer=api._access(doc)
+                origin=sf.origin(doc.subdomain,doc.control_plane)
+                folder=sf.item_id(doc.folder_id)
+                sf.folder(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")",bearer=bearer),folder)
+                listing=sf.children(sf.request_json("GET",origin+"/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
         except (ValueError,TypeError) as exc:
             frappe.throw(str(exc),frappe.ValidationError)
         scope=imports._scope(doc)
@@ -125,11 +127,12 @@ def prepare_upload(configuration,draft,confirmation,manual_scope=None):
         try:
             filename,mime,raw,checksum=storage.read_original(original)
             folder=sf.item_id(doc.folder_id)
-            bearer=api._access(doc)
-            listing=sf.children(sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+
-                "/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
-            upload.preflight(filename,listing)
-            upload.request_path(folder,filename,len(raw))
+            with licensing.operation(doc,"upload-preparation",{"draft":draft,"review_digest":digest,"content_digest":checksum}):
+                bearer=api._access(doc)
+                listing=sf.children(sf.request_json("GET",sf.origin(doc.subdomain,doc.control_plane)+
+                    "/sf/v3/Items("+folder+")/Children?$top=100",bearer=bearer))
+                upload.preflight(filename,listing)
+                upload.request_path(folder,filename,len(raw))
         except (ValueError,OSError) as exc:
             frappe.throw(str(exc),frappe.ValidationError)
         key=rules.fingerprint("sharefile-upload-preview",company.customer,company.name,scope,original.name,digest,checksum)
@@ -175,7 +178,7 @@ def _policy_view(company,doc):
             "requested":bool(current and row.requested),"effective_enabled":False,
             "status":"Mapping changed; save settings again" if row and not current else
                      "Requested; activation blocked" if current and row.requested else "Not scheduled",
-            "blockers":["Approved central Connect entitlement contract missing.",
+            "blockers":["Verified central Connect entitlement and operation grants required.",
                         "Production dispatch and conflict reconciliation remain gated.",
                         "Provider runtime, storage and scheduler tests pending."]}
 
@@ -256,10 +259,11 @@ def _dispatch_upload(plan,*,production,extra_authorize=None):
     probe._admin()
     initial=frappe.get_doc(PLAN,plan)
     cfg,company,connection=_context(initial.configuration)
+    guard.require_scope("connect.files",company.customer,company.name)
     if production:
         _owner_approved(initial,cfg,company,connection)
     else:
-        entitlements.require_scoped("connect.files",company.customer,company.name)
+        guard.require_scope("connect.files",company.customer,company.name)
         if frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True or imports._scope(connection) not in (frappe.conf.get("abenext_connect_sharefile_test_upload_scopes") or []):
             frappe.throw("Test upload infrastructure not verified.",frappe.PermissionError)
     if prepare_upload(cfg.name,initial.draft,"PREPARE_SHAREFILE_UPLOAD_ONLY")["name"]!=plan:
@@ -270,17 +274,17 @@ def _dispatch_upload(plan,*,production,extra_authorize=None):
         scope=Scope(company.customer,"sharefile",imports._scope(connection),"File",rules.fingerprint(row.filename.casefold()))
         operation=rules.fingerprint("sharefile-upload-v1",store.scope_key(scope))
         if operation!=row.operation_key:raise ValueError("Operation differs")
-        bearer=api._access(connection)
         origin=sf.origin(connection.subdomain,connection.control_plane)
         folder=sf.item_id(connection.folder_id)
         hosts=frappe.conf.get("abenext_connect_sharefile_storage_hosts")
         def authorize():
             if extra_authorize:extra_authorize()
             current,co,live=_context(row.configuration)
+            guard.require_scope("connect.files",co.customer,co.name)
             if production:
                 _owner_approved(row,current,co,live)
             else:
-                entitlements.require_scoped("connect.files",co.customer,co.name)
+                guard.require_scope("connect.files",co.customer,co.name)
                 if (frappe.conf.get("abenext_connect_sharefile_test_upload_verified") is not True
                     or row.scope_key not in (frappe.conf.get("abenext_connect_sharefile_test_upload_scopes") or [])):
                     raise PermissionError("Test upload infrastructure not verified")
@@ -300,14 +304,28 @@ def _dispatch_upload(plan,*,production,extra_authorize=None):
         def preflight():
             name,mime,raw,digest=storage.read_original(drafts._doc(row.draft))
             if name!=row.filename or digest!=row.content_digest or len(raw)!=row.byte_count:raise ValueError("Original changed")
-            upload.preflight(name,sharefile_write.listing(origin,folder,bearer))
+            with licensing.operation(connection,"upload-preflight",{"operation":operation,"digest":digest}):
+                bearer=api._access(connection)
+                upload.preflight(name,sharefile_write.listing(origin,folder,bearer))
             return (name,mime,raw,digest)
         def send(evidence):
-            return sharefile_write.create(origin,folder,bearer,hosts,*evidence)
+            # The business journal has already durably fenced dispatch.
+            # The stable central ID prevents a second upload even if the
+            # provider accepted bytes but the response or readback was lost.
+            with licensing.operation(connection,"upload",{"plan":plan,"review":row.review_digest,
+                    "digest":row.content_digest,"size":row.byte_count},operation_id=operation) as verify_grant:
+                authorize()
+                bearer=api._access(connection)
+                name,mime,raw,digest=evidence
+                def before_transmit():
+                    authorize()
+                    verify_grant()
+                sharefile_write.create(origin,folder,bearer,hosts,*evidence,before_transmit=before_transmit)
+                proof=sharefile_write.read_back(origin,folder,bearer,hosts,name,raw,digest)
+                if proof["verified"] is not True:raise ValueError("Upload outcome unknown")
+                return proof
         def verify(evidence,ack):
-            name,mime,raw,digest=evidence
-            proof=sharefile_write.read_back(origin,folder,bearer,hosts,name,raw,digest)
-            frappe.db.set_value(PLAN,row.name,{"remote_id":proof["id"],"remote_revision":proof["stream"]})
-            return proof["verified"]
+            frappe.db.set_value(PLAN,row.name,{"remote_id":ack["id"],"remote_revision":ack["stream"]})
+            return ack["verified"]
         return dispatch.execute(journal=dispatch.FrappeJournal(),operation=operation,scope=scope,
             authorize=authorize,preflight=preflight,transmit=send,read_back=verify)

@@ -2,7 +2,8 @@
 import json
 import frappe
 from frappe.utils import now_datetime,get_datetime
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
 from abenext_connect.intelligence import approval_api as approvals,approval_policy as rules
 from abenext_connect.sync import store
 from abenext_connect.sync.reconcile import Scope
@@ -23,6 +24,7 @@ def reserve(configuration,review,confirmation):
         frappe.throw("Confirm reservation only; no posting.",frappe.ValidationError)
     if not probe._valid(review,64):frappe.throw("Select approved review.",frappe.ValidationError)
     cfg,company,owner=registration._scope(configuration)
+    guard.require_scope("connect.finance",owner.name,company.name)
     selected=approvals._read(review)
     if selected.configuration!=cfg.name:
         frappe.throw("Review company differs.",frappe.PermissionError)
@@ -84,5 +86,5 @@ def history(configuration):
     rows=frappe.get_all(DOCTYPE,filters={"customer":owner.name,"company_scope":company.name,"configuration":cfg.name,
         "configuration_revision":str(cfg.modified)},fields=["name"],order_by="creation desc",limit_page_length=100)
     return {"plans":[_view(c._get(DOCTYPE,r.name)) for r in rows],
-        "entitled":entitlements.scoped_available("connect.finance",owner.name,company.name),
+        "entitled":guard.scoped_available("connect.finance",owner.name,company.name),
         "dispatch_enabled":False,"reason":"Write session, live defaults, central authorization and provider acceptance remain unverified."}

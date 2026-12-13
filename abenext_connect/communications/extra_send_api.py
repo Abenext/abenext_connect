@@ -6,7 +6,9 @@ evidence proves the exact message. Never retry an uncertain dispatch.
 import json
 import time
 import frappe
-from abenext_connect import customer_api as c,entitlements
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard, usage
+from . import licensing
 from abenext_connect.finance import desktop_probe as probe
 from abenext_connect.intelligence import approval_policy as rules
 from abenext_connect.sync import store
@@ -28,7 +30,7 @@ def _context(company_scope,draft):
     verified=frappe.conf.get("abenext_connect_360dialog_send_channels")
     if frappe.conf.get("abenext_connect_whatsapp_send_verified") is not True or frappe.conf.get("abenext_connect_360dialog_send_verified") is not True or not isinstance(verified,list) or ch.name not in verified:
         raise ValueError("Channel send acceptance not verified")
-    for feature in ("connect.whatsapp","connect.chat"):entitlements.require_scoped(feature,owner.name,company.name)
+    for feature in ("connect.whatsapp","connect.chat","connect.whatsapp.send"):guard.require_scope(feature,owner.name,company.name)
     original={k:source.get(k) for k in ("provider_message_id","sender_address","message_text")}
     if source.provider_epoch:original["provider_epoch"]=source.provider_epoch
     if rules.fingerprint(original)!=source.digest:raise ValueError("Source differs")
@@ -50,7 +52,9 @@ def send(company_scope,draft,confirmation):
         row,ch,conn,callback,scope,consent=_context(company_scope,draft)
         secret=conn.get_password("credential")
         settings=json.loads(conn.settings_json)
-        health=provider.check(ch.provider,ch.identity,settings,secret)
+        owner,company,cfg=api._bound(row,company_scope)
+        health=licensing.receive(owner,company,ch,cfg,"provider-health",{"reply":row.digest,"generation":int(conn.generation)},
+            lambda:provider.check(ch.provider,ch.identity,settings,secret))
         if health!="Phone ID matched; messaging health AVAILABLE":raise ValueError("Current phone health unavailable")
         current=_context(company_scope,draft)
         if current[0].digest!=row.digest or int(current[2].generation)!=int(conn.generation) or int(current[3].generation)!=int(callback.generation) or current[-1]!=consent:
@@ -59,10 +63,23 @@ def send(company_scope,draft,confirmation):
         transport.request(ch.provider,ch.identity,row.recipient,row.body,settings,secret)
         op=store.ensure(row.operation_key,scope)
         if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
+        args=dict(customer=owner.name,company_scope=company.name,
+            feature="connect.whatsapp.send",action="send",operation_id=row.operation_key,
+            payload={"reply_digest":row.digest,"provider":ch.provider,"channel":ch.name,
+                "channel_revision":int(ch.revision),"credential_generation":int(conn.generation)},units=1)
+        grant=usage.reserve(**args)
+        op=store.ensure(row.operation_key,scope)
+        if op.state!="Pending":raise ValueError("Existing operation requires reconciliation")
         op=store.acquire(row.operation_key,scope,op.version)
         op=store.advance(row.operation_key,scope,op.lease,op.version,"dispatch");frappe.db.commit()
         try:
-            proof=transport.send(ch.provider,ch.identity,row.recipient,row.body,settings,secret)
+            def authorize():
+                current=_context(company_scope,draft)
+                if current[0].digest!=row.digest or int(current[2].generation)!=int(conn.generation) or int(current[3].generation)!=int(callback.generation) or current[-1]!=consent:
+                    raise ValueError("Authorization changed")
+            proof=usage.execute_reserved(grant,args,
+                lambda:transport.send(ch.provider,ch.identity,row.recipient,row.body,settings,secret),
+                before_invoke=authorize)
             frappe.db.set_value(replies.DOCTYPE,row.name,{"remote_id":proof["id"],"provider_status":"accepted",
                 "status":"Accepted - delivery pending","webhook_generation":str(callback.generation),
                 "extra_connection_generation":int(conn.generation)})

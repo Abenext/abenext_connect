@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "code": "REPLAYED_NONCE",
+    "message": "Repeated request.",
+    "retryable": false
+  }
+}

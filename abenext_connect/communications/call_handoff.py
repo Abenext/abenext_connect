@@ -6,7 +6,8 @@ import re
 from zoneinfo import ZoneInfo
 import frappe
 from frappe.utils import now_datetime, get_datetime, get_system_timezone
-from abenext_connect import customer_api as c,portal_admin,entitlements
+from abenext_connect import customer_api as c,portal_admin
+from abenext_connect.licensing_v2 import guard
 from abenext_connect.finance import desktop_probe as probe
 from . import api, call_input
 
@@ -22,6 +23,7 @@ def prepare(company_scope,membership,phone,purpose,consent_reference,confirmatio
         frappe.throw(str(exc),frappe.ValidationError)
     with probe._lock():
         owner,company,cfg=api._scope(company_scope)
+        guard.require_scope("connect.voice",owner.name,company.name)
         member_owner,member_company,member=portal_admin._context(membership)
         if member_owner.name!=owner.name or member_company.name!=company.name:frappe.throw("Membership scope differs.",frappe.PermissionError)
         # Phone is an operator assertion, not verified ownership or permission to dial.
@@ -58,7 +60,7 @@ def cancel(company_scope,handoff,confirmation):
 def _history_ready(owner,company):
     return (frappe.conf.get("abenext_connect_engage_history_verified") is True
             and "abenext_engage" in frappe.get_installed_apps()
-            and entitlements.scoped_available("connect.voice",owner.name,company.name))
+            and guard.scoped_available("connect.voice",owner.name,company.name))
 
 
 def _linked_context(company_scope,handoff):

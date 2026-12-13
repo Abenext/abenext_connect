@@ -14,6 +14,7 @@ from . import online_protocol as q
 from .desktop_probe_protocol import site_origin
 from abenext_connect import customer_api as customers
 from abenext_connect.customer_scope import key
+from abenext_connect.licensing_v2 import guard, usage, client as licensing_client
 
 DOCTYPE="Abenext Connect Online Connection"
 SNAPSHOT="Abenext Connect Online Snapshot"
@@ -103,6 +104,7 @@ def connect(configuration):
     with probe._lock():
         cfg,company,owner=_context(configuration)
         row=_doc(cfg,company,owner)
+        guard.require_scope("connect.finance",owner.name,company.name)
         state=secrets.token_hex(32)
         cache=probe._cache()
         old=cache.get_value(PREFIX+row.name+":active")
@@ -132,9 +134,17 @@ def callback():
         cache.delete_value(PREFIX+row.name+":active")
         try:
             code=q.callback_params(frappe.request.query_string,state,row.realm_id)
-            access,refresh,expiry=q.exchange(row.client_id,row.get_password("client_secret"),code,_redirect())
-            actual=q.company_info(row.environment,row.realm_id,access,cfg.company_hint)
-        except (ValueError,UnicodeError):
+            def exchange_and_verify():
+                access,refresh,expiry=q.exchange(row.client_id,row.get_password("client_secret"),code,_redirect())
+                actual=q.company_info(row.environment,row.realm_id,access,cfg.company_hint)
+                return access,refresh,expiry,actual
+            access,refresh,expiry,actual=usage.execute(customer=owner.name,company_scope=company.name,
+                feature="connect.finance",action="sync",operation_id=key("online-oauth-v2",state),
+                payload={"configuration":cfg.name,"revision":str(cfg.modified),"generation":row.connection_generation,
+                         "realm":row.realm_id,"environment":row.environment},invoke=exchange_and_verify)
+            guard.require_scope("connect.finance",owner.name,company.name)
+        except Exception:
+            frappe.db.rollback()
             _fail()
         row.update({"access_token":access,"refresh_token":refresh,"expires_epoch":str(int(time.time())+expiry),
             "authorized":1,"verified_name":actual,"connection_status":"Company verified",
@@ -179,6 +189,7 @@ def _capture_view(state):
 
 @frappe.whitelist(methods=["POST"])
 def begin_capture(configuration):
+    guard.require_write("connect.finance")
     with probe._lock():
         cfg,company,owner=_context(configuration)
         row=_doc(cfg,company,owner)
@@ -197,6 +208,7 @@ def begin_capture(configuration):
 
 @frappe.whitelist(methods=["POST"])
 def capture_page(configuration,capture):
+    guard.require_write("connect.finance")
     if not probe._valid(capture,64):
         _fail()
     with probe._lock():
@@ -210,12 +222,31 @@ def capture_page(configuration,capture):
             _fail()
         if state["done"]:
             return _capture_view(state)
-        try:
+        kind=state["kinds"][state["index"]]
+        start=state["start"]
+        # One stable ID per capture page. Only a never-started reservation may
+        # be renewed; a lost provider response must not be blindly repeated.
+        operation=key("online-capture-page-v2",cfg.name,capture,kind,start)
+        payload={"capture":capture,"configuration":cfg.name,"revision":state["revision"],
+                 "generation":state["generation"],"environment":row.environment,
+                 "realm":row.realm_id,"kind":kind,"start":start}
+        def read_page():
+            # Token rotation is part of this authorized logical page operation.
             bearer=_access(row)
-            rows=q.page(row.environment,row.realm_id,bearer,state["kinds"][state["index"]],state["start"])
+            return q.page(row.environment,row.realm_id,bearer,kind,start)
+        try:
+            rows=usage.execute(customer=owner.name,company_scope=company.name,
+                feature="connect.finance",action="sync",operation_id=operation,
+                payload=payload,invoke=read_page)
             q.append_page(state,rows)
-        except ValueError:
-            cache.delete_value(cache_key);_fail()
+        except licensing_client.ClientError:
+            # Keep the same page/operation identity. A subsequent attempt can
+            # renew only a never-started grant; Started/Held/Settled cannot run.
+            frappe.throw("Central authorization unavailable or page requires reconciliation. Do not repeat an uncertain provider operation.",frappe.PermissionError)
+        except Exception:
+            cache.delete_value(cache_key)
+            frappe.throw("Capture interrupted; provider outcome requires review. No automatic retry.",frappe.ValidationError)
+        guard.require_write("connect.finance")
         if str(frappe.db.get_value(probe.DOCTYPE,cfg.name,"modified"))!=state["revision"]:
             cache.delete_value(cache_key);_fail()
         if state["done"]:

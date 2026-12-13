@@ -7,7 +7,9 @@ from uuid import NAMESPACE_URL,uuid5
 from xml.etree import ElementTree as ET
 import frappe
 from werkzeug.wrappers import Response
-from abenext_connect import entitlements,customer_api as c
+from abenext_connect import customer_api as c
+from abenext_connect.licensing_v2 import guard
+from . import desktop_licensing as read_licensing, posting_licensing as posting
 from abenext_connect.intelligence import approval_policy as rules
 from abenext_connect.sync import store
 from abenext_connect.sync.reconcile import Scope
@@ -27,6 +29,7 @@ def _context(plan,*,production=False):
     if (not registration._current(reg) or reg.configuration!=cfg.name or row.customer!=owner.name or row.company_scope!=company.name
         or row.configuration_revision!=str(cfg.modified) or row.company_file!=reg.company_file or row.registration_generation!=reg.generation):
         raise ValueError("Posting plan scope changed")
+    guard.require_scope("connect.finance",owner.name,company.name)
     mapping=rules.fingerprint(company.name,reg.company_file,cfg.company_hint.casefold())
     if production:
         reference=_owner_reference(row,cfg,company,owner,reg)
@@ -34,7 +37,6 @@ def _context(plan,*,production=False):
         if frappe.conf.get("abenext_connect_desktop_production_write_verified") is not True or not isinstance(allowed,list) or reference not in allowed:
             raise PermissionError("Exact owner-approved Desktop operation required")
     else:
-        entitlements.require_scoped("connect.finance",owner.name,company.name)
         allowed=frappe.conf.get("abenext_connect_desktop_test_write_scopes")
         if frappe.conf.get("abenext_connect_desktop_test_write_verified") is not True or not isinstance(allowed,list) or mapping not in allowed:
             raise ValueError("Isolated test company not verified")
@@ -131,6 +133,8 @@ def _authenticate(params):
 
 def _unknown(state):
     # The database is authoritative even if cache was lost after dispatch.
+    read_licensing.settle_pending(state,"unknown")
+    posting.settle(state.pop("licence_post",None),"unknown")
     lease=state.get("lease")
     if not lease:return
     try:
@@ -139,7 +143,7 @@ def _unknown(state):
     except Exception:frappe.db.rollback()
 
 def _step(operation,params,state):
-    row,cfg,scope,candidate,items=_context(state["plan"])
+    row,cfg,scope,candidate,items=_context(state["plan"],production=state.get("production") is True)
     if row.operation_key!=state["operation_key"] or list(state["scope"])!=[scope.business,scope.integration,scope.mapping,scope.kind,scope.logical_id]:
         raise ValueError("Operation changed")
     status=state["status"]
@@ -149,18 +153,32 @@ def _step(operation,params,state):
         if (canonical_file(params["strCompanyFileName"])!=row.company_file or params["qbXMLCountry"].upper()!="US"
             or not params["qbXMLMajorVers"].isdigit() or int(params["qbXMLMajorVers"])<13):
             raise ValueError("Exact US company and QBXML 13 required")
+        if status not in ("Ready company","Ready preflight","Ready duplicate","Ready add","Ready readback") or state.get("licence_query"):
+            raise ValueError("Request already issued or session not dispatchable")
         ref=secrets.token_hex(16);state["ref"]=ref
+        def query(xml):
+            read_licensing.authorize_query(state,state["ticket"],xml)
+            return xml
         if status=="Ready company":
-            state["status"]="Reading company";return protocol.company_query(ref,params["qbXMLMajorVers"],params["qbXMLMinorVers"])
+            state["status"]="Reading company";return query(protocol.company_query(ref,params["qbXMLMajorVers"],params["qbXMLMinorVers"]))
         if status=="Ready preflight":
             kind,identity=state["queue"].pop(0)
             state.update(status="Reading preflight",kind=kind,identity=identity)
-            return preflight.query(kind,ref,identity,bill=bill)
+            return query(preflight.query(kind,ref,identity,bill=bill))
         if status=="Ready duplicate":
             state["status"]="Reading duplicate"
-            return lookup.query({"kind":"Vendor Bill" if bill else "Sales Invoice","reference":candidate["reference"],"party":candidate["party"]},ref)
+            return query(lookup.query({"kind":"Vendor Bill" if bill else "Sales Invoice","reference":candidate["reference"],"party":candidate["party"]},ref))
         if status=="Ready add":
             if not state.get("verified_defaults") or not state.get("duplicate_clear"):raise ValueError("Missing live preflight")
+            op=store.ensure(row.operation_key,scope)
+            if op.state!="Pending":raise ValueError("Never repeat dispatch")
+            grant_args=posting.arguments(customer=row.customer,company_scope=row.company_scope,
+                operation_id=row.operation_key,provider="Desktop",configuration=cfg.name,
+                revision=str(cfg.modified),generation=row.registration_generation,review_digest=row.review_digest,
+                wire=candidate["xml"].encode(),environment="Production" if state.get("production") is True else "Sandbox",
+                mapping=scope.mapping)
+            # reserve commits; reacquire/check the business journal afterwards.
+            state["licence_post"]=posting.reserve(grant_args)
             op=store.ensure(row.operation_key,scope)
             if op.state!="Pending":raise ValueError("Never repeat dispatch")
             op=store.acquire(row.operation_key,scope,op.version)
@@ -168,13 +186,19 @@ def _step(operation,params,state):
             op=store.advance(row.operation_key,scope,op.lease,op.version,"dispatch")
             frappe.db.commit()
             state.update(status="Reading add",lease=op.lease,version=op.version,ref=candidate["request_ref"])
+            posting.begin(state["licence_post"],grant_args)
             return candidate["xml"]
         if status=="Ready readback":
-            state["status"]="Reading readback";return verify.request(candidate,state["ack"]["txn_id"],ref)
+            if not state.get("licence_post") or not state.get("lease"):
+                raise ValueError("Missing durable posting fence")
+            state["status"]="Reading readback";return query(verify.request(candidate,state["ack"]["txn_id"],ref))
         return ""
     if operation!="receiveResponseXML":return probe._invalid(operation)
     if params["hresult"].strip().lower() not in ("","0","0x00000000"):raise ValueError("Provider error")
     xml=params["response"];ref=state["ref"]
+    if status in ("Reading company","Reading preflight","Reading duplicate","Reading readback"):
+        if (state.get("licence_query") or {}).get("ref")!=ref:
+            raise ValueError("Missing correlated query grant")
     if status=="Reading company":
         if not protocol.company_matches(xml,ref,cfg.company_hint):raise ValueError("Company differs")
         state.update(status="Ready preflight",queue=[["Preferences",None],["Vendor" if bill else "Customer",candidate["party"]]]+[["ItemService",x] for x in items]+[["Account",None]])
@@ -196,13 +220,17 @@ def _step(operation,params,state):
     if status=="Reading duplicate":
         preflight.duplicate(candidate,ref,xml);state.update(status="Ready add",duplicate_clear=True);return 60
     if status=="Reading add":
+        if not state.get("licence_post") or not state.get("lease"):
+            raise ValueError("Missing posting fence")
         state["ack"]=exporter.inspect_acknowledgement(xml,candidate)
         state["status"]="Ready readback";return 80
     if status=="Reading readback":
         proof=verify.verify(candidate,state["ack"],xml,ref,verified_currency="USD")
         frappe.db.set_value(plans.DOCTYPE,row.name,{"remote_id":proof["txn_id"],"remote_revision":proof["edit_sequence"]})
         store.advance(row.operation_key,scope,state["lease"],state["version"],"acknowledge")
-        frappe.db.commit();state["status"]="Complete";return 100
+        frappe.db.commit();state["status"]="Complete"
+        posting.settle(state.pop("licence_post",None),"used")
+        return 100
     return -1
 
 def _callback(operation,params):
@@ -218,6 +246,8 @@ def _callback(operation,params):
         return "Test session closed" if operation=="closeConnection" else "done"
     try:
         result=_step(operation,params,state)
+        if operation=="receiveResponseXML" and type(result) is int and result>0:
+            read_licensing.settle_pending(state,"used")
         probe._write(user,state)
         return result
     except Exception:

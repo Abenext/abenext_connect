@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "code": "OPERATION_CONFLICT",
+    "message": "This operation ID was already used with a different scope or payload.",
+    "retryable": false
+  }
+}

@@ -1,0 +1,66 @@
+name: Connect isolated Frappe v15 smoke
+on:
+  pull_request:
+    paths:
+      - 'abenext_connect/**'
+      - '.github/workflows/staging-smoke.yml'
+      - 'pyproject.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fresh-install:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping -uroot -proot" --health-interval=5s --health-timeout=3s --health-retries=15
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install isolated Bench prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client redis-tools libmariadb-dev pkg-config
+          python -m pip install frappe-bench
+          bench init --frappe-branch version-15 --skip-redis-config-generation --skip-assets --python "$(which python)" "$HOME/connect-staging-bench"
+          mariadb -h 127.0.0.1 -P 3306 -uroot -proot -e "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
+      - name: Install exact review source on disposable site
+        working-directory: /home/runner/connect-staging-bench
+        run: |
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:13000
+          bench get-app abenext_connect "$GITHUB_WORKSPACE"
+          bench new-site --db-host 127.0.0.1 --db-port 3306 --db-root-username root --db-root-password root --mariadb-user-host-login-scope '%' --admin-password admin connect-test-smoke.local
+          bench --site connect-test-smoke.local install-app abenext_connect
+      - name: Non-activating installed-site verification
+        working-directory: /home/runner/connect-staging-bench
+        run: |
+          bench --site connect-test-smoke.local execute abenext_connect.licensing_v2.staging.report > "$RUNNER_TEMP/connect-staging.json"
+          cat "$RUNNER_TEMP/connect-staging.json"
+          python -c 'import json,os,pathlib; s=pathlib.Path(os.environ["RUNNER_TEMP"],"connect-staging.json").read_text(); r=json.loads(s.strip().splitlines()[-1]); assert r["passed"] is True and r["production_ready"] is False and r["activation_attempted"] is False and r["external_operations_attempted"] is False, r'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: connect-staging-smoke
+          path: ${{ runner.temp }}/connect-staging.json
+          if-no-files-found: ignore
