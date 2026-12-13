@@ -11,7 +11,11 @@ class ExtraProviderV2(unittest.TestCase):
     def test_no_unmetered_360dialog_send(self):
         s=self.read("extra_send_api")
         self.assertIn('feature="connect.whatsapp.send",action="send",operation_id=row.operation_key',s)
-        self.assertIn("units=1,invoke=transmit",s)
+        self.assertIn("units=1)",s)
+        self.assertLess(s.index("grant=usage.reserve(**args)"),s.index("op=store.acquire"))
+        self.assertLess(s.index("op=store.advance"),s.index("proof=usage.execute_reserved(grant,args,"))
+        self.assertIn("before_invoke=authorize",s)
+        self.assertIn("lambda:transport.send(",s)
     def test_nonce_write_inside_verified_batch(self):
         s=self.read("extra_receive_api")
         self.assertLess(s.index("def apply_verified()"),s.index("c._insert(NONCE"))
